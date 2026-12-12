@@ -1,6 +1,7 @@
 // หน้าสถานะระบบ (#/status): ดู UID สำหรับขอสิทธิ์ admin + ตรวจการเชื่อมต่อ
 import { db, USE_EMULATOR, collection, onSnapshot } from '../firebase.js';
 import { subscribe } from '../state.js';
+import { inGroup, groupTitle } from '../groups.js';
 import { h, render, toast } from '../dom.js';
 
 export function statusView(outlet) {
@@ -26,11 +27,15 @@ export function statusView(outlet) {
           h('dt', {}, 'ผู้ใช้'), h('dd', {}, userType),
           h('dt', {}, 'UID'), h('dd', {}, s?.user?.uid || '-'),
           h('dt', {}, 'สิทธิ์'), h('dd', {}, role),
-          h('dt', {}, 'ชื่อก๊วน'), h('dd', {}, s?.config?.groupName || '(ยังไม่ตั้ง)'),
+          h('dt', {}, 'ก๊วนปัจจุบัน'), h('dd', {}, s?.config?.groupName ? groupTitle(s.config) : '(ยังไม่ตั้งชื่อ)'),
+          h('dt', {}, 'จำนวนก๊วน'), h('dd', {}, s?.groups ? String(s.groups.length) : 'กำลังโหลด…'),
           h('dt', {}, 'สมาชิก'), h('dd', {},
             membersError ? h('span', { class: 'error' }, membersError)
             : members == null ? 'กำลังโหลด…'
-            : `${members.length} คน (active ${members.filter((m) => m.active).length})`),
+            : (() => {
+                const mine = members.filter(inGroup(s?.groupId));
+                return `${mine.length} คน (active ${mine.filter((m) => m.active).length})`;
+              })()),
         ),
       ),
       s?.user && !s.user.isAnonymous && !s.isAdmin

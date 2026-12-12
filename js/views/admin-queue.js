@@ -2,7 +2,8 @@
 // คอร์ท (เปิด/ปิด, เกมที่กำลังเล่น, จบ/ยกเลิกเกม) → คู่ที่ระบบเสนอ (ยืนยัน / สลับคน / เสนอใหม่)
 // → คนรอคิว → check-in / พัก / กลับ แทนสมาชิก (รวมคนใน waitlist — Q3)
 import { db, doc, updateDoc } from '../firebase.js';
-import { getState } from '../state.js';
+import { getState, setCurrentGroup } from '../state.js';
+import { groupIdOf } from '../groups.js';
 import { h, render, toast, attempt } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
 import { buildQueue, freeCourts, pairHistory } from '../queue-state.js';
@@ -238,7 +239,7 @@ export function adminQueueView(outlet, { sid }) {
 
   const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error');
   const stops = [
-    watchSession(sid, (s) => { session = s; draw(); }, onError),
+    watchSession(sid, (s) => { session = s; if (s) setCurrentGroup(groupIdOf(s)); draw(); }, onError),
     watchEntries(sid, (list) => { entries = list; draw(); }, onError),
     watchGames(sid, (list) => { games = list; draw(); }, onError),
   ];

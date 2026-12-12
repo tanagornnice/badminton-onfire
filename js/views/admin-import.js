@@ -1,6 +1,8 @@
 // admin: วางรายชื่อจาก LINE → จับคู่กับสมาชิก → ยืนยัน → เขียนลงรอบ (writeBatch)
 import { db, collection, doc, getDocs, writeBatch, Timestamp } from '../firebase.js';
 import { navigate } from '../router.js';
+import { setCurrentGroup } from '../state.js';
+import { groupIdOf, inGroup } from '../groups.js';
 import { h, render, toast, attempt } from '../dom.js';
 import { watchSession, watchEntries } from '../data.js';
 import { parseLineList } from '../line-text.js';
@@ -13,7 +15,11 @@ const byThaiName = (a, b) => a.name.localeCompare(b.name, 'th');
 export function adminImportView(outlet, { sid }) {
   let session;
   let entries = [];
-  let members = null;
+  let members = null;     // สมาชิกของก๊วนของรอบนี้ (null = ยังโหลดไม่ครบ)
+  let allMembers = null;  // สมาชิกทุกก๊วน
+  const syncMembers = () => {
+    members = allMembers && session ? allMembers.filter(inGroup(groupIdOf(session))) : null;
+  };
   let items = null;          // ผล parse ล่าสุด
   let choices = {};          // index → Choice (เฉพาะชื่อที่ไม่รู้จัก)
 
@@ -162,12 +168,17 @@ export function adminImportView(outlet, { sid }) {
   drawHeader();
 
   getDocs(collection(db, 'members'))
-    .then((snap) => { members = snap.docs.map((d) => ({ id: d.id, ...d.data() })); })
+    .then((snap) => { allMembers = snap.docs.map((d) => ({ id: d.id, ...d.data() })); syncMembers(); })
     .catch((err) => toast('โหลดสมาชิกไม่สำเร็จ: ' + err.message, 'error'));
 
   const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error');
   const stops = [
-    watchSession(sid, (s) => { session = s; drawHeader(); }, onError),
+    watchSession(sid, (s) => {
+      session = s;
+      if (s) setCurrentGroup(groupIdOf(s));
+      syncMembers();
+      drawHeader();
+    }, onError),
     watchEntries(sid, (list) => {
       entries = list;
       // อัปเดตสถานะ "ลงชื่อในแอปแล้ว" ถ้ามีคนลงชื่อระหว่างตรวจ

@@ -3,7 +3,8 @@
 // admin: ติ๊ก จ่ายแล้ว/ค้าง (rules: paid แก้ได้เฉพาะ admin)
 // Week 4: สมาชิกกด "ฉันโอนแล้ว" (paidClaimedAt) → admin เห็นป้าย แล้วติ๊กยืนยันเอง
 import { db, doc, updateDoc, serverTimestamp } from '../firebase.js';
-import { afterSignIn, getState, subscribe } from '../state.js';
+import { afterSignIn, getState, subscribe, setCurrentGroup } from '../state.js';
+import { groupIdOf, canAdminGroup } from '../groups.js';
 import { h, render, toast, attempt, copyText } from '../dom.js';
 import { watchSession, watchEntries } from '../data.js';
 import { payersOf, formatBaht, formatBillSummary } from '../cost.js';
@@ -20,7 +21,8 @@ export const billUrl = (sid) => `${location.origin}${location.pathname}#/s/${sid
 export function billView(outlet, { sid }) {
   let session;
   let entries = [];
-  const myId = getMyMemberId();
+  let gid = null;   // ก๊วนของรอบนี้ (รู้หลังโหลด session)
+  let myId = null;  // "ฉันคือใคร" ของก๊วนนี้
   const busyIds = new Set();
 
   const el = h('div');
@@ -80,7 +82,7 @@ export function billView(outlet, { sid }) {
         h('div', { class: 'card' }, h('p', { class: 'muted', style: 'margin:0' }, 'ยังไม่ได้ปิดรอบ — admin จะสรุปยอดหลังเล่นเสร็จ')));
     }
 
-    const isAdmin = getState().isAdmin;
+    const isAdmin = canAdminGroup(getState(), gid);
     const phone = getState().config?.promptpayPhone || '';
     const payers = payersOf(entries);
     const paidCount = payers.filter((e) => e.paid).length;
@@ -144,7 +146,11 @@ export function billView(outlet, { sid }) {
   return afterSignIn(() => {
     const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error');
     const stops = [
-      watchSession(sid, (s) => { session = s; draw(); }, onError),
+      watchSession(sid, (s) => {
+        session = s;
+        if (s) { gid = groupIdOf(s); myId = getMyMemberId(gid); setCurrentGroup(gid); }
+        draw();
+      }, onError),
       watchEntries(sid, (list) => { entries = list; draw(); }, onError),
       subscribe(() => draw()), // config (เบอร์/ชื่อก๊วน) + สิทธิ์ admin มาทีหลังได้
     ];

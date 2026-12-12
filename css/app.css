@@ -401,3 +401,5 @@ h1 .ico { color: var(--court); width: 1.05em; height: 1.05em; vertical-align: -0
 @media (min-width: 720px) { .tabbar { left: 50%; right: auto; width: 640px; transform: translateX(-50%); border: 1px solid var(--line); border-bottom: 0; border-radius: 18px 18px 0 0; } }
 body.has-tabbar { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 body.has-tabbar #toasts { bottom: calc(84px + env(safe-area-inset-bottom)); }
+.group-checks { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.menu .card.current { border-color: var(--court); box-shadow: 0 0 0 2px var(--court-soft); }

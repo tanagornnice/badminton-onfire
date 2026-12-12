@@ -1,10 +1,12 @@
 // หน้าสถิติ (phase 2 ข้อ 2) — สมาชิกทุกคนเห็น (Q6)
-//   #/stats       = เดือนนี้ (ค่าเริ่มต้น — อ่านน้อย)
-//   #/stats/all   = ทั้งหมด (อ่าน games ทุกรอบ — เปลือง read ตามจำนวนเกม)
-//   #/s/:sid/stats = รอบนี้ (realtime, รวมแขก)
+//   #/g/:gid/stats     = เดือนนี้ของก๊วน (ค่าเริ่มต้น — อ่านน้อย)
+//   #/g/:gid/stats/all = ทั้งหมดของก๊วน (อ่าน games ทุกรอบของก๊วน — เปลือง read ตามจำนวนเกม)
+//   #/s/:sid/stats     = รอบนี้ (realtime, รวมแขก)
+//   (#/stats, #/stats/all เดิม → พาไปก๊วนปัจจุบัน — ดู app.js)
 // สถิติรวม (เดือนนี้/ทั้งหมด) ไม่รวมแขก (Q5) และอ่านแบบครั้งเดียว (getDocs) ไม่ฟัง realtime เพื่อประหยัด read
 import { db, collection, getDocs } from '../firebase.js';
-import { afterSignIn } from '../state.js';
+import { afterSignIn, setCurrentGroup } from '../state.js';
+import { groupIdOf, inGroup } from '../groups.js';
 import { h, render, toast } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
 import { playerStats, statsRows, sessionsInRange } from '../stats.js';
@@ -15,14 +17,14 @@ import { icon } from '../icons.js';
 const todayBangkok = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
 
 /** แท็บแบบปุ่มแบ่งส่วน (segmented) — ลิงก์ธรรมดา, แท็บปัจจุบันมี aria-current */
-function tabs(active, sid) {
+function tabs(active, { sid = null, gid }) {
   const tab = (key, label, href) => h('a', {
     class: `seg-item${key === active ? ' on' : ''}`, href, 'aria-current': key === active ? 'page' : null,
   }, label);
   return h('nav', { class: 'seg', 'aria-label': 'ช่วงเวลาของสถิติ' },
     sid ? tab('session', 'รอบนี้', `#/s/${sid}/stats`) : null,
-    tab('month', 'เดือนนี้', '#/stats'),
-    tab('all', 'ทั้งหมด', '#/stats/all'));
+    tab('month', 'เดือนนี้', `#/g/${gid}/stats`),
+    tab('all', 'ทั้งหมด', `#/g/${gid}/stats/all`));
 }
 
 const fmtDiff = (d) => (d > 0 ? `+${d}` : String(d));
@@ -73,10 +75,11 @@ const footnote = () => h('p', { class: 'muted small' },
   'เกมละ 1 เซ็ต · เกมที่ไม่ได้กรอกสกอร์ นับใน "เกม" แต่ไม่นับชนะ/แพ้ · เรียงตาม ชนะ → %ชนะ → จำนวนเกม');
 
 /** สถิติรวม: เดือนนี้ / ทั้งหมด (ไม่รวมแขก) */
-export function statsView(outlet, { range = 'month' } = {}) {
-  const myId = getMyMemberId();
+export function statsView(outlet, { range = 'month', gid }) {
+  const myId = getMyMemberId(gid);
+  setCurrentGroup(gid);
   const el = h('div');
-  render(outlet, h('h1', {}, [icon('chart'), 'สถิติ']), tabs(range), el);
+  render(outlet, h('h1', {}, [icon('chart'), 'สถิติ']), tabs(range, { gid }), el);
   render(el, h('p', { class: 'muted center' }, 'กำลังโหลด…'));
   let cancelled = false;
 
@@ -85,7 +88,8 @@ export function statsView(outlet, { range = 'month' } = {}) {
       getDocs(collection(db, 'sessions')),
       getDocs(collection(db, 'members')),
     ]);
-    const sessions = sessionsInRange(sessSnap.docs.map((d) => ({ id: d.id, ...d.data() })), range, todayBangkok());
+    const all = sessSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter(inGroup(gid));
+    const sessions = sessionsInRange(all, range, todayBangkok());
     const names = new Map(memSnap.docs.map((d) => [d.id, d.data().name]));
     const gameSnaps = await Promise.all(sessions.map((s) => getDocs(collection(db, 'sessions', s.id, 'games'))));
     const games = gameSnaps.flatMap((snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() })));
@@ -110,15 +114,17 @@ export function statsView(outlet, { range = 'month' } = {}) {
 
 /** สถิติรอบนี้ (realtime, รวมแขก) */
 export function sessionStatsView(outlet, { sid }) {
-  const myId = getMyMemberId();
+  let gid = null;   // ก๊วนของรอบนี้ (รู้หลังโหลด session) — ใช้กับแท็บเดือนนี้/ทั้งหมด
+  let myId = null;
   let session;
   let entries = [];
   let games = [];
+  const tabsEl = h('div');
   const el = h('div');
-  render(outlet,
-    h('h1', {}, [icon('chart'), 'สถิติ']), tabs('session', sid), el);
+  render(outlet, h('h1', {}, [icon('chart'), 'สถิติ']), tabsEl, el);
 
   function draw() {
+    render(tabsEl, gid ? tabs('session', { sid, gid }) : null);
     if (session === undefined) return render(el, h('p', { class: 'muted center' }, 'กำลังโหลด…'));
     if (session === null) return render(el, h('p', { class: 'error' }, 'ไม่พบรอบนี้'));
     const names = new Map(entries.map((e) => [e.id, e.isGuest ? `${e.name} (แขก)` : e.name]));
@@ -134,7 +140,11 @@ export function sessionStatsView(outlet, { sid }) {
   return afterSignIn(() => {
     const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error');
     const stops = [
-      watchSession(sid, (s) => { session = s; draw(); }, onError),
+      watchSession(sid, (s) => {
+        session = s;
+        if (s) { gid = groupIdOf(s); myId = getMyMemberId(gid); setCurrentGroup(gid); }
+        draw();
+      }, onError),
       watchEntries(sid, (list) => { entries = list; draw(); }, onError),
       watchGames(sid, (list) => { games = list; draw(); }, onError),
     ];

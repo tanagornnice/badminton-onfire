@@ -1,18 +1,19 @@
 // entry point: เริ่ม state + router + แถบด้านบน
 import { USE_EMULATOR, signInAdmin, signOutAdmin } from './firebase.js';
-import { startAppState, subscribe } from './state.js';
+import { startAppState, subscribe, getState } from './state.js';
+import { groupTitle } from './groups.js';
 import { route, setNotFound, startRouter, currentPath } from './router.js';
 import { tabState, LAST_SID_KEY } from './tabbar.js';
 import { icon } from './icons.js';
 import { h, render } from './dom.js';
-import { homeView } from './views/home.js';
+import { homeView, groupsView, groupHomeView } from './views/home.js';
 import { statusView } from './views/status.js';
 import { sessionView } from './views/session.js';
 import { queueView } from './views/queue.js';
 import { billView } from './views/bill.js';
 import { statsView, sessionStatsView } from './views/stats.js';
-import { adminOnly } from './views/guard.js';
-import { adminHomeView } from './views/admin.js';
+import { adminOnly, groupAdminOnly } from './views/guard.js';
+import { adminHomeView, adminGroupView } from './views/admin.js';
 import { adminMembersView, adminAdminsView } from './views/admin-members.js';
 import { newSessionView, adminSessionView } from './views/admin-session.js';
 import { adminImportView } from './views/admin-import.js';
@@ -40,9 +41,11 @@ async function run(action) {
 }
 
 subscribe((s) => {
-  const name = s.config?.groupName ? `ก๊วน ${s.config.groupName}` : 'ก๊วนแบด';
+  const name = groupTitle(s.config);
   brand.textContent = name;
   document.title = name;
+  // หลายก๊วน: กดชื่อก๊วน = ไปหน้าเลือกก๊วน / ก๊วนเดียว = หน้าแรก
+  brand.setAttribute('href', (s.groups?.length ?? 0) > 1 ? '#/groups' : '#/');
 
   if (!s.user) return render(topnav);
   if (s.user.isAnonymous) {
@@ -75,17 +78,26 @@ drawTabbar();
 
 // ---------- routes ----------
 route('/', homeView);
+route('/groups', groupsView);
+route('/g/:gid', groupHomeView);
+route('/g/:gid/stats', (o, p) => statsView(o, { range: 'month', gid: p.gid }));
+route('/g/:gid/stats/all', (o, p) => statsView(o, { range: 'all', gid: p.gid }));
 route('/status', statusView);
 route('/s/:sid', sessionView);
 route('/s/:sid/queue', queueView);
 route('/s/:sid/bill', billView);
 route('/s/:sid/stats', sessionStatsView);
-route('/stats', (o) => statsView(o, { range: 'month' }));
-route('/stats/all', (o) => statsView(o, { range: 'all' }));
+// ลิงก์เดิมก่อนมีหลายก๊วน → พาไปก๊วนปัจจุบัน (ก๊วนแรก ถ้ายังไม่เคยเลือก)
+const redirect = (to) => () => { location.replace(`#${to(getState().groupId)}`); };
+route('/stats', redirect((g) => `/g/${g}/stats`));
+route('/stats/all', redirect((g) => `/g/${g}/stats/all`));
 route('/admin', adminOnly(adminHomeView));
-route('/admin/members', adminOnly(adminMembersView));
+route('/admin/g/:gid', adminOnly(adminGroupView));
+route('/admin/g/:gid/members', adminOnly(adminMembersView));
+route('/admin/g/:gid/session/new', adminOnly(groupAdminOnly(newSessionView)));
+route('/admin/members', redirect(() => '/admin/g/main/members'));
+route('/admin/session/new', redirect(() => '/admin/g/main/session/new'));
 route('/admin/admins', adminOnly(adminAdminsView));
-route('/admin/session/new', adminOnly(newSessionView));
 route('/admin/s/:sid', adminOnly(adminSessionView));
 route('/admin/s/:sid/import', adminOnly(adminImportView));
 route('/admin/s/:sid/queue', adminOnly(adminQueueView));

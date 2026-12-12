@@ -603,3 +603,88 @@ describe('admin', () => {
     await assertSucceeds(deleteDoc(doc(db, 'admins/new1')));
   });
 });
+
+describe('หลายก๊วน (phase 2 ข้อ 4)', () => {
+  const coB = () => testEnv.authenticatedContext('coB').firestore();
+  const sessionB = (over = {}) => ({
+    groupId: 'gB', date: '2026-12-14', startTime: '18:00', endTime: '20:00', venue: 'สนาม B',
+    capacity: 12, courts: [{ id: 1, active: true }], status: 'open',
+    courtFee: null, shuttleCount: null, shuttlePrice: null, perHead: null, createdBy: 'coB', createdAt: PAST, ...over,
+  });
+  const signupB = (over = {}) => signup({ name: 'บอล', level: 3, ...over });
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'groups/gB'), { groupName: 'ก๊วน B', promptpayPhone: '', defaultCapacity: 8 });
+      await setDoc(doc(db, 'admins/coB'), { name: 'Co B', role: 'coadmin', groups: ['gB'] });
+      await setDoc(doc(db, 'members/mb1'), { groupId: 'gB', name: 'บอล', level: 3, active: true, createdAt: PAST });
+      await setDoc(doc(db, 'sessions/sB'), sessionB());
+      await setDoc(doc(db, 'sessions/sB/games/gb1'), {
+        court: 1, teamA: ['x1', 'x2'], teamB: ['x3', 'x4'], status: 'done', startedAt: PAST, endedAt: PAST, endedBy: 'coB',
+      });
+    });
+  });
+
+  it('co-admin ของก๊วน B จัดการก๊วน B ได้ (ตั้งค่า / สมาชิก / รอบ / แขก / สกอร์)', async () => {
+    const db = coB();
+    await assertSucceeds(updateDoc(doc(db, 'groups/gB'), { groupName: 'ก๊วน B ใหม่' }));
+    await assertSucceeds(setDoc(doc(db, 'members/mb2'), { groupId: 'gB', name: 'ใหม่', level: 1, active: true, createdAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(db, 'members/mb1'), { level: 2 }));
+    await assertSucceeds(setDoc(doc(db, 'sessions/sB2'), sessionB()));
+    await assertSucceeds(updateDoc(doc(db, 'sessions/sB'), { capacity: 10 }));
+    await assertSucceeds(setDoc(doc(db, 'sessions/sB/entries/guest_x'),
+      { ...existingEntry({ name: 'แขก', isGuest: true }), signedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(db, 'sessions/sB/games/gb1'), { scoreA: 21, scoreB: 15 }));
+  });
+  it('co-admin ของก๊วน B แตะก๊วนแรก (main) ไม่ได้', async () => {
+    const db = coB();
+    await assertFails(updateDoc(doc(db, 'config/app'), { groupName: 'แฮก' }));
+    await assertFails(updateDoc(doc(db, 'members/m1'), { level: 3 }));
+    await assertFails(setDoc(doc(db, 'members/m9'), { name: 'ใหม่', level: 1, active: true, createdAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(db, 'sessions/s9'), { status: 'open', capacity: 12 }));
+    await assertFails(updateDoc(doc(db, 'sessions/s1'), { capacity: 10 }));
+    await assertFails(updateDoc(doc(db, 'sessions/s1/entries/m2'), { paid: true }));
+    await assertFails(updateDoc(doc(db, 'sessions/s1/games/g2'), { scoreA: 21, scoreB: 15 }));
+    await assertFails(deleteDoc(doc(db, 'sessions/s1')));
+  });
+  it('co-admin เดิม (ไม่มี groups) ยังดูแลเฉพาะก๊วนแรก — แตะก๊วน B ไม่ได้', async () => {
+    const db = coadmin();
+    await assertFails(updateDoc(doc(db, 'groups/gB'), { groupName: 'แฮก' }));
+    await assertFails(updateDoc(doc(db, 'members/mb1'), { level: 1 }));
+    await assertFails(setDoc(doc(db, 'sessions/sB2'), sessionB()));
+    await assertFails(updateDoc(doc(db, 'sessions/sB'), { capacity: 10 }));
+    await assertFails(setDoc(doc(db, 'sessions/sB/entries/guest_x'),
+      { ...existingEntry({ name: 'แขก', isGuest: true }), signedAt: serverTimestamp() }));
+  });
+  it('ย้ายรอบข้ามก๊วนไม่ได้ (แม้ owner) / ย้ายสมาชิกข้ามก๊วนได้เฉพาะ owner', async () => {
+    await assertFails(updateDoc(doc(owner(), 'sessions/sB'), { groupId: 'main' }));
+    await assertFails(updateDoc(doc(coB(), 'sessions/sB'), { groupId: 'gX' }));
+    await assertFails(updateDoc(doc(coB(), 'members/mb1'), { groupId: 'gX' }));
+    await assertSucceeds(updateDoc(doc(owner(), 'members/mb1'), { groupId: 'main' }));
+  });
+  it('สร้าง/ลบก๊วน = owner เท่านั้น และห้ามใช้ id "main"', async () => {
+    await assertSucceeds(setDoc(doc(owner(), 'groups/gC'), { groupName: 'C' }));
+    await assertSucceeds(deleteDoc(doc(owner(), 'groups/gC')));
+    await assertFails(setDoc(doc(owner(), 'groups/main'), { groupName: 'ซ้ำ' }));
+    await assertFails(setDoc(doc(coB(), 'groups/gD'), { groupName: 'D' }));
+    await assertFails(deleteDoc(doc(coB(), 'groups/gB')));
+    await assertFails(setDoc(doc(anon(), 'groups/gE'), { groupName: 'E' }));
+  });
+  it('owner ดูแลได้ทุกก๊วน', async () => {
+    const db = owner();
+    await assertSucceeds(updateDoc(doc(db, 'groups/gB'), { groupName: 'B' }));
+    await assertSucceeds(updateDoc(doc(db, 'sessions/sB'), { capacity: 9 }));
+    await assertSucceeds(setDoc(doc(db, 'sessions/sB3'), sessionB()));
+  });
+  it('สมาชิกลงชื่อได้เฉพาะรอบของก๊วนตัวเอง', async () => {
+    const db = anon();
+    await assertSucceeds(setDoc(doc(db, 'sessions/sB/entries/mb1'), signupB()));
+    await assertFails(setDoc(doc(db, 'sessions/sB/entries/m1'), signup()));
+    await assertFails(setDoc(doc(db, 'sessions/s1/entries/mb1'), signupB()));
+  });
+  it('anon อ่านก๊วนได้ แต่เขียนไม่ได้', async () => {
+    await assertSucceeds(getDoc(doc(anon(), 'groups/gB')));
+    await assertFails(updateDoc(doc(anon(), 'groups/gB'), { groupName: 'แฮก' }));
+    await assertFails(getDoc(doc(noAuth(), 'groups/gB')));
+  });
+});

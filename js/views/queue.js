@@ -1,6 +1,7 @@
 // หน้าคิวสด (#/s/:sid/queue) — สมาชิกดูได้ทุกคน, realtime
 // คอร์ทที่กำลังเล่น + เวลา, คู่ถัดไป (คาดการณ์), คนรอพร้อมจำนวนเกม, สถานะของฉัน, ปุ่มจบเกม (คนในเกม/admin)
-import { afterSignIn, getState, subscribe } from '../state.js';
+import { afterSignIn, getState, subscribe, setCurrentGroup } from '../state.js';
+import { groupIdOf, canAdminGroup } from '../groups.js';
 import { h, render, toast } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
 import { buildQueue, freeCourts } from '../queue-state.js';
@@ -25,7 +26,8 @@ export function queueView(outlet, { sid }) {
   let games = [];
   let busy = false;
   let historyOpen = false;
-  const myId = getMyMemberId();
+  let gid = null;   // ก๊วนของรอบนี้ (รู้หลังโหลด session)
+  let myId = null;  // "ฉันคือใคร" ของก๊วนนี้
 
   const el = h('div');
   render(outlet, el);
@@ -62,7 +64,7 @@ export function queueView(outlet, { sid }) {
     const name = (id) => q.people.get(id)?.name || '(?)';
     const team = (ids) => ids.map((id) => h('span', { class: id === myId ? 'me-name' : '' }, name(id)))
       .flatMap((x, i) => (i ? [' + ', x] : [x]));
-    const isAdmin = getState().isAdmin;
+    const isAdmin = canAdminGroup(getState(), gid);
     const teamText = (ids) => ids.map(name).join(' + ');
 
     // ---- สถานะของฉัน ----
@@ -152,7 +154,11 @@ export function queueView(outlet, { sid }) {
   return afterSignIn(() => {
     const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error');
     const stops = [
-      watchSession(sid, (s) => { session = s; draw(); }, onError),
+      watchSession(sid, (s) => {
+        session = s;
+        if (s) { gid = groupIdOf(s); myId = getMyMemberId(gid); setCurrentGroup(gid); }
+        draw();
+      }, onError),
       watchEntries(sid, (list) => { entries = list; draw(); }, onError),
       watchGames(sid, (list) => { games = list; draw(); }, onError),
     ];

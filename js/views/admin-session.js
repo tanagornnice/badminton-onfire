@@ -3,7 +3,8 @@ import {
   db, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, getDocs, query, orderBy, limit,
   serverTimestamp,
 } from '../firebase.js';
-import { getState } from '../state.js';
+import { getState, setCurrentGroup } from '../state.js';
+import { groupIdOf, inGroup, canAdminGroup } from '../groups.js';
 import { navigate } from '../router.js';
 import { h, render, toast, attempt } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
@@ -23,8 +24,8 @@ function todayBangkok() {
 }
 
 // ---------------- เปิดรอบใหม่ ----------------
-export function newSessionView(outlet) {
-  const s = getState();
+export function newSessionView(outlet, { gid }) {
+  const s = getState();   // groupAdminOnly ตั้งก๊วนปัจจุบันแล้ว → s.config = ตั้งค่าของก๊วนนี้
   const date = h('input', { type: 'date', value: todayBangkok(), required: true });
   const startTime = h('input', { type: 'time', value: '17:00', required: true });
   const endTime = h('input', { type: 'time', value: '19:00', required: true });
@@ -35,10 +36,10 @@ export function newSessionView(outlet) {
   });
   const submit = h('button', { class: 'btn', type: 'submit' }, 'เปิดรอบ');
 
-  // ใช้สนาม/เวลา/คอร์ทของรอบล่าสุดเป็นค่าเริ่มต้น
-  getDocs(query(collection(db, 'sessions'), orderBy('createdAt', 'desc'), limit(1)))
+  // ใช้สนาม/เวลา/คอร์ทของรอบล่าสุด (ของก๊วนนี้) เป็นค่าเริ่มต้น
+  getDocs(query(collection(db, 'sessions'), orderBy('createdAt', 'desc'), limit(20)))
     .then((snap) => {
-      const last = snap.docs[0]?.data();
+      const last = snap.docs.map((d) => d.data()).find(inGroup(gid));
       if (!last) return;
       if (!venue.value) venue.value = last.venue || '';
       startTime.value = last.startTime || startTime.value;
@@ -60,6 +61,7 @@ export function newSessionView(outlet) {
     let ref = null;
     const ok = await attempt(async () => {
       ref = await addDoc(collection(db, 'sessions'), {
+        groupId: gid,
         date: form.date,
         startTime: form.startTime,
         endTime: form.endTime,
@@ -80,7 +82,7 @@ export function newSessionView(outlet) {
   }
 
   render(outlet,
-    h('p', {}, h('a', { href: '#/admin' }, '‹ จัดการก๊วน')),
+    h('p', {}, h('a', { href: `#/admin/g/${gid}` }, '‹ จัดการก๊วน')),
     h('h1', {}, 'เปิดรอบใหม่'),
     h('form', { class: 'card stack', onsubmit: create },
       field('วันที่', date),
@@ -94,6 +96,8 @@ export function newSessionView(outlet) {
 
 // ---------------- จัดการรอบ ----------------
 export function adminSessionView(outlet, { sid }) {
+  const backEl = h('p', {}, h('a', { href: '#/admin' }, '‹ จัดการก๊วน'));
+  let warned = false;
   let session;      // undefined = กำลังโหลด, null = ไม่พบ
   let entries = [];
   let games = [];
@@ -115,7 +119,7 @@ export function adminSessionView(outlet, { sid }) {
     try {
       await deleteSession(sid);
       toast('ลบรอบแล้ว');
-      navigate('/admin');
+      navigate(`/admin/g/${groupIdOf(session)}`);
     } catch (err) {
       toast(err instanceof DeleteBlocked ? err.message : 'ลบไม่สำเร็จ: ' + err.message, 'error');
       deleting = false; drawDelete();
@@ -255,7 +259,7 @@ export function adminSessionView(outlet, { sid }) {
   }
 
   render(outlet,
-    h('p', {}, h('a', { href: '#/admin' }, '‹ จัดการก๊วน')),
+    backEl,
     headerEl,
     editEl,
     rosterEl,
@@ -272,7 +276,19 @@ export function adminSessionView(outlet, { sid }) {
   draw();
 
   const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error');
-  const stopSession = watchSession(sid, (s) => { session = s; draw(); close.draw(); drawDelete(); if (!editing) drawEdit(); }, onError);
+  const stopSession = watchSession(sid, (s) => {
+    session = s;
+    if (s) {
+      const gid = groupIdOf(s);
+      setCurrentGroup(gid);
+      render(backEl, h('a', { href: `#/admin/g/${gid}` }, '‹ จัดการก๊วน'));
+      if (!warned && !canAdminGroup(getState(), gid)) {
+        warned = true;
+        toast('คุณไม่ได้เป็นผู้ดูแลก๊วนของรอบนี้ — ดูได้อย่างเดียว', 'error');
+      }
+    }
+    draw(); close.draw(); drawDelete(); if (!editing) drawEdit();
+  }, onError);
   const stopEntries = watchEntries(sid, (list) => { entries = list; draw(); close.draw(); drawDelete(); }, onError);
   const stopGames = watchGames(sid, (list) => { games = list; close.draw(); drawDelete(); }, onError);
   return () => { stopSession(); stopEntries(); stopGames(); };

@@ -6,6 +6,7 @@ import { db, doc, updateDoc, collection, getDocs, query, orderBy, limit } from '
 import { h, render, toast, attempt } from '../dom.js';
 import { computeBill, validateCost, formatBaht } from '../cost.js';
 import { icon } from '../icons.js';
+import { groupIdOf, inGroup } from '../groups.js';
 
 const field = (label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
 const numInput = (props) => h('input', { type: 'number', inputmode: 'decimal', min: 0, step: 'any', ...props });
@@ -40,8 +41,10 @@ export function closeSection(sid, getData) {
       return drawPreview();
     }
     try {
-      const snap = await getDocs(query(collection(db, 'sessions'), orderBy('createdAt', 'desc'), limit(10)));
-      const last = snap.docs.map((d) => d.data()).find((s) => s.status === 'closed' && s.shuttlePrice != null);
+      const snap = await getDocs(query(collection(db, 'sessions'), orderBy('createdAt', 'desc'), limit(30)));
+      // รอบล่าสุดที่ปิดแล้วของก๊วนเดียวกัน (ค่าคอร์ท/ราคาลูกแต่ละก๊วนต่างกันได้)
+      const last = snap.docs.map((d) => d.data())
+        .find((s) => inGroup(groupIdOf(session))(s) && s.status === 'closed' && s.shuttlePrice != null);
       if (last) {
         if (!courtFee.value) courtFee.value = last.courtFee ?? '';
         if (!shuttlePrice.value) shuttlePrice.value = last.shuttlePrice ?? '';

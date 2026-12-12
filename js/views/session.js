@@ -3,7 +3,8 @@
 import {
   db, collection, doc, setDoc, updateDoc, onSnapshot, serverTimestamp,
 } from '../firebase.js';
-import { afterSignIn } from '../state.js';
+import { afterSignIn, setCurrentGroup } from '../state.js';
+import { groupIdOf, inGroup } from '../groups.js';
 import { h, render, toast, attempt } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
 import { buildQueue, canSelfCheckIn } from '../queue-state.js';
@@ -21,9 +22,11 @@ export function sessionView(outlet, { sid }) {
   let session;           // undefined = กำลังโหลด, null = ไม่พบ
   let entries = [];
   let games = [];
-  let members = null;    // null = กำลังโหลด
-  let myId = getMyMemberId();
-  let picking = !myId;   // แสดงหน้าเลือกชื่อ
+  let members = null;    // null = กำลังโหลด (สมาชิกทุกก๊วน — ใช้ผ่าน groupMembers())
+  let gid = null;        // ก๊วนของรอบนี้ (รู้หลังโหลด session)
+  let myId = null;       // "ฉันคือใคร" ของก๊วนนี้ (จำแยกต่อก๊วน)
+  let picking = false;   // แสดงหน้าเลือกชื่อ
+  const groupMembers = () => members?.filter(inGroup(gid)) ?? null;
   let busy = false;
 
   const headerEl = h('div');
@@ -40,7 +43,7 @@ export function sessionView(outlet, { sid }) {
   function choose(m) {
     if (!confirm(`คุณคือ "${m.name}" ใช่ไหม?`)) return;
     myId = m.id;
-    setMyMemberId(m.id);
+    setMyMemberId(m.id, gid);
     picking = false;
     search.value = '';
     noteInput.value = '';   // ไม่ให้หมายเหตุของคนก่อนหน้าติดไปกับคนใหม่
@@ -50,7 +53,7 @@ export function sessionView(outlet, { sid }) {
   function pickerView() {
     if (members == null) return h('p', { class: 'muted' }, 'กำลังโหลดรายชื่อ…');
     const q = search.value.trim();
-    const list = members.filter((m) => m.active && (!q || m.name.includes(q))).sort(byThaiName);
+    const list = groupMembers().filter((m) => m.active && (!q || m.name.includes(q))).sort(byThaiName);
     return h('div', { class: 'card stack' },
       h('strong', {}, 'คุณคือใคร?'),
       h('p', { class: 'muted small', style: 'margin:0' }, 'เลือกชื่อตัวเองครั้งเดียว เครื่องนี้จะจำไว้'),
@@ -156,7 +159,7 @@ export function sessionView(outlet, { sid }) {
   }
 
   function myStatusView() {
-    const me = members?.find((m) => m.id === myId);
+    const me = groupMembers()?.find((m) => m.id === myId);
     if (members == null) return h('p', { class: 'muted' }, 'กำลังโหลด…');
     const changeBtn = h('button', {
       class: 'btn small secondary', type: 'button', onclick: () => { picking = true; drawAll(); },
@@ -245,7 +248,15 @@ export function sessionView(outlet, { sid }) {
   return afterSignIn(() => {
     const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error');
     const stops = [
-      watchSession(sid, (s) => { session = s; drawAll(); }, onError),
+      watchSession(sid, (s) => {
+        session = s;
+        if (s) {
+          const g = groupIdOf(s);
+          setCurrentGroup(g);
+          if (g !== gid) { gid = g; myId = getMyMemberId(g); picking = !myId; }
+        }
+        drawAll();
+      }, onError),
       watchEntries(sid, (list) => { entries = list; drawMe(); drawRoster(); }, onError),
       watchGames(sid, (list) => { games = list; drawMe(); }, onError),
       onSnapshot(collection(db, 'members'),

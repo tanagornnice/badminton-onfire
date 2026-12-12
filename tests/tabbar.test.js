@@ -32,6 +32,14 @@ describe('tabState', () => {
     assert.equal(href(t, 'pay'), '#/');
     assert.equal(href(t, 'stats'), '#/stats');
   });
+  it('หน้าก๊วน (#/g/:gid): ไม่ใช้รอบล่าสุด ลิงก์ไปหน้าก๊วน / สถิติของก๊วน', () => {
+    const home = tabState('/g/gB', 'old');
+    assert.equal(active(home), 'signup');
+    assert.equal(home.sid, null);
+    assert.equal(href(home, 'queue'), '#/g/gB');
+    assert.equal(href(home, 'stats'), '#/g/gB/stats');
+    assert.equal(active(tabState('/g/gB/stats/all', 'old')), 'stats');
+  });
   it('หน้าสถานะระบบ: ไม่มีแท็บ active', () => {
     assert.equal(active(tabState('/status', 'abc')), null);
   });

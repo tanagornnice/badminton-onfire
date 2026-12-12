@@ -13,6 +13,11 @@ rules_version = '2';
 //  - แก้ได้เฉพาะ paidClaimedAt = เวลา server (แจ้ง) หรือ null (ยกเลิก), เฉพาะคนที่ต้องจ่าย และ admin ยังไม่ติ๊กจ่าย
 // Phase 2 ข้อ 2 (อนุมัติ 2026-12-13): สกอร์ games.scoreA / scoreB (int 0–99, ห้ามเสมอ, หรือ null ทั้งคู่ = ไม่กรอก)
 //  - สมาชิกกรอกได้เฉพาะตอนจบเกม (batch เดิม) / หลังจบแล้วแก้ได้เฉพาะ admin (รวมรอบที่ปิดแล้ว)
+// Phase 2 ข้อ 4 (2026-12-13, ผู้ใช้ให้ทำ auto): หลายก๊วน
+//  - members / sessions มี field groupId; doc เดิมที่ไม่มี groupId = ก๊วนแรก 'main' (ไม่ต้องย้ายข้อมูล)
+//  - ตั้งค่าก๊วนแรกอยู่ที่ config/app (เดิม), ก๊วนอื่นอยู่ที่ groups/{gid}
+//  - owner = ดูแลทุกก๊วน; co-admin ดูแลเฉพาะก๊วนใน admins/{uid}.groups (doc เดิมไม่มี groups = ['main'])
+//  - สมาชิกลงชื่อได้เฉพาะรอบของก๊วนตัวเอง
 service cloud.firestore {
   match /databases/{db}/documents {
 
@@ -20,6 +25,16 @@ service cloud.firestore {
     function adminDoc() { return /databases/$(db)/documents/admins/$(request.auth.uid); }
     function isAdmin() { return signedIn() && exists(adminDoc()); }
     function isOwner() { return isAdmin() && get(adminDoc()).data.role == 'owner'; }
+    // ---- หลายก๊วน ----
+    function groupOfData(d) { return d.get('groupId', 'main'); }
+    function sessionPath(sid) { return /databases/$(db)/documents/sessions/$(sid); }
+    function groupOf(sid) { return groupOfData(get(sessionPath(sid)).data); }
+    // admin ของก๊วน g: owner ทุกก๊วน / co-admin เฉพาะก๊วนที่ได้รับสิทธิ์
+    function isGroupAdmin(g) {
+      return isAdmin() && (get(adminDoc()).data.role == 'owner'
+        || g in get(adminDoc()).data.get('groups', ['main']));
+    }
+    function isSessionAdmin(sid) { return isGroupAdmin(groupOf(sid)); }
     function changedOnly(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
@@ -43,9 +58,17 @@ service cloud.firestore {
       return request.resource.data.note is string && request.resource.data.note.size() <= 30;
     }
 
+    // ตั้งค่าก๊วนแรก ('main')
     match /config/{doc} {
       allow read: if signedIn();
-      allow write: if isAdmin();
+      allow write: if isGroupAdmin('main');
+    }
+
+    // ก๊วนอื่น ๆ: สร้าง/ลบ = owner, แก้ตั้งค่า = admin ของก๊วนนั้น ('main' ใช้ config/app)
+    match /groups/{g} {
+      allow read: if signedIn();
+      allow create, delete: if isOwner() && g != 'main';
+      allow update: if isGroupAdmin(g);
     }
 
     match /admins/{uid} {
@@ -55,16 +78,24 @@ service cloud.firestore {
 
     match /members/{id} {
       allow read: if signedIn();
-      allow write: if isAdmin();
+      allow create: if isGroupAdmin(groupOfData(request.resource.data));
+      // ย้ายสมาชิกข้ามก๊วนได้เฉพาะ owner
+      allow update: if isGroupAdmin(groupOfData(resource.data))
+        && (groupOfData(request.resource.data) == groupOfData(resource.data) || isOwner());
+      allow delete: if isGroupAdmin(groupOfData(resource.data));
     }
 
     match /sessions/{sid} {
       allow read: if signedIn();
-      allow write: if isAdmin();      // admin ทุกคน (รวม co-admin) — ตาม draft
+      // admin ของก๊วนนั้น (owner / co-admin ของก๊วน) — ย้ายรอบข้ามก๊วนไม่ได้
+      allow create: if isGroupAdmin(groupOfData(request.resource.data));
+      allow update: if isGroupAdmin(groupOfData(resource.data))
+        && groupOfData(request.resource.data) == groupOfData(resource.data);
+      allow delete: if isGroupAdmin(groupOfData(resource.data));
 
       match /entries/{eid} {
         allow read: if signedIn();
-        allow delete: if isAdmin();
+        allow delete: if isSessionAdmin(sid);
 
         // ---- helper เฉพาะ entries ----
         function nd() { return request.resource.data; }
@@ -86,10 +117,11 @@ service cloud.firestore {
 
         // สมาชิกลงชื่อเอง: ต้องเป็นสมาชิกจริงที่ active, ชื่อ/ระดับตรงกับ members
         // currentGame (Week 2) ไม่บังคับมี — ถ้ามีต้องเป็น null
-        allow create: if isAdmin() || (
+        allow create: if isSessionAdmin(sid) || (
           signedIn() && sessionOpen(sid)
           && exists(memberPath(eid))
           && get(memberPath(eid)).data.active == true
+          && groupOfData(get(memberPath(eid)).data) == groupOf(sid)
           && request.resource.data.keys().hasAll(entryKeys())
           && request.resource.data.keys().hasOnly(entryKeys().concat(['currentGame']))
           && request.resource.data.get('currentGame', null) == null
@@ -106,7 +138,7 @@ service cloud.firestore {
         );
 
         // สมาชิกเปลี่ยนสถานะ: ยกเลิก / ลงใหม่ / หมายเหตุ / check-in / พัก / กลับ / (จบเกม: ล้าง currentGame)
-        allow update: if isAdmin() || (
+        allow update: if isSessionAdmin(sid) || (
           signedIn() && sessionOpen(sid)
           && changedOnly(['status','note','signedAt','arrivedAt','gameOffset','waitSince','currentGame'])
           && validNote()
@@ -151,10 +183,10 @@ service cloud.firestore {
 
       match /games/{gid} {
         allow read: if signedIn();
-        allow create: if isAdmin() && scoreOk(request.resource.data);
-        allow delete: if isAdmin();
+        allow create: if isSessionAdmin(sid) && scoreOk(request.resource.data);
+        allow delete: if isSessionAdmin(sid);
         // ใครก็ได้ที่ signedIn กด "จบเกม" (กรอกสกอร์พร้อมกันได้) — ต้องปลดล็อกคอร์ทใน batch เดียวกัน (รอบต้องยังเปิด)
-        allow update: if scoreOk(request.resource.data) && (isAdmin() || (
+        allow update: if scoreOk(request.resource.data) && (isSessionAdmin(sid) || (
           signedIn() && sessionOpen(sid)
           && resource.data.status == 'playing'
           && request.resource.data.status == 'done'
@@ -169,8 +201,8 @@ service cloud.firestore {
       // admin สร้างเกมใน transaction: เช็คล็อกว่าง → ตั้ง gameId; จบเกม: ตั้งกลับเป็น null
       match /courtLocks/{court} {
         allow read: if signedIn();
-        allow create, delete: if isAdmin();
-        allow update: if isAdmin() || (
+        allow create, delete: if isSessionAdmin(sid);
+        allow update: if isSessionAdmin(sid) || (
           signedIn() && sessionOpen(sid)
           && resource.data.gameId != null
           && request.resource.data.gameId == null

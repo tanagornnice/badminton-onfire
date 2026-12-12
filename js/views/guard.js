@@ -1,5 +1,6 @@
 // ครอบ view ให้เปิดได้เฉพาะ admin (UI เท่านั้น — สิทธิ์จริงอยู่ที่ firestore.rules)
-import { subscribe } from '../state.js';
+import { subscribe, setCurrentGroup } from '../state.js';
+import { canAdminGroup } from '../groups.js';
 import { signInAdmin } from '../firebase.js';
 import { h, render, attempt } from '../dom.js';
 
@@ -36,5 +37,33 @@ export function adminOnly(view) {
     });
 
     return () => { stop(); innerCleanup?.(); };
+  };
+}
+
+/**
+ * ครอบ view ของหน้า #/admin/g/:gid/… — รอรายชื่อก๊วน, เช็คว่าเป็น admin ของก๊วนนี้, ตั้งเป็นก๊วนปัจจุบัน
+ * แล้วค่อยเปิด view (ครั้งเดียว) — ใช้ภายใน adminOnly อีกชั้น
+ */
+export function groupAdminOnly(view) {
+  return (outlet, params) => {
+    let inner = null;
+    const stop = subscribe((s) => {
+      if (!s.groups) return render(outlet, h('p', { class: 'muted center' }, 'กำลังโหลด…'));
+      const group = s.groups.find((g) => g.id === params.gid);
+      if (!group || !canAdminGroup(s, params.gid)) {
+        try { inner?.(); } catch (err) { console.error(err); }
+        inner = null;
+        return render(outlet, h('div', { class: 'card center stack' },
+          h('p', {}, group ? 'คุณไม่ได้เป็นผู้ดูแลก๊วนนี้' : 'ไม่พบก๊วนนี้'),
+          h('a', { href: '#/admin', class: 'btn secondary' }, 'กลับหน้าจัดการ')));
+      }
+      setCurrentGroup(params.gid);
+      if (!inner) {
+        const box = h('div');
+        render(outlet, box);
+        inner = view(box, params) || (() => {});
+      }
+    });
+    return () => { stop(); inner?.(); };
   };
 }
