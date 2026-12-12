@@ -3,6 +3,10 @@ rules_version = '2';
 //  - signedAt เปลี่ยนได้เฉพาะตอน "ลงใหม่หลังยกเลิก" และต้องเป็น request.time (กันแซงคิว)
 //  - สมาชิกที่ active == false ลงชื่อเองไม่ได้
 //  - entry ที่สมาชิกสร้างเอง ต้องมีครบทุก field (hasAll) + gameOffset 0 + waitSince null
+// Week 2 (อนุมัติ 2026-12-12, Q1–Q7 ตามที่เสนอ):
+//  - เส้นทางสถานะที่อนุญาต, arrivedAt/gameOffset ตั้งได้ครั้งเดียวตอน check-in, waitSince = เวลา server
+//  - ล็อกคอร์ท courtLocks + entries.currentGame กันจัดคนเดียวลง 2 คอร์ท (admin สร้างเกมใน transaction)
+//  - จบเกม (ใครก็กดได้) ต้องทำใน batch: game done + ปลดล็อกคอร์ท + ล้าง currentGame/ตั้ง waitSince ของ 4 คน
 service cloud.firestore {
   match /databases/{db}/documents {
 
@@ -47,13 +51,33 @@ service cloud.firestore {
         allow read: if signedIn();
         allow delete: if isAdmin();
 
+        // ---- helper เฉพาะ entries ----
+        function nd() { return request.resource.data; }
+        function od() { return resource.data; }
+        function moved(a, b) { return od().status == a && nd().status == b; }
+        function same(k) { return nd().get(k, null) == od().get(k, null); }
+        function gamePath(gid) { return /databases/$(db)/documents/sessions/$(sid)/games/$(gid); }
+        // เปลี่ยนสถานะได้เฉพาะเส้นทางเหล่านี้ (หรือคงเดิม เช่น แก้หมายเหตุ)
+        function validTransition() {
+          return nd().status == od().status
+            || moved('signed', 'cancelled') || moved('cancelled', 'signed')
+            || moved('signed', 'arrived')
+            || moved('arrived', 'resting') || moved('resting', 'arrived')
+            || moved('arrived', 'left') || moved('resting', 'left')
+            || moved('left', 'arrived');
+        }
+        // เข้าคิว (มาแล้ว) ทุกครั้ง → waitSince ต้องเป็นเวลา server
+        function toArrived() { return nd().status == 'arrived' && od().status != 'arrived'; }
+
         // สมาชิกลงชื่อเอง: ต้องเป็นสมาชิกจริงที่ active, ชื่อ/ระดับตรงกับ members
+        // currentGame (Week 2) ไม่บังคับมี — ถ้ามีต้องเป็น null
         allow create: if isAdmin() || (
           signedIn() && sessionOpen(sid)
           && exists(memberPath(eid))
           && get(memberPath(eid)).data.active == true
           && request.resource.data.keys().hasAll(entryKeys())
-          && request.resource.data.keys().hasOnly(entryKeys())
+          && request.resource.data.keys().hasOnly(entryKeys().concat(['currentGame']))
+          && request.resource.data.get('currentGame', null) == null
           && validNote()
           && request.resource.data.name == get(memberPath(eid)).data.name
           && request.resource.data.level == get(memberPath(eid)).data.level
@@ -66,12 +90,28 @@ service cloud.firestore {
           && request.resource.data.paid == false
         );
 
-        // สมาชิกเปลี่ยนสถานะ: ยกเลิก / ลงใหม่ / หมายเหตุ / (Week 2: check-in / พัก / กลับ)
+        // สมาชิกเปลี่ยนสถานะ: ยกเลิก / ลงใหม่ / หมายเหตุ / check-in / พัก / กลับ / (จบเกม: ล้าง currentGame)
         allow update: if isAdmin() || (
           signedIn() && sessionOpen(sid)
-          && changedOnly(['status','note','signedAt','arrivedAt','gameOffset','waitSince'])
+          && changedOnly(['status','note','signedAt','arrivedAt','gameOffset','waitSince','currentGame'])
           && validNote()
           && request.resource.data.status in ['signed','cancelled','arrived','resting','left']
+          && validTransition()
+          // arrivedAt (ใช้นับยอดหาร): ตั้งได้ครั้งเดียวตอน check-in ครั้งแรก = เวลา server
+          && (same('arrivedAt')
+              || (moved('signed', 'arrived') && od().arrivedAt == null && nd().arrivedAt == request.time))
+          && (!moved('signed', 'arrived') || od().arrivedAt != null || nd().arrivedAt == request.time)
+          // gameOffset (มาสาย): ตั้งได้เฉพาะตอน check-in ครั้งแรก
+          && (same('gameOffset') || moved('signed', 'arrived'))
+          // waitSince: เปลี่ยนได้เฉพาะเป็นเวลา server และต้อง reset ทุกครั้งที่เข้าคิว
+          && (same('waitSince') || nd().waitSince == request.time)
+          && (!toArrived() || nd().waitSince == request.time)
+          // currentGame: anon ตั้งเองไม่ได้ ล้างได้เฉพาะตอนเกมนั้นถูกจบใน batch เดียวกัน
+          && (same('currentGame')
+              || (nd().get('currentGame', null) == null
+                  && getAfter(gamePath(od().currentGame)).data.status == 'done'))
+          // ระหว่างอยู่ในเกม เปลี่ยนสถานะไม่ได้ (ต้องจบเกมก่อน)
+          && (od().get('currentGame', null) == null || nd().status == od().status)
           // signedAt คงเดิม หรือเปลี่ยนได้เฉพาะ "ลงใหม่หลังยกเลิก" → ต้องเป็นเวลาปัจจุบัน (ไปต่อท้าย)
           && (
             request.resource.data.signedAt == resource.data.signedAt
@@ -89,7 +129,7 @@ service cloud.firestore {
       match /games/{gid} {
         allow read: if signedIn();
         allow create, delete: if isAdmin();
-        // ใครก็ได้ที่ signedIn กด "จบเกม"
+        // ใครก็ได้ที่ signedIn กด "จบเกม" — ต้องปลดล็อกคอร์ทใน batch เดียวกัน
         allow update: if isAdmin() || (
           signedIn()
           && resource.data.status == 'playing'
@@ -97,6 +137,21 @@ service cloud.firestore {
           && changedOnly(['status','endedAt','endedBy'])
           && request.resource.data.endedAt == request.time
           && request.resource.data.endedBy == request.auth.uid
+          && getAfter(/databases/$(db)/documents/sessions/$(sid)/courtLocks/$(string(resource.data.court))).data.gameId == null
+        );
+      }
+
+      // ล็อกคอร์ท (Week 2, Q1-A): courtLocks/{courtId} = { gameId: string | null }
+      // admin สร้างเกมใน transaction: เช็คล็อกว่าง → ตั้ง gameId; จบเกม: ตั้งกลับเป็น null
+      match /courtLocks/{court} {
+        allow read: if signedIn();
+        allow create, delete: if isAdmin();
+        allow update: if isAdmin() || (
+          signedIn()
+          && resource.data.gameId != null
+          && request.resource.data.gameId == null
+          && changedOnly(['gameId'])
+          && getAfter(/databases/$(db)/documents/sessions/$(sid)/games/$(resource.data.gameId)).data.status == 'done'
         );
       }
     }

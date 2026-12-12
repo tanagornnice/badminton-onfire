@@ -1,4 +1,4 @@
-// admin: เปิดรอบใหม่ + จัดการรอบ (รายชื่อ, เพิ่มแขก, ยกเลิก/ลบ)
+// admin: เปิดรอบใหม่ + จัดการรอบ (รายชื่อ, เพิ่มแขก, ยกเลิก/ลบ, แก้ข้อมูลรอบ — Week 2 Q7)
 import {
   db, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, getDocs, query, orderBy, limit,
   serverTimestamp,
@@ -126,6 +126,8 @@ export function adminSessionView(outlet, { sid }) {
   }
 
   function entryActions(entry) {
+    // อยู่ในสนามแล้ว → จัดการที่หน้าจัดคิว (ยกเลิก/ลบตอนนี้จะทำให้คิว/เกมเพี้ยน)
+    if (entry.status !== 'signed') return null;
     if (entry.isGuest) {
       return h('button', {
         class: 'btn small danger', type: 'button',
@@ -139,6 +141,50 @@ export function adminSessionView(outlet, { sid }) {
         && attempt(() => updateDoc(doc(db, 'sessions', sid, 'entries', entry.id), { status: 'cancelled' }),
           `ยกเลิก ${entry.name} แล้ว`),
     }, 'ยกเลิก');
+  }
+
+  // ---------- แก้ข้อมูลรอบ (Q7) ----------
+  let editing = false;
+  const editEl = h('div');
+  function editForm() {
+    const date = h('input', { type: 'date', value: session.date, required: true });
+    const startTime = h('input', { type: 'time', value: session.startTime, required: true });
+    const endTime = h('input', { type: 'time', value: session.endTime, required: true });
+    const venue = h('input', { type: 'text', maxlength: 60, value: session.venue, required: true });
+    const capacity = h('input', { type: 'number', inputmode: 'numeric', min: 4, max: 40, step: 1, value: session.capacity, required: true });
+    const save = h('button', { class: 'btn', type: 'submit' }, 'บันทึก');
+    async function submit(e) {
+      e.preventDefault();
+      const form = {
+        date: date.value, startTime: startTime.value, endTime: endTime.value, venue: venue.value,
+        // จำนวนคอร์ทแก้ไม่ได้ที่นี่ (เปิด/ปิดคอร์ทที่หน้าจัดคิว) — ส่งค่าเดิมเพื่อผ่าน validate
+        courts: Math.min(2, Math.max(1, session.courts?.length || 1)), capacity: capacity.value,
+      };
+      const error = validateSession(form);
+      if (error) return toast(error, 'error');
+      const active = entries.filter((x) => x.status !== 'cancelled').length;
+      if (Number(form.capacity) < session.capacity && active > Number(form.capacity)
+        && !confirm(`ลดเหลือ ${form.capacity} คน → ${active - Number(form.capacity)} คนท้ายจะตกไป waitlist ต่อไหม?`)) return;
+      save.disabled = true;
+      const ok = await attempt(() => updateDoc(doc(db, 'sessions', sid), {
+        date: form.date, startTime: form.startTime, endTime: form.endTime,
+        venue: form.venue.trim(), capacity: Number(form.capacity),
+      }), 'บันทึกข้อมูลรอบแล้ว');
+      save.disabled = false;
+      if (ok) { editing = false; drawEdit(); }
+    }
+    return h('form', { class: 'card stack', onsubmit: submit },
+      field('วันที่', date),
+      h('div', { class: 'grid-2' }, field('เวลาเริ่ม', startTime), field('เวลาจบ', endTime)),
+      field('สนาม', venue),
+      field('จุกี่คน', capacity),
+      h('div', { class: 'row' }, save,
+        h('button', { class: 'btn secondary', type: 'button', onclick: () => { editing = false; drawEdit(); } }, 'ยกเลิก')),
+    );
+  }
+  function drawEdit() {
+    if (!session) return render(editEl);
+    render(editEl, editing ? editForm() : null);
   }
 
   function draw() {
@@ -159,7 +205,11 @@ export function adminSessionView(outlet, { sid }) {
           copyAnnouncementButton(() => ({ session, entries })),
           h('a', { class: 'btn small secondary', href: `#/admin/s/${sid}/import` }, '📥 วางรายชื่อจาก LINE'),
           h('a', { class: 'btn small secondary', href: `#/s/${sid}` }, 'หน้าลงชื่อ (สมาชิก)'),
+          editing ? null : h('button', {
+            class: 'btn small secondary', type: 'button', onclick: () => { editing = true; drawEdit(); draw(); },
+          }, '✏️ แก้ข้อมูลรอบ'),
         ),
+        h('a', { class: 'btn', href: `#/admin/s/${sid}/queue` }, '🏸 จัดคิวหน้างาน'),
       ),
     );
     render(rosterEl,
@@ -171,6 +221,7 @@ export function adminSessionView(outlet, { sid }) {
   render(outlet,
     h('p', {}, h('a', { href: '#/admin' }, '‹ จัดการก๊วน')),
     headerEl,
+    editEl,
     rosterEl,
     h('h2', {}, 'เพิ่มแขก (เฉพาะรอบนี้)'),
     h('form', { class: 'card stack', onsubmit: addGuest },
@@ -183,7 +234,7 @@ export function adminSessionView(outlet, { sid }) {
   draw();
 
   const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error');
-  const stopSession = watchSession(sid, (s) => { session = s; draw(); }, onError);
+  const stopSession = watchSession(sid, (s) => { session = s; draw(); if (!editing) drawEdit(); }, onError);
   const stopEntries = watchEntries(sid, (list) => { entries = list; draw(); }, onError);
   return () => { stopSession(); stopEntries(); };
 }

@@ -1,0 +1,147 @@
+// หน้าคิวสด (#/s/:sid/queue) — สมาชิกดูได้ทุกคน, realtime
+// คอร์ทที่กำลังเล่น + เวลา, คู่ถัดไป (คาดการณ์), คนรอพร้อมจำนวนเกม, สถานะของฉัน, ปุ่มจบเกม (คนในเกม/admin)
+import { afterSignIn, getState, subscribe } from '../state.js';
+import { h, render, toast } from '../dom.js';
+import { watchSession, watchEntries, watchGames } from '../data.js';
+import { buildQueue, freeCourts } from '../queue-state.js';
+import { suggestNextGame } from '../pairing.js';
+import { endGame, gameErrorMessage } from '../games.js';
+import { toMillis } from '../roster.js';
+import { LEVELS } from '../validate.js';
+import { getMyMemberId } from '../me.js';
+import { sessionSummary } from './roster.js';
+
+function minutesSince(t) {
+  const ms = Date.now() - toMillis(t);
+  return Number.isFinite(ms) && ms > 0 ? Math.floor(ms / 60000) : 0;
+}
+
+export function queueView(outlet, { sid }) {
+  let session;
+  let entries = [];
+  let games = [];
+  let busy = false;
+  const myId = getMyMemberId();
+
+  const el = h('div');
+  render(outlet, el);
+
+  async function finish(game) {
+    if (busy) return;
+    if (!confirm(`จบเกมคอร์ท ${game.court}?`)) return;
+    busy = true;
+    draw();
+    try {
+      await endGame(sid, game, getState().user.uid);
+      toast(`จบเกมคอร์ท ${game.court} แล้ว`);
+    } catch (err) {
+      console.error(err);
+      // อีกคนกดจบไปก่อนแล้ว → rules ปฏิเสธ (เกมไม่ใช่ playing แล้ว)
+      toast('ไม่สำเร็จ: ' + (err?.code === 'permission-denied' ? 'เกมนี้อาจถูกจบไปแล้ว' : gameErrorMessage(err)), 'error');
+    } finally {
+      busy = false;
+      draw();
+    }
+  }
+
+  function draw() {
+    if (session === undefined) return render(el, h('p', { class: 'muted center' }, 'กำลังโหลด…'));
+    if (session === null) {
+      return render(el, h('div', { class: 'card center' }, h('p', {}, 'ไม่พบรอบนี้'), h('a', { href: '#/', class: 'btn secondary' }, 'กลับหน้าแรก')));
+    }
+    const q = buildQueue(entries.filter((e) => e.status !== 'cancelled'), games);
+    const name = (id) => q.people.get(id)?.name || '(?)';
+    const team = (ids) => ids.map((id) => h('span', { class: id === myId ? 'me-name' : '' }, name(id)))
+      .flatMap((x, i) => (i ? [' + ', x] : [x]));
+    const isAdmin = getState().isAdmin;
+
+    // ---- สถานะของฉัน ----
+    const me = myId ? q.people.get(myId) : null;
+    let mine = null;
+    if (me) {
+      const pos = q.available.findIndex((p) => p.id === myId);
+      const text = me.busy
+        ? `🏸 กำลังเล่น คอร์ท ${games.find((g) => g.id === me.gameId)?.court ?? '?'}`
+        : me.status === 'arrived' ? `รอคิว — ลำดับ ${pos + 1} จาก ${q.available.length}`
+        : me.status === 'resting' ? '☕ พักอยู่'
+        : me.status === 'left' ? '🏠 กลับแล้ว'
+        : 'ยังไม่ได้ check-in';
+      mine = h('div', { class: 'card row between' },
+        h('span', {}, h('strong', {}, me.name), ' · ', text),
+        h('span', { class: 'muted small' }, `เล่นแล้ว ${me.gamesPlayed} เกม`));
+    }
+
+    // ---- คอร์ท ----
+    const playingByCourt = new Map(q.playing.map((g) => [g.court, g]));
+    const courts = [...(session.courts || [])].sort((a, b) => a.id - b.id).map((c) => {
+      const g = playingByCourt.get(c.id);
+      if (!g) {
+        return h('div', { class: 'card row between' },
+          h('strong', {}, `คอร์ท ${c.id}`),
+          h('span', { class: `pill ${c.active ? 'warn' : ''}` }, c.active ? 'ว่าง — รอ admin จัด' : 'ปิด'));
+      }
+      const inGame = [...g.teamA, ...g.teamB].includes(myId);
+      return h('div', { class: `card stack${inGame ? ' my-game' : ''}` },
+        h('div', { class: 'row between' },
+          h('strong', {}, `คอร์ท ${c.id}`),
+          h('span', { class: 'pill ok' }, `🏸 ${minutesSince(g.startedAt)} นาที`)),
+        h('div', { class: 'teams' }, h('div', {}, team(g.teamA)), h('div', { class: 'vs' }, 'vs'), h('div', {}, team(g.teamB))),
+        inGame || isAdmin
+          ? h('button', { class: 'btn', type: 'button', disabled: busy, onclick: () => finish(g) }, '✅ จบเกม')
+          : null,
+      );
+    });
+
+    // ---- คู่ถัดไป (คาดการณ์ — admin อาจสลับคน) ----
+    const next = suggestNextGame(q.available, games);
+    const nextCard = h('div', { class: 'card stack' },
+      h('div', { class: 'row between' },
+        h('strong', {}, 'คู่ถัดไป'),
+        h('span', { class: 'muted small' }, freeCourts(session, games).length ? '(คาดการณ์ · รอ admin ยืนยัน)' : '(คาดการณ์)')),
+      next
+        ? h('div', { class: 'teams' },
+            h('div', {}, team(next.teamA.map((p) => p.id))), h('div', { class: 'vs' }, 'vs'),
+            h('div', {}, team(next.teamB.map((p) => p.id))))
+        : h('p', { class: 'muted', style: 'margin:0' }, `รอคนเพิ่ม (ว่าง ${q.available.length} คน ต้องมี 4)`));
+
+    // ---- คนรอ ----
+    const waiting = h('div', { class: 'card' },
+      h('strong', {}, `รอคิว (${q.available.length})`),
+      q.available.length
+        ? h('ol', { class: 'list roster-list' }, q.available.map((p, i) => h('li', { class: `roster-row${p.id === myId ? ' me' : ''}` },
+            h('span', { class: 'idx' }, `${i + 1}.`),
+            h('span', { class: 'grow' }, h('span', { class: 'name' }, p.name), ' ', h('span', { class: 'pill small' }, LEVELS[p.level] || '-')),
+            h('span', { class: 'muted small' }, `${p.gamesPlayed} เกม · รอ ${minutesSince(p.waitSince)} นาที`))))
+        : h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'ไม่มีคนรอ'),
+      q.resting.length
+        ? h('p', { class: 'muted small', style: 'margin:8px 0 0' }, `☕ พัก: ${q.resting.map((p) => p.name).join(', ')}`)
+        : null,
+    );
+
+    const done = games.filter((g) => g.status === 'done').length;
+    render(el,
+      h('h1', {}, '🏸 คิวสด'),
+      h('p', { class: 'muted', style: 'margin-top:-6px' }, `${sessionSummary(session)} · จบไปแล้ว ${done} เกม`),
+      h('div', { class: 'row', style: 'margin-bottom:12px' },
+        h('a', { class: 'btn small secondary', href: `#/s/${sid}` }, '‹ หน้าลงชื่อ / สถานะของฉัน'),
+        isAdmin ? h('a', { class: 'btn small secondary', href: `#/admin/s/${sid}/queue` }, 'จัดคิว (admin)') : null),
+      mine,
+      courts,
+      nextCard,
+      waiting,
+    );
+  }
+  draw();
+
+  return afterSignIn(() => {
+    const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error');
+    const stops = [
+      watchSession(sid, (s) => { session = s; draw(); }, onError),
+      watchEntries(sid, (list) => { entries = list; draw(); }, onError),
+      watchGames(sid, (list) => { games = list; draw(); }, onError),
+    ];
+    const timer = setInterval(draw, 30000); // อัปเดตเวลา
+    const stopState = subscribe(() => draw()); // สิทธิ์ admin มาทีหลังได้
+    return () => { stops.forEach((s) => s()); clearInterval(timer); stopState(); };
+  });
+}

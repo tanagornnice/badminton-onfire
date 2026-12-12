@@ -175,3 +175,10 @@ textarea { min-height: 120px; resize: vertical; line-height: 1.45; }
 }
 .toast { padding: 10px 14px; border-radius: 10px; background: #1c2421; color: #fff; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15); }
 .toast.error { background: var(--danger); }
+
+/* Week 2: คิว */
+.teams { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; }
+.teams .vs { color: var(--muted); font-weight: 600; }
+.teams select.compact { width: 100%; }
+.me-name { font-weight: 700; color: var(--primary); }
+.card.my-game { border-color: var(--primary); box-shadow: 0 0 0 2px #cdebe5; }

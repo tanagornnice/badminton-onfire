@@ -6,11 +6,13 @@ import { h, render } from './dom.js';
 import { homeView } from './views/home.js';
 import { statusView } from './views/status.js';
 import { sessionView } from './views/session.js';
+import { queueView } from './views/queue.js';
 import { adminOnly } from './views/guard.js';
 import { adminHomeView } from './views/admin.js';
 import { adminMembersView, adminAdminsView } from './views/admin-members.js';
 import { newSessionView, adminSessionView } from './views/admin-session.js';
 import { adminImportView } from './views/admin-import.js';
+import { adminQueueView } from './views/admin-queue.js';
 
 if (USE_EMULATOR) {
   const badge = document.getElementById('env-badge');
@@ -53,12 +55,14 @@ subscribe((s) => {
 route('/', homeView);
 route('/status', statusView);
 route('/s/:sid', sessionView);
+route('/s/:sid/queue', queueView);
 route('/admin', adminOnly(adminHomeView));
 route('/admin/members', adminOnly(adminMembersView));
 route('/admin/admins', adminOnly(adminAdminsView));
 route('/admin/session/new', adminOnly(newSessionView));
 route('/admin/s/:sid', adminOnly(adminSessionView));
 route('/admin/s/:sid/import', adminOnly(adminImportView));
+route('/admin/s/:sid/queue', adminOnly(adminQueueView));
 setNotFound((outlet) => {
   render(outlet,
     h('div', { class: 'card center' },

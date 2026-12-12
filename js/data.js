@@ -36,3 +36,12 @@ export function watchOpenSessions(cb, onError) {
     onError,
   );
 }
+
+/** ฟัง games ทั้งหมดของรอบ: cb(games[]) */
+export function watchGames(sid, cb, onError) {
+  return onSnapshot(
+    collection(db, 'sessions', sid, 'games'),
+    (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data(SNAP) }))),
+    onError,
+  );
+}

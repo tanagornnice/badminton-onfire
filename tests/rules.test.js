@@ -7,7 +7,7 @@ import {
   assertFails,
 } from '@firebase/rules-unit-testing';
 import {
-  doc, getDoc, setDoc, updateDoc, deleteDoc,
+  doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch,
   serverTimestamp, Timestamp,
 } from 'firebase/firestore';
 
@@ -15,6 +15,7 @@ const PROJECT_ID = 'demo-badminton';
 let testEnv;
 
 const PAST = Timestamp.fromDate(new Date('2026-12-01T10:00:00Z'));
+const PLAYERS = ['p1', 'p2', 'p3', 'p4'];
 const EARLIER = Timestamp.fromDate(new Date('2026-11-01T10:00:00Z'));
 
 // ---------- helpers ----------
@@ -57,12 +58,25 @@ async function seed(extra) {
     await setDoc(doc(db, 'sessions/s2'), session('closed'));
     await setDoc(doc(db, 'sessions/s1/entries/m2'), existingEntry());
     await setDoc(doc(db, 'sessions/s2/entries/m2'), existingEntry());
-    const game = (status) => ({
-      court: 1, teamA: ['m1', 'm2'], teamB: ['m3', 'm4'], status,
+    const game = (status, court) => ({
+      court, teamA: ['p1', 'p2'], teamB: ['p3', 'p4'], status,
       startedAt: PAST, endedAt: status === 'done' ? PAST : null, endedBy: status === 'done' ? 'owner1' : null,
     });
-    await setDoc(doc(db, 'sessions/s1/games/g1'), game('playing'));
-    await setDoc(doc(db, 'sessions/s1/games/g2'), game('done'));
+    await setDoc(doc(db, 'sessions/s1/games/g1'), game('playing', 1));
+    await setDoc(doc(db, 'sessions/s1/games/g2'), game('done', 2));
+    await setDoc(doc(db, 'sessions/s1/courtLocks/1'), { gameId: 'g1' });
+    await setDoc(doc(db, 'sessions/s1/courtLocks/2'), { gameId: null });
+    // ผู้เล่น 4 คนในเกม g1 (กำลังเล่นอยู่)
+    for (const p of PLAYERS) {
+      await setDoc(doc(db, `sessions/s1/entries/${p}`), existingEntry({
+        name: p, status: 'arrived', arrivedAt: PAST, waitSince: PAST, currentGame: 'g1',
+      }));
+    }
+    // คนที่มาแล้ว ว่างอยู่ (ไม่ได้อยู่ในเกม) / พัก / กลับแล้ว
+    await setDoc(doc(db, 'sessions/s1/entries/a1'), existingEntry({ name: 'a1', status: 'arrived', arrivedAt: PAST, waitSince: PAST, gameOffset: 1, currentGame: null }));
+    await setDoc(doc(db, 'sessions/s1/entries/r1'), existingEntry({ name: 'r1', status: 'resting', arrivedAt: PAST, waitSince: PAST, currentGame: null }));
+    await setDoc(doc(db, 'sessions/s1/entries/l1'), existingEntry({ name: 'l1', status: 'left', arrivedAt: PAST, waitSince: PAST, gameOffset: 2, currentGame: null }));
+    await setDoc(doc(db, 'sessions/s1/entries/c1'), existingEntry({ name: 'c1', status: 'cancelled' }));
     if (extra) await extra(db);
   });
 }
@@ -229,24 +243,60 @@ describe('anon: เขียนส่วนของ admin ไม่ได้', 
   });
 });
 
-describe('anon: games', () => {
+describe('anon: games (จบเกม = batch: game done + ปลดล็อกคอร์ท + ล้าง currentGame ของ 4 คน)', () => {
   const g1 = 'sessions/s1/games/g1';
   const endGame = (by = 'anon1') => ({ status: 'done', endedAt: serverTimestamp(), endedBy: by });
-  it('จบเกมที่ playing ได้', async () => {
-    await assertSucceeds(updateDoc(doc(anon(), g1), endGame()));
+  // batch จบเกม g1 แบบที่แอปจะส่งจริง — ปรับบางส่วนได้เพื่อทดสอบกรณีผิด
+  function endBatch(db, { game = endGame(), lock = true, players = PLAYERS, entry = () => ({}) } = {}) {
+    const b = writeBatch(db);
+    b.update(doc(db, g1), game);
+    if (lock) b.update(doc(db, 'sessions/s1/courtLocks/1'), { gameId: null });
+    for (const p of players) {
+      b.update(doc(db, `sessions/s1/entries/${p}`), { currentGame: null, waitSince: serverTimestamp(), ...entry(p) });
+    }
+    return b.commit();
+  }
+  it('จบเกมที่ playing ได้ (batch เต็ม)', async () => {
+    await assertSucceeds(endBatch(anon()));
+  });
+  it('จบเกมโดยไม่ปลดล็อกคอร์ทไม่ได้', async () => {
+    await assertFails(endBatch(anon(), { lock: false }));
+    await assertFails(updateDoc(doc(anon(), g1), endGame()));
+  });
+  it('ปลดล็อกคอร์ทโดยไม่จบเกมไม่ได้', async () => {
+    await assertFails(updateDoc(doc(anon(), 'sessions/s1/courtLocks/1'), { gameId: null }));
+  });
+  it('anon ตั้งล็อกคอร์ท / สร้าง / ลบล็อกไม่ได้', async () => {
+    const db = anon();
+    await assertFails(updateDoc(doc(db, 'sessions/s1/courtLocks/2'), { gameId: 'g9' }));
+    await assertFails(setDoc(doc(db, 'sessions/s1/courtLocks/3'), { gameId: null }));
+    await assertFails(deleteDoc(doc(db, 'sessions/s1/courtLocks/1')));
   });
   it('จบเกมโดยอ้างว่าเป็นคนอื่น (endedBy ≠ uid) ไม่ได้', async () => {
-    await assertFails(updateDoc(doc(anon(), g1), endGame('owner1')));
+    await assertFails(endBatch(anon(), { game: endGame('owner1') }));
   });
   it('จบเกมโดย endedAt ไม่ใช่เวลา server ไม่ได้', async () => {
-    await assertFails(updateDoc(doc(anon(), g1), { status: 'done', endedAt: PAST, endedBy: 'anon1' }));
+    await assertFails(endBatch(anon(), { game: { status: 'done', endedAt: PAST, endedBy: 'anon1' } }));
   });
   it('แก้ teamA ไม่ได้ (แม้จะจบเกมพร้อมกัน)', async () => {
     await assertFails(updateDoc(doc(anon(), g1), { teamA: ['m1', 'm3'] }));
-    await assertFails(updateDoc(doc(anon(), g1), { ...endGame(), teamA: ['m1', 'm3'] }));
+    await assertFails(endBatch(anon(), { game: { ...endGame(), teamA: ['m1', 'm3'] } }));
   });
   it('จบเกมที่ done ซ้ำไม่ได้', async () => {
     await assertFails(updateDoc(doc(anon(), 'sessions/s1/games/g2'), endGame()));
+  });
+  it('ตอนจบเกม waitSince ต้องเป็นเวลา server', async () => {
+    await assertFails(endBatch(anon(), { entry: () => ({ waitSince: EARLIER }) }));
+  });
+  it('ตอนจบเกม แอบแก้ gameOffset / status ไม่ได้', async () => {
+    await assertFails(endBatch(anon(), { entry: (p) => (p === 'p1' ? { gameOffset: 0, arrivedAt: EARLIER } : {}) }));
+    await assertFails(endBatch(anon(), { entry: (p) => (p === 'p1' ? { gameOffset: 5 } : {}) }));
+  });
+  it('ล้าง currentGame ขณะเกมยังเล่นอยู่ไม่ได้', async () => {
+    await assertFails(updateDoc(doc(anon(), 'sessions/s1/entries/p1'), { currentGame: null }));
+  });
+  it('anon ตั้ง currentGame ให้ตัวเอง/คนอื่นไม่ได้', async () => {
+    await assertFails(updateDoc(doc(anon(), 'sessions/s1/entries/a1'), { currentGame: 'g1' }));
   });
   it('สร้าง / ลบเกมไม่ได้', async () => {
     const db = anon();
@@ -255,6 +305,84 @@ describe('anon: games', () => {
       startedAt: serverTimestamp(), endedAt: null, endedBy: null,
     }));
     await assertFails(deleteDoc(doc(db, g1)));
+  });
+});
+
+describe('anon: สถานะหน้างาน (check-in / พัก / กลับ)', () => {
+  const e = (id) => `sessions/s1/entries/${id}`;
+  const checkIn = (offset = 0) => ({ status: 'arrived', arrivedAt: serverTimestamp(), waitSince: serverTimestamp(), gameOffset: offset });
+  it('check-in ครั้งแรก (signed → arrived) พร้อม gameOffset ได้', async () => {
+    await assertSucceeds(updateDoc(doc(anon(), e('m2')), checkIn(3)));
+  });
+  it('check-in โดย arrivedAt ย้อนหลัง / ไม่ตั้ง arrivedAt ไม่ได้', async () => {
+    await assertFails(updateDoc(doc(anon(), e('m2')), { ...checkIn(), arrivedAt: EARLIER }));
+    const { arrivedAt, ...noArrived } = checkIn();
+    await assertFails(updateDoc(doc(anon(), e('m2')), noArrived));
+  });
+  it('check-in โดย waitSince ย้อนหลัง / ไม่ตั้ง waitSince ไม่ได้', async () => {
+    await assertFails(updateDoc(doc(anon(), e('m2')), { ...checkIn(), waitSince: EARLIER }));
+    const { waitSince, ...noWait } = checkIn();
+    await assertFails(updateDoc(doc(anon(), e('m2')), noWait));
+  });
+  it('คนที่ยกเลิกแล้ว check-in ตรง ๆ ไม่ได้', async () => {
+    await assertFails(updateDoc(doc(anon(), e('c1')), checkIn()));
+  });
+  it('พัก (arrived → resting) ได้ / กลับจากพักต้อง reset waitSince', async () => {
+    await assertSucceeds(updateDoc(doc(anon(), e('a1')), { status: 'resting' }));
+    await assertFails(updateDoc(doc(anon(), e('r1')), { status: 'arrived' }));
+    await assertSucceeds(updateDoc(doc(anon(), e('r1')), { status: 'arrived', waitSince: serverTimestamp() }));
+  });
+  it('กลับแล้ว (arrived/resting → left) ได้', async () => {
+    await assertSucceeds(updateDoc(doc(anon(), e('a1')), { status: 'left' }));
+    await assertSucceeds(updateDoc(doc(anon(), e('r1')), { status: 'left' }));
+  });
+  it('กลับแล้ว → check-in ใหม่ได้ (เกมเดิมคงอยู่: gameOffset/arrivedAt แก้ไม่ได้)', async () => {
+    await assertSucceeds(updateDoc(doc(anon(), e('l1')), { status: 'arrived', waitSince: serverTimestamp() }));
+  });
+  it('กลับมาใหม่แล้วแก้ gameOffset / arrivedAt ไม่ได้', async () => {
+    await assertFails(updateDoc(doc(anon(), e('l1')), { status: 'arrived', waitSince: serverTimestamp(), gameOffset: 0 }));
+    await assertFails(updateDoc(doc(anon(), e('l1')), { status: 'arrived', waitSince: serverTimestamp(), arrivedAt: serverTimestamp() }));
+  });
+  it('แก้ gameOffset ระหว่างมาแล้วไม่ได้ (ตั้งได้ครั้งเดียวตอน check-in)', async () => {
+    await assertFails(updateDoc(doc(anon(), e('a1')), { gameOffset: 0 }));
+  });
+  it('เปลี่ยนสถานะข้ามขั้นไม่ได้', async () => {
+    const db = anon();
+    await assertFails(updateDoc(doc(db, e('m2')), { status: 'resting' }));   // signed → resting
+    await assertFails(updateDoc(doc(db, e('m2')), { status: 'left' }));      // signed → left
+    await assertFails(updateDoc(doc(db, e('a1')), { status: 'cancelled' })); // arrived → cancelled
+    await assertFails(updateDoc(doc(db, e('a1')), { status: 'signed' }));    // arrived → signed
+    await assertFails(updateDoc(doc(db, e('l1')), { status: 'resting' }));   // left → resting
+  });
+  it('ระหว่างอยู่ในเกม พัก/กลับไม่ได้ (ต้องจบเกมก่อน)', async () => {
+    await assertFails(updateDoc(doc(anon(), e('p1')), { status: 'resting' }));
+    await assertFails(updateDoc(doc(anon(), e('p1')), { status: 'left' }));
+  });
+  it('ตั้ง waitSince เป็นเวลาย้อนหลังเพื่อแซงคิวไม่ได้', async () => {
+    await assertFails(updateDoc(doc(anon(), e('a1')), { waitSince: EARLIER }));
+  });
+  it('ลงชื่อพร้อม currentGame=null ได้ / currentGame อื่นไม่ได้', async () => {
+    await assertSucceeds(setDoc(doc(anon(), e('m1')), signup({ currentGame: null })));
+    await testEnv.withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore(), e('m1'))));
+    await assertFails(setDoc(doc(anon(), e('m1')), signup({ currentGame: 'g1' })));
+  });
+});
+
+describe('admin: สร้างเกม (ล็อกคอร์ท + currentGame)', () => {
+  it('admin สร้างเกม + ล็อกคอร์ท + ตั้ง currentGame ใน batch เดียวได้', async () => {
+    const db = coadmin();
+    const b = writeBatch(db);
+    b.set(doc(db, 'sessions/s1/games/g3'), {
+      court: 2, teamA: ['a1', 'm2'], teamB: ['r1', 'l1'], status: 'playing',
+      startedAt: serverTimestamp(), endedAt: null, endedBy: null,
+    });
+    b.update(doc(db, 'sessions/s1/courtLocks/2'), { gameId: 'g3' });
+    b.update(doc(db, 'sessions/s1/entries/a1'), { currentGame: 'g3' });
+    await assertSucceeds(b.commit());
+  });
+  it('admin เปลี่ยนสถานะ / check-in ให้สมาชิกได้ (รวมคนใน waitlist)', async () => {
+    await assertSucceeds(updateDoc(doc(owner(), 'sessions/s1/entries/m2'),
+      { status: 'arrived', arrivedAt: serverTimestamp(), waitSince: serverTimestamp(), gameOffset: 2 }));
   });
 });
 
