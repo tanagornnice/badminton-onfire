@@ -219,7 +219,8 @@ export function sessionView(outlet, { sid }) {
       h('p', { class: 'muted', style: 'margin-top:-6px' }, sessionSummary(session)),
       h('div', { class: 'row', style: 'margin-bottom:12px' },
         copyAnnouncementButton(() => ({ session, entries })),
-        h('a', { class: 'btn small secondary', href: `#/s/${sid}/queue` }, '🏸 ดูคิวสด')),
+        h('a', { class: 'btn small secondary', href: `#/s/${sid}/queue` }, '🏸 ดูคิวสด'),
+        h('a', { class: 'btn small secondary', href: `#/s/${sid}/stats` }, '📊 สถิติ')),
     );
   }
   function drawMe() {

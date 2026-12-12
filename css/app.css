@@ -190,3 +190,16 @@ textarea { min-height: 120px; resize: vertical; line-height: 1.45; }
 .qr-box svg { width: min(240px, 70vw); height: auto; border-radius: 8px; }
 .paid-toggle { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 0.9rem; }
 .paid-toggle input { width: 22px; height: 22px; }
+
+/* สกอร์ (phase 2) */
+.score-grid { display: grid; grid-template-columns: 1fr 88px; gap: 8px; align-items: center; }
+.score-grid .score-input { text-align: center; font-size: 1.25rem; }
+.win { font-weight: 700; }
+details.card > summary { cursor: pointer; }
+.history-row .row { flex-wrap: nowrap; }
+.table-wrap { overflow-x: auto; padding: 8px; }
+.stats-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.stats-table th, .stats-table td { padding: 6px 4px; text-align: center; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.stats-table th { color: var(--muted); font-weight: 600; font-size: 0.8rem; }
+.stats-table .left { text-align: left; white-space: normal; }
+.stats-table tr.me td { background: #e6f4f1; font-weight: 700; }

@@ -2,7 +2,7 @@
 // กันจัดซ้ำ (Q1-A): สร้างเกมใน transaction → อ่านล็อกคอร์ท + entries ของ 4 คนก่อนเขียน
 //   ถ้า admin 2 คนกดพร้อมกัน Firestore จะ retry transaction ของคนช้ากว่า แล้วเจอว่าคอร์ท/คนไม่ว่าง → ยกเลิก
 import {
-  db, doc, collection, runTransaction, writeBatch, serverTimestamp,
+  db, doc, collection, runTransaction, writeBatch, serverTimestamp, updateDoc,
 } from './firebase.js';
 
 const entryRef = (sid, id) => doc(db, 'sessions', sid, 'entries', id);
@@ -52,10 +52,14 @@ export async function createGame(sid, court, teamA, teamB) {
 /**
  * จบเกม (ใครก็กดได้ — rules บังคับให้ทำครบใน batch เดียว)
  * game done + ปลดล็อกคอร์ท + 4 คน: ล้าง currentGame, waitSince = ตอนนี้ (กลับเข้าคิว)
+ * @param {{scoreA:number, scoreB:number}|null} [score] สกอร์ (phase 2) — null = ไม่กรอก
  */
-export function endGame(sid, game, uid) {
+export function endGame(sid, game, uid, score = null) {
   const b = writeBatch(db);
-  b.update(gameRef(sid, game.id), { status: 'done', endedAt: serverTimestamp(), endedBy: uid });
+  b.update(gameRef(sid, game.id), {
+    status: 'done', endedAt: serverTimestamp(), endedBy: uid,
+    ...(score ? { scoreA: score.scoreA, scoreB: score.scoreB } : {}),
+  });
   b.update(lockRef(sid, game.court), { gameId: null });
   for (const id of [...game.teamA, ...game.teamB]) {
     b.update(entryRef(sid, id), { currentGame: null, waitSince: serverTimestamp() });
@@ -73,6 +77,13 @@ export function cancelGame(sid, game) {
   b.set(lockRef(sid, game.court), { gameId: null });
   for (const id of [...game.teamA, ...game.teamB]) b.update(entryRef(sid, id), { currentGame: null });
   return b.commit();
+}
+
+/** admin แก้/เติม/ลบสกอร์ของเกมที่จบแล้ว (score null = ลบสกอร์) */
+export function setScore(sid, gameId, score) {
+  return updateDoc(gameRef(sid, gameId), score
+    ? { scoreA: score.scoreA, scoreB: score.scoreB }
+    : { scoreA: null, scoreB: null });
 }
 
 /** ข้อความ error สำหรับ toast */

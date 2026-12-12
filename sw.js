@@ -4,7 +4,7 @@
 // มีเน็ต → โหลดใหม่จาก network เสมอ (deploy แล้วเห็นของใหม่ทันที) แล้วเก็บสำเนาลง cache
 // ไม่มีเน็ต/ช้าเกิน → ใช้สำเนาใน cache
 // เพิ่มไฟล์ใหม่ในแอป → ต้องเพิ่มใน SHELL ด้วย (tests/sw.test.js เช็คให้)
-const CACHE = 'badminton-shell-v2';
+const CACHE = 'badminton-shell-v3';
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const NETWORK_TIMEOUT_MS = 6000;
 
@@ -34,6 +34,7 @@ const SHELL = [
   'js/roster.js',
   'js/router.js',
   'js/session-delete.js',
+  'js/stats.js',
   'js/state.js',
   'js/validate.js',
   'js/vendor/qrcode-generator-2.0.4.js',
@@ -49,7 +50,9 @@ const SHELL = [
   'js/views/home.js',
   'js/views/queue.js',
   'js/views/roster.js',
+  'js/views/score.js',
   'js/views/session.js',
+  'js/views/stats.js',
   'js/views/status.js',
   `${SDK}firebase-app.js`,
   `${SDK}firebase-auth.js`,

@@ -10,6 +10,7 @@ import { toMillis } from '../roster.js';
 import { LEVELS } from '../validate.js';
 import { getMyMemberId } from '../me.js';
 import { sessionSummary } from './roster.js';
+import { askScore, gameHistory } from './score.js';
 
 function minutesSince(t) {
   const ms = Date.now() - toMillis(t);
@@ -21,18 +22,24 @@ export function queueView(outlet, { sid }) {
   let entries = [];
   let games = [];
   let busy = false;
+  let historyOpen = false;
   const myId = getMyMemberId();
 
   const el = h('div');
   render(outlet, el);
 
-  async function finish(game) {
+  async function finish(game, teamText) {
     if (busy) return;
-    if (!confirm(`จบเกมคอร์ท ${game.court}?`)) return;
+    // phase 2: กรอกสกอร์ตอนจบเกม (ไม่บังคับ) — กดยกเลิก = ยังไม่จบเกม
+    const ans = await askScore({
+      title: `จบเกมคอร์ท ${game.court}`,
+      teamA: teamText(game.teamA), teamB: teamText(game.teamB), okLabel: '✅ จบเกม',
+    });
+    if (!ans) return;
     busy = true;
     draw();
     try {
-      await endGame(sid, game, getState().user.uid);
+      await endGame(sid, game, getState().user.uid, ans.score);
       toast(`จบเกมคอร์ท ${game.court} แล้ว`);
     } catch (err) {
       console.error(err);
@@ -54,6 +61,7 @@ export function queueView(outlet, { sid }) {
     const team = (ids) => ids.map((id) => h('span', { class: id === myId ? 'me-name' : '' }, name(id)))
       .flatMap((x, i) => (i ? [' + ', x] : [x]));
     const isAdmin = getState().isAdmin;
+    const teamText = (ids) => ids.map(name).join(' + ');
 
     // ---- สถานะของฉัน ----
     const me = myId ? q.people.get(myId) : null;
@@ -87,7 +95,7 @@ export function queueView(outlet, { sid }) {
           h('span', { class: 'pill ok' }, `🏸 ${minutesSince(g.startedAt)} นาที`)),
         h('div', { class: 'teams' }, h('div', {}, team(g.teamA)), h('div', { class: 'vs' }, 'vs'), h('div', {}, team(g.teamB))),
         inGame || isAdmin
-          ? h('button', { class: 'btn', type: 'button', disabled: busy, onclick: () => finish(g) }, '✅ จบเกม')
+          ? h('button', { class: 'btn', type: 'button', disabled: busy, onclick: () => finish(g, teamText) }, '✅ จบเกม')
           : null,
       );
     });
@@ -124,11 +132,13 @@ export function queueView(outlet, { sid }) {
       h('p', { class: 'muted', style: 'margin-top:-6px' }, `${sessionSummary(session)} · จบไปแล้ว ${done} เกม`),
       h('div', { class: 'row', style: 'margin-bottom:12px' },
         h('a', { class: 'btn small secondary', href: `#/s/${sid}` }, '‹ หน้าลงชื่อ / สถานะของฉัน'),
+        h('a', { class: 'btn small secondary', href: `#/s/${sid}/stats` }, '📊 สถิติ'),
         isAdmin ? h('a', { class: 'btn small secondary', href: `#/admin/s/${sid}/queue` }, 'จัดคิว (admin)') : null),
       mine,
       courts,
       nextCard,
       waiting,
+      gameHistory(games, name, { myId, open: historyOpen, onToggle: (v) => { historyOpen = v; } }),
     );
   }
   draw();

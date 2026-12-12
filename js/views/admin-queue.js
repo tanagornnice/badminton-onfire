@@ -7,11 +7,12 @@ import { h, render, toast, attempt } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
 import { buildQueue, freeCourts, pairHistory } from '../queue-state.js';
 import { rankGames, scoreSplit } from '../pairing.js';
-import { createGame, endGame, cancelGame, gameErrorMessage } from '../games.js';
+import { createGame, endGame, cancelGame, setScore, gameErrorMessage } from '../games.js';
 import { checkIn, rest, resume, leave } from '../onsite.js';
 import { splitRoster, toMillis } from '../roster.js';
 import { LEVELS } from '../validate.js';
 import { sessionSummary } from './roster.js';
+import { askScore, gameHistory } from './score.js';
 
 /** "12 นาที" จากเวลาเริ่ม */
 function elapsed(t) {
@@ -27,6 +28,7 @@ export function adminQueueView(outlet, { sid }) {
   let rank = 0;         // อันดับที่เสนอ (เสนอใหม่ = +1)
   let override = null;  // { teamA:[id,id], teamB:[id,id] } หลัง admin สลับคน
   let busy = false;
+  let historyOpen = false;
 
   const el = h('div');
   render(outlet, h('p', {}, h('a', { href: `#/admin/s/${sid}` }, '‹ จัดการรอบ')), el);
@@ -72,7 +74,12 @@ export function adminQueueView(outlet, { sid }) {
       h('div', { class: 'teams' },
         h('div', {}, team(q, game.teamA)), h('div', { class: 'vs' }, 'vs'), h('div', {}, team(q, game.teamB))),
       h('div', { class: 'row' },
-        btn('✅ จบเกม', () => run(() => endGame(sid, game, getState().user.uid), `จบเกมคอร์ท ${game.court}`), 'btn'),
+        btn('✅ จบเกม', async () => {
+          const ans = await askScore({
+            title: `จบเกมคอร์ท ${game.court}`, teamA: team(q, game.teamA), teamB: team(q, game.teamB), okLabel: '✅ จบเกม',
+          });
+          if (ans) run(() => endGame(sid, game, getState().user.uid, ans.score), `จบเกมคอร์ท ${game.court}`);
+        }, 'btn'),
         btn('ยกเลิกเกม', () => confirm('ยกเลิกเกมนี้? (ไม่นับเป็นเกมที่เล่น — ทั้ง 4 คนกลับเข้าคิวที่เดิม)')
           && run(() => cancelGame(sid, game), 'ยกเลิกเกมแล้ว'), 'btn small danger')),
     );
@@ -200,6 +207,15 @@ export function adminQueueView(outlet, { sid }) {
     );
   }
 
+  // ---------- สกอร์ย้อนหลัง (admin — รวมรอบที่ปิดแล้ว) ----------
+  async function editScore(q, game) {
+    const ans = await askScore({
+      title: `สกอร์คอร์ท ${game.court}`, teamA: team(q, game.teamA), teamB: team(q, game.teamB),
+      initial: game, okLabel: 'บันทึก',
+    });
+    if (ans) run(() => setScore(sid, game.id, ans.score), ans.score ? 'บันทึกสกอร์แล้ว' : 'ลบสกอร์แล้ว');
+  }
+
   // ---------- วาด ----------
   function draw() {
     if (session === undefined) return render(el, h('p', { class: 'muted' }, 'กำลังโหลด…'));
@@ -213,6 +229,7 @@ export function adminQueueView(outlet, { sid }) {
       h('div', { class: 'row', style: 'margin-bottom:4px' },
         h('a', { class: 'btn small secondary', href: `#/s/${sid}/queue` }, 'หน้าคิวสด (สมาชิก)')),
       courtsSection(q),
+      gameHistory(games, (id) => nameOf(q, id), { onEdit: (g) => editScore(q, g), open: historyOpen, onToggle: (v) => { historyOpen = v; } }),
       peopleSection(q),
     );
   }

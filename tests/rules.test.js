@@ -513,6 +513,71 @@ describe('ลบรอบ (Week 4)', () => {
   });
 });
 
+describe('สกอร์ (phase 2)', () => {
+  const g1 = 'sessions/s1/games/g1';
+  const g2 = 'sessions/s1/games/g2'; // done แล้ว
+  // batch จบเกม g1 พร้อมสกอร์ แบบที่แอปจะส่งจริง
+  function endWithScore(db, score) {
+    const b = writeBatch(db);
+    b.update(doc(db, g1), { status: 'done', endedAt: serverTimestamp(), endedBy: 'anon1', ...score });
+    b.update(doc(db, 'sessions/s1/courtLocks/1'), { gameId: null });
+    for (const p of PLAYERS) b.update(doc(db, `sessions/s1/entries/${p}`), { currentGame: null, waitSince: serverTimestamp() });
+    return b.commit();
+  }
+  async function seedClosedDoneGame() {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'sessions/s2/games/g1'), {
+        court: 1, teamA: ['m1', 'm2'], teamB: ['m3', 'm4'], status: 'done', startedAt: PAST, endedAt: PAST, endedBy: 'x',
+      });
+    });
+  }
+
+  it('anon จบเกมพร้อมสกอร์ได้', async () => {
+    await assertSucceeds(endWithScore(anon(), { scoreA: 21, scoreB: 18 }));
+  });
+  it('anon จบเกมแบบข้ามสกอร์ (null ทั้งคู่) ได้', async () => {
+    await assertSucceeds(endWithScore(anon(), { scoreA: null, scoreB: null }));
+  });
+  it('สกอร์ผิดรูปแบบ จบเกมไม่ได้ (เสมอ / ช่องเดียว / ติดลบ / เกิน 99 / ทศนิยม / ข้อความ)', async () => {
+    const bad = [
+      { scoreA: 20, scoreB: 20 },
+      { scoreA: 21 },
+      { scoreA: 21, scoreB: null },
+      { scoreA: -1, scoreB: 21 },
+      { scoreA: 100, scoreB: 21 },
+      { scoreA: 21.5, scoreB: 10 },
+      { scoreA: '21', scoreB: 10 },
+    ];
+    for (const s of bad) await assertFails(endWithScore(anon(), s));
+  });
+  it('anon ใส่สกอร์โดยไม่จบเกมไม่ได้', async () => {
+    await assertFails(updateDoc(doc(anon(), g1), { scoreA: 21, scoreB: 10 }));
+  });
+  it('anon แก้/เติมสกอร์เกมที่จบแล้วไม่ได้', async () => {
+    await assertFails(updateDoc(doc(anon(), g2), { scoreA: 21, scoreB: 10 }));
+  });
+  it('co-admin เติม / แก้ / ลบสกอร์เกมที่จบแล้วได้', async () => {
+    const db = coadmin();
+    await assertSucceeds(updateDoc(doc(db, g2), { scoreA: 21, scoreB: 10 }));
+    await assertSucceeds(updateDoc(doc(db, g2), { scoreA: 19, scoreB: 21 }));
+    await assertSucceeds(updateDoc(doc(db, g2), { scoreA: null, scoreB: null }));
+  });
+  it('admin แก้สกอร์ในรอบที่ปิดแล้วได้ แต่ anon ไม่ได้', async () => {
+    await seedClosedDoneGame();
+    await assertSucceeds(updateDoc(doc(owner(), 'sessions/s2/games/g1'), { scoreA: 21, scoreB: 15 }));
+    await assertFails(updateDoc(doc(anon(), 'sessions/s2/games/g1'), { scoreA: 21, scoreB: 16 }));
+  });
+  it('admin ก็ใส่สกอร์ผิดรูปแบบไม่ได้', async () => {
+    const db = owner();
+    await assertFails(updateDoc(doc(db, g2), { scoreA: 21, scoreB: 21 }));
+    await assertFails(updateDoc(doc(db, g2), { scoreA: 21 }));
+    await assertFails(setDoc(doc(db, 'sessions/s1/games/g9'), {
+      court: 2, teamA: ['a1', 'r1'], teamB: ['l1', 'm2'], status: 'playing',
+      startedAt: serverTimestamp(), endedAt: null, endedBy: null, scoreA: 5, scoreB: 5,
+    }));
+  });
+});
+
 describe('admin', () => {
   it('co-admin จัดการสมาชิก / config / เปิดรอบ / เพิ่มแขก / ลบ entry ได้', async () => {
     const db = coadmin();

@@ -11,6 +11,8 @@ rules_version = '2';
 //  - ปิดรอบ / perHead / paid = admin เท่านั้น (sessions write + entries isAdmin)
 // Week 4 (อนุมัติ 2026-12-13): ข้อยกเว้นเดียวหลังปิดรอบ — "ฉันโอนแล้ว" (paidClaimedAt)
 //  - แก้ได้เฉพาะ paidClaimedAt = เวลา server (แจ้ง) หรือ null (ยกเลิก), เฉพาะคนที่ต้องจ่าย และ admin ยังไม่ติ๊กจ่าย
+// Phase 2 ข้อ 2 (อนุมัติ 2026-12-13): สกอร์ games.scoreA / scoreB (int 0–99, ห้ามเสมอ, หรือ null ทั้งคู่ = ไม่กรอก)
+//  - สมาชิกกรอกได้เฉพาะตอนจบเกม (batch เดิม) / หลังจบแล้วแก้ได้เฉพาะ admin (รวมรอบที่ปิดแล้ว)
 service cloud.firestore {
   match /databases/{db}/documents {
 
@@ -30,6 +32,12 @@ service cloud.firestore {
     function memberPath(id) { return /databases/$(db)/documents/members/$(id); }
     function entryKeys() {
       return ['name','level','isGuest','status','note','signedAt','arrivedAt','gameOffset','waitSince','paid'];
+    }
+    function scoreVal(v) { return v is int && v >= 0 && v <= 99; }
+    // ต้องตรงกับ SCORE_MAX ใน js/stats.js
+    function scoreOk(d) {
+      return (d.get('scoreA', null) == null && d.get('scoreB', null) == null)
+        || (scoreVal(d.get('scoreA', null)) && scoreVal(d.get('scoreB', null)) && d.scoreA != d.scoreB);
     }
     function validNote() {
       return request.resource.data.note is string && request.resource.data.note.size() <= 30;
@@ -143,17 +151,18 @@ service cloud.firestore {
 
       match /games/{gid} {
         allow read: if signedIn();
-        allow create, delete: if isAdmin();
-        // ใครก็ได้ที่ signedIn กด "จบเกม" — ต้องปลดล็อกคอร์ทใน batch เดียวกัน (รอบต้องยังเปิด)
-        allow update: if isAdmin() || (
+        allow create: if isAdmin() && scoreOk(request.resource.data);
+        allow delete: if isAdmin();
+        // ใครก็ได้ที่ signedIn กด "จบเกม" (กรอกสกอร์พร้อมกันได้) — ต้องปลดล็อกคอร์ทใน batch เดียวกัน (รอบต้องยังเปิด)
+        allow update: if scoreOk(request.resource.data) && (isAdmin() || (
           signedIn() && sessionOpen(sid)
           && resource.data.status == 'playing'
           && request.resource.data.status == 'done'
-          && changedOnly(['status','endedAt','endedBy'])
+          && changedOnly(['status','endedAt','endedBy','scoreA','scoreB'])
           && request.resource.data.endedAt == request.time
           && request.resource.data.endedBy == request.auth.uid
           && getAfter(/databases/$(db)/documents/sessions/$(sid)/courtLocks/$(string(resource.data.court))).data.gameId == null
-        );
+        ));
       }
 
       // ล็อกคอร์ท (Week 2, Q1-A): courtLocks/{courtId} = { gameId: string | null }
