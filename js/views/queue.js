@@ -11,6 +11,8 @@ import { LEVELS } from '../validate.js';
 import { getMyMemberId } from '../me.js';
 import { sessionSummary } from './roster.js';
 import { askScore, gameHistory } from './score.js';
+import { courtDiagram } from './court.js';
+import { icon } from '../icons.js';
 
 function minutesSince(t) {
   const ms = Date.now() - toMillis(t);
@@ -33,7 +35,7 @@ export function queueView(outlet, { sid }) {
     // phase 2: กรอกสกอร์ตอนจบเกม (ไม่บังคับ) — กดยกเลิก = ยังไม่จบเกม
     const ans = await askScore({
       title: `จบเกมคอร์ท ${game.court}`,
-      teamA: teamText(game.teamA), teamB: teamText(game.teamB), okLabel: '✅ จบเกม',
+      teamA: teamText(game.teamA), teamB: teamText(game.teamB), okLabel: [icon('check'), 'จบเกม'],
     });
     if (!ans) return;
     busy = true;
@@ -68,15 +70,18 @@ export function queueView(outlet, { sid }) {
     let mine = null;
     if (me) {
       const pos = q.available.findIndex((p) => p.id === myId);
-      const text = me.busy
-        ? `🏸 กำลังเล่น คอร์ท ${games.find((g) => g.id === me.gameId)?.court ?? '?'}`
-        : me.status === 'arrived' ? `รอคิว — ลำดับ ${pos + 1} จาก ${q.available.length}`
-        : me.status === 'resting' ? '☕ พักอยู่'
-        : me.status === 'left' ? '🏠 กลับแล้ว'
-        : 'ยังไม่ได้ check-in';
-      mine = h('div', { class: 'card row between' },
-        h('span', {}, h('strong', {}, me.name), ' · ', text),
-        h('span', { class: 'muted small' }, `เล่นแล้ว ${me.gamesPlayed} เกม`));
+      const court = games.find((g) => g.id === me.gameId)?.court ?? '?';
+      // [ตัวใหญ่ด้านซ้าย, ป้ายใต้ตัวใหญ่, ข้อความสถานะ]
+      const [big, label, text] = me.busy ? [icon('shuttle'), `คอร์ท ${court}`, `กำลังเล่น คอร์ท ${court}`]
+        : me.status === 'arrived' ? [`#${pos + 1}`, 'ในคิว', `รอคิว — ลำดับ ${pos + 1} จาก ${q.available.length}`]
+        : me.status === 'resting' ? [icon('coffee'), 'พัก', 'พักอยู่ — ไม่ถูกจัดลงเกม']
+        : me.status === 'left' ? [icon('home'), 'กลับแล้ว', 'กลับบ้านแล้ว']
+        : ['–', 'ยังไม่มา', 'ยังไม่ได้ check-in'];
+      mine = h('div', { class: 'card me-card' },
+        h('div', {}, h('div', { class: 'me-big' }, big), h('span', { class: 'me-label' }, label)),
+        h('div', { class: 'grow' },
+          h('strong', {}, me.name), ' · ', text,
+          h('div', { class: 'small muted' }, `เล่นแล้ว ${me.gamesPlayed} เกม`)));
     }
 
     // ---- คอร์ท ----
@@ -84,18 +89,20 @@ export function queueView(outlet, { sid }) {
     const courts = [...(session.courts || [])].sort((a, b) => a.id - b.id).map((c) => {
       const g = playingByCourt.get(c.id);
       if (!g) {
-        return h('div', { class: 'card row between' },
-          h('strong', {}, `คอร์ท ${c.id}`),
-          h('span', { class: `pill ${c.active ? 'warn' : ''}` }, c.active ? 'ว่าง — รอ admin จัด' : 'ปิด'));
+        return h('div', { class: 'card court-card' },
+          h('div', { class: 'row between' },
+            h('strong', {}, `คอร์ท ${c.id}`),
+            h('span', { class: `pill ${c.active ? 'warn' : ''}` }, c.active ? 'ว่าง' : 'ปิด')),
+          courtDiagram({ message: c.active ? 'รอ admin จัดคู่ถัดไป' : 'ปิดคอร์ทนี้อยู่', closed: !c.active }));
       }
       const inGame = [...g.teamA, ...g.teamB].includes(myId);
-      return h('div', { class: `card stack${inGame ? ' my-game' : ''}` },
+      return h('div', { class: `card court-card${inGame ? ' my-game' : ''}` },
         h('div', { class: 'row between' },
           h('strong', {}, `คอร์ท ${c.id}`),
-          h('span', { class: 'pill ok' }, `🏸 ${minutesSince(g.startedAt)} นาที`)),
-        h('div', { class: 'teams' }, h('div', {}, team(g.teamA)), h('div', { class: 'vs' }, 'vs'), h('div', {}, team(g.teamB))),
+          h('span', { class: 'pill ok' }, [icon('clock'), `${minutesSince(g.startedAt)} นาที`])),
+        courtDiagram({ teamA: g.teamA, teamB: g.teamB, nameOf: name, myId }),
         inGame || isAdmin
-          ? h('button', { class: 'btn', type: 'button', disabled: busy, onclick: () => finish(g, teamText) }, '✅ จบเกม')
+          ? h('button', { class: 'btn block', type: 'button', disabled: busy, onclick: () => finish(g, teamText) }, [icon('check'), 'จบเกม'])
           : null,
       );
     });
@@ -122,18 +129,17 @@ export function queueView(outlet, { sid }) {
             h('span', { class: 'muted small' }, `${p.gamesPlayed} เกม · รอ ${minutesSince(p.waitSince)} นาที`))))
         : h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'ไม่มีคนรอ'),
       q.resting.length
-        ? h('p', { class: 'muted small', style: 'margin:8px 0 0' }, `☕ พัก: ${q.resting.map((p) => p.name).join(', ')}`)
+        ? h('p', { class: 'muted small', style: 'margin:8px 0 0' }, [icon('coffee'), `พัก: ${q.resting.map((p) => p.name).join(', ')}`])
         : null,
     );
 
     const done = games.filter((g) => g.status === 'done').length;
     render(el,
-      h('h1', {}, '🏸 คิวสด'),
+      h('h1', {}, [icon('shuttle'), 'คิวสด']),
       h('p', { class: 'muted', style: 'margin-top:-6px' }, `${sessionSummary(session)} · จบไปแล้ว ${done} เกม`),
-      h('div', { class: 'row', style: 'margin-bottom:12px' },
-        h('a', { class: 'btn small secondary', href: `#/s/${sid}` }, '‹ หน้าลงชื่อ / สถานะของฉัน'),
-        h('a', { class: 'btn small secondary', href: `#/s/${sid}/stats` }, '📊 สถิติ'),
-        isAdmin ? h('a', { class: 'btn small secondary', href: `#/admin/s/${sid}/queue` }, 'จัดคิว (admin)') : null),
+      // หน้าลงชื่อ / สถิติ อยู่ในแถบเมนูล่างแล้ว (ขั้น 6)
+      isAdmin ? h('div', { class: 'row', style: 'margin-bottom:12px' },
+        h('a', { class: 'btn small secondary', href: `#/admin/s/${sid}/queue` }, 'จัดคิว (admin)')) : null,
       mine,
       courts,
       nextCard,

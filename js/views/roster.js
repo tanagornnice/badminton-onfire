@@ -3,9 +3,11 @@ import { h } from '../dom.js';
 import { splitRoster } from '../roster.js';
 import { LEVELS } from '../validate.js';
 import { formatThaiDate, formatTime, courtCount } from '../line-text.js';
+import { icon } from '../icons.js';
 
 // สถานะหน้างาน (Week 2) แสดงต่อท้ายชื่อ
-const ONSITE = { arrived: '📍 มาแล้ว', resting: '☕ พัก', left: '🏠 กลับแล้ว' };
+// [ไอคอน, ข้อความ] — สร้าง icon() ตอนวาดทุกครั้ง (DOM node เดียวใช้ซ้ำหลายแถวไม่ได้)
+const ONSITE = { arrived: ['pin', 'มาแล้ว'], resting: ['coffee', 'พัก'], left: ['home', 'กลับแล้ว'] };
 
 /** "อา. 6 ธ.ค. 17.00–19.00 · สนาม · 2 คอร์ท" (ปิดบางคอร์ท → "2 คอร์ท (เปิด 1)") */
 export function sessionSummary(session) {
@@ -31,7 +33,7 @@ export function rosterView(entries, capacity, opts = {}) {
       h('span', { class: 'pill small' }, LEVELS[e.level] || '-'),
       e.isGuest ? h('span', { class: 'pill small warn' }, ' แขก') : null,
       ONSITE[e.status] ? ' ' : null,
-      ONSITE[e.status] ? h('span', { class: `pill small ${e.status === 'arrived' ? 'ok' : ''}` }, ONSITE[e.status]) : null,
+      ONSITE[e.status] ? h('span', { class: `pill small ${e.status === 'arrived' ? 'ok' : ''}` }, icon(ONSITE[e.status][0]), ONSITE[e.status][1]) : null,
     ),
     opts.actions?.(e) || null,
   );

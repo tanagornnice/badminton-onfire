@@ -4,24 +4,54 @@ import { parseScore, gameWinner, SCORE_MAX } from '../stats.js';
 import { toMillis } from '../roster.js';
 
 /**
- * กล่องกรอกสกอร์ — เว้นว่างทั้ง 2 ช่อง = ไม่บันทึกสกอร์
- * @param {{title:string, teamA:string, teamB:string, initial?:{scoreA?:number|null, scoreB?:number|null}, okLabel:string}} opts
+ * กล่องกรอกสกอร์แบบป้ายคะแนน (ธีมคอร์ทแบด ขั้น 4): เริ่ม 0–0, กด +/− หรือแตะตัวเลขเพื่อพิมพ์
+ * 0–0 = ไม่บันทึกสกอร์ (กติกาเดิม: เว้นว่างทั้งคู่ = ไม่มีสกอร์ — ตรวจด้วย parseScore ตัวเดิม)
+ * @param {{title:string, teamA:string, teamB:string, initial?:{scoreA?:number|null, scoreB?:number|null}, okLabel:any}} opts
  * @returns {Promise<{score: {scoreA:number, scoreB:number}|null} | null>} null = กดยกเลิก
  */
 export function askScore({ title, teamA, teamB, initial = {}, okLabel }) {
   return new Promise((resolve) => {
     let result = null;
-    const input = (value, label) => h('input', {
-      type: 'number', inputmode: 'numeric', min: 0, max: SCORE_MAX, step: 1,
-      class: 'score-input', 'aria-label': `แต้ม ${label}`, value: value ?? '',
-    });
-    const a = input(initial.scoreA, teamA);
-    const b = input(initial.scoreB, teamB);
-    const err = h('p', { class: 'error small', style: 'margin:0', hidden: true });
+    const err = h('p', { class: 'error small', style: 'margin:0', role: 'alert', hidden: true });
+    const hint = h('p', { class: 'muted small center', style: 'margin:0' });
+
+    const clamp = (n) => Math.min(SCORE_MAX, Math.max(0, n));
+    const num = (input) => (/^\d+$/.test(input.value.trim()) ? Number(input.value.trim()) : 0);
+    const refresh = () => {
+      err.hidden = true;
+      const x = num(a.input), y = num(b.input);
+      a.side.classList.toggle('lead', x > y);
+      b.side.classList.toggle('lead', y > x);
+      hint.textContent = x === 0 && y === 0 ? '0–0 = จบเกมโดยไม่บันทึกสกอร์' : 'เกมละ 1 เซ็ต · แตะตัวเลขเพื่อพิมพ์เองได้';
+    };
+
+    // ฝั่งหนึ่งของป้ายคะแนน: ชื่อทีม / ตัวเลขใหญ่ (พิมพ์ได้) / ปุ่ม − +
+    const side = (value, label) => {
+      const input = h('input', {
+        type: 'number', inputmode: 'numeric', min: 0, max: SCORE_MAX, step: 1,
+        class: 'score-num', 'aria-label': `แต้ม ${label}`, value: String(value ?? 0),
+        onfocus: (e) => e.target.select(), oninput: () => refresh(),
+      });
+      const step = (d) => { input.value = String(clamp(num(input) + d)); refresh(); };
+      const sideEl = h('div', { class: 'score-side' },
+        h('span', { class: 'score-team', title: label }, label),
+        input,
+        h('div', { class: 'score-steps' },
+          h('button', { class: 'btn secondary', type: 'button', 'aria-label': `ลดแต้ม ${label}`, onclick: () => step(-1) }, '−'),
+          h('button', { class: 'btn', type: 'button', 'aria-label': `เพิ่มแต้ม ${label}`, onclick: () => step(1) }, '+')));
+      return { input, side: sideEl };
+    };
+    const a = side(initial.scoreA, teamA);
+    const b = side(initial.scoreB, teamB);
 
     const submit = (e) => {
       e.preventDefault();
-      const r = parseScore(a.value, b.value);
+      const x = num(a.input), y = num(b.input);
+      const blankA = a.input.value.trim() === '', blankB = b.input.value.trim() === '';
+      // 0–0 (หรือลบตัวเลขทิ้งหมด) = ไม่มีสกอร์; ช่องที่พิมพ์ผิดรูปแบบส่งค่าดิบให้ parseScore แจ้ง error
+      const r = (x === 0 || blankA) && (y === 0 || blankB)
+        ? parseScore('', '')
+        : parseScore(blankA ? '0' : a.input.value, blankB ? '0' : b.input.value);
       if (!r.ok) {
         err.textContent = r.error;
         err.hidden = false;
@@ -31,18 +61,18 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel }) {
       dialog.close();
     };
 
-    const dialog = h('dialog', { class: 'text-dialog' },
+    const dialog = h('dialog', { class: 'text-dialog score-dialog' },
       h('form', { class: 'stack', onsubmit: submit },
         h('strong', {}, title),
-        h('div', { class: 'score-grid' },
-          h('span', {}, teamA), a,
-          h('span', {}, teamB), b),
-        h('p', { class: 'muted small', style: 'margin:0' }, 'เกมละ 1 เซ็ต · เว้นว่างทั้ง 2 ช่อง = ไม่บันทึกสกอร์'),
+        h('div', { class: 'scoreboard' }, a.side, h('span', { class: 'score-dash', 'aria-hidden': 'true' }, '–'), b.side),
+        hint,
         err,
         h('div', { class: 'row' },
-          h('button', { class: 'btn', type: 'submit' }, okLabel),
+          // โฟกัสแรกที่ปุ่มยืนยัน — ไม่ให้คีย์บอร์ดมือถือเด้งขึ้นทันทีที่เปิด
+          h('button', { class: 'btn', type: 'submit', autofocus: true }, okLabel),
           h('button', { class: 'btn secondary', type: 'button', onclick: () => dialog.close() }, 'ยกเลิก'))),
     );
+    refresh();
     dialog.addEventListener('close', () => { dialog.remove(); resolve(result); });
     document.body.append(dialog);
     dialog.showModal();

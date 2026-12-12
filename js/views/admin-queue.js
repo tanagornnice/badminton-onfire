@@ -13,6 +13,8 @@ import { splitRoster, toMillis } from '../roster.js';
 import { LEVELS } from '../validate.js';
 import { sessionSummary } from './roster.js';
 import { askScore, gameHistory } from './score.js';
+import { courtDiagram } from './court.js';
+import { icon } from '../icons.js';
 
 /** "12 นาที" จากเวลาเริ่ม */
 function elapsed(t) {
@@ -67,16 +69,15 @@ export function adminQueueView(outlet, { sid }) {
   const team = (q, ids) => ids.map((id) => nameOf(q, id)).join(' + ');
 
   function playingCard(q, game) {
-    return h('div', { class: 'card stack' },
+    return h('div', { class: 'card court-card stack' },
       h('div', { class: 'row between' },
         h('strong', {}, `คอร์ท ${game.court}`),
-        h('span', { class: 'pill ok' }, `🏸 กำลังเล่น · ${elapsed(game.startedAt)}`)),
-      h('div', { class: 'teams' },
-        h('div', {}, team(q, game.teamA)), h('div', { class: 'vs' }, 'vs'), h('div', {}, team(q, game.teamB))),
+        h('span', { class: 'pill ok' }, [icon('clock'), `กำลังเล่น · ${elapsed(game.startedAt)}`])),
+      courtDiagram({ teamA: game.teamA, teamB: game.teamB, nameOf: (id) => nameOf(q, id) }),
       h('div', { class: 'row' },
-        btn('✅ จบเกม', async () => {
+        btn([icon('check'), 'จบเกม'], async () => {
           const ans = await askScore({
-            title: `จบเกมคอร์ท ${game.court}`, teamA: team(q, game.teamA), teamB: team(q, game.teamB), okLabel: '✅ จบเกม',
+            title: `จบเกมคอร์ท ${game.court}`, teamA: team(q, game.teamA), teamB: team(q, game.teamB), okLabel: [icon('check'), 'จบเกม'],
           });
           if (ans) run(() => endGame(sid, game, getState().user.uid, ans.score), `จบเกมคอร์ท ${game.court}`);
         }, 'btn'),
@@ -135,12 +136,12 @@ export function adminQueueView(outlet, { sid }) {
       h('div', { class: 'muted small' },
         `ระดับมือต่าง ${sug.levelDiff} · คู่ซ้ำ ${sug.repeatPart} · เจอกันซ้ำ ${sug.repeatOpp}`),
       h('div', { class: 'row' },
-        btn('✅ ยืนยัน ลงคอร์ท', () => run(async () => {
+        btn([icon('check'), 'ยืนยัน ลงคอร์ท'], () => run(async () => {
           await createGame(sid, court, sug.teamA.map((p) => p.id), sug.teamB.map((p) => p.id));
           override = null;
           rank = 0;
         }, `เริ่มเกมคอร์ท ${court}`), 'btn'),
-        btn('🔄 เสนอใหม่', () => { override = null; rank += 1; draw(); }),
+        btn([icon('refresh'), 'เสนอใหม่'], () => { override = null; rank += 1; draw(); }),
         sug.swapped ? btn('กลับไปใช้ที่ระบบเสนอ', () => { override = null; draw(); }) : null,
         btn(`ปิดคอร์ท ${court}`, () => toggleCourt(court, false))),
     );
@@ -190,9 +191,9 @@ export function adminQueueView(outlet, { sid }) {
       .sort((a, b) => toMillis(a.signedAt) - toMillis(b.signedAt))
       .map((p) => row(p,
         confirmedIds.has(p.id) ? null : h('span', { class: 'pill small warn' }, 'waitlist'),
-        btn('📍 check-in', () => run(() => checkIn(sid, p, entries, games), `${p.name} เข้าคิว`))));
+        btn([icon('pin'), 'check-in'], () => run(() => checkIn(sid, p, entries, games), `${p.name} เข้าคิว`))));
     const left = q.left.map((p) => row(p,
-      btn('📍 กลับมา', () => run(() => checkIn(sid, p, entries, games), `${p.name} เข้าคิว`))));
+      btn([icon('pin'), 'กลับมา'], () => run(() => checkIn(sid, p, entries, games), `${p.name} เข้าคิว`))));
 
     const block = (title, items, empty) => h('div', { class: 'card' },
       h('strong', {}, `${title} (${items.length})`),

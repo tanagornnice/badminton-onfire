@@ -21,7 +21,6 @@ export function homeView(outlet) {
           ? h('div', { class: 'menu' },
               sessions.map((x) => h('a', { class: 'card', href: `#/s/${x.id}` }, sessionSummary(x))))
           : h('div', { class: 'card center' }, h('p', { class: 'muted' }, 'ตอนนี้ยังไม่มีรอบที่เปิดลงชื่อ')),
-        h('p', { class: 'center' }, h('a', { class: 'btn small secondary', href: '#/stats' }, '📊 สถิติ')),
         h('p', { class: 'muted small center' }, h('a', { href: '#/status' }, 'สถานะระบบ / UID')),
       );
     },

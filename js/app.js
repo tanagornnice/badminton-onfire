@@ -1,7 +1,9 @@
 // entry point: เริ่ม state + router + แถบด้านบน
 import { USE_EMULATOR, signInAdmin, signOutAdmin } from './firebase.js';
 import { startAppState, subscribe } from './state.js';
-import { route, setNotFound, startRouter } from './router.js';
+import { route, setNotFound, startRouter, currentPath } from './router.js';
+import { tabState, LAST_SID_KEY } from './tabbar.js';
+import { icon } from './icons.js';
 import { h, render } from './dom.js';
 import { homeView } from './views/home.js';
 import { statusView } from './views/status.js';
@@ -52,6 +54,24 @@ subscribe((s) => {
     );
   }
 });
+
+// ---------- แถบเมนูล่าง (สมาชิก) ----------
+const tabbar = document.getElementById('tabbar');
+function drawTabbar() {
+  let lastSid = null;
+  try { lastSid = localStorage.getItem(LAST_SID_KEY); } catch { /* โหมดส่วนตัวบางเบราว์เซอร์ */ }
+  const t = tabState(currentPath(), lastSid);
+  if (t.sid && t.sid !== lastSid) {
+    try { localStorage.setItem(LAST_SID_KEY, t.sid); } catch { /* ไม่เป็นไร */ }
+  }
+  tabbar.hidden = !t.visible;
+  document.body.classList.toggle('has-tabbar', t.visible);
+  render(tabbar, t.items.map((it) => h('a', {
+    class: `tab${it.active ? ' on' : ''}`, href: it.href, 'aria-current': it.active ? 'page' : null,
+  }, icon(it.icon), h('span', {}, it.label))));
+}
+window.addEventListener('hashchange', drawTabbar);
+drawTabbar();
 
 // ---------- routes ----------
 route('/', homeView);

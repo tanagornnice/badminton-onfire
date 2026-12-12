@@ -5,6 +5,7 @@
 import { db, doc, updateDoc, collection, getDocs, query, orderBy, limit } from '../firebase.js';
 import { h, render, toast, attempt } from '../dom.js';
 import { computeBill, validateCost, formatBaht } from '../cost.js';
+import { icon } from '../icons.js';
 
 const field = (label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
 const numInput = (props) => h('input', { type: 'number', inputmode: 'decimal', min: 0, step: 'any', ...props });
@@ -120,7 +121,7 @@ export function closeSection(sid, getData) {
       const playing = games.filter((g) => g.status === 'playing').length;
       render(el, h('h2', {}, 'ปิดรอบ + คิดเงิน'), h('div', { class: 'card stack' },
         playing ? h('p', { class: 'error', style: 'margin:0' }, `ยังมี ${playing} เกมกำลังเล่น — จบเกมก่อนปิดรอบ`) : null,
-        formView([btn('🔒 ปิดรอบ + คิดเงิน', () => save({ close: true }))]),
+        formView([btn([icon('lock'), 'ปิดรอบ + คิดเงิน'], () => save({ close: true }))]),
       ));
       return drawPreview();
     }
@@ -138,8 +139,8 @@ export function closeSection(sid, getData) {
               h('dt', {}, 'ลูก'), h('dd', {}, `${formatBaht(session.shuttleCount)} × ${formatBaht(session.shuttlePrice)} บาท`),
               h('dt', {}, 'คนละ'), h('dd', {}, h('strong', {}, `${formatBaht(session.perHead)} บาท`))),
             h('div', { class: 'row' },
-              h('a', { class: 'btn', href: `#/s/${sid}/bill` }, '💰 หน้าเก็บเงิน'),
-              btn('✏️ แก้ยอด', () => { editing = true; filledFor = null; draw(); }, 'btn small secondary'),
+              h('a', { class: 'btn', href: `#/s/${sid}/bill` }, [icon('wallet'), 'หน้าเก็บเงิน']),
+              btn([icon('edit'), 'แก้ยอด'], () => { editing = true; filledFor = null; draw(); }, 'btn small secondary'),
               btn('เปิดรอบอีกครั้ง', reopen, 'btn small secondary'))),
     ));
     if (editing) drawPreview();

@@ -13,6 +13,7 @@ import { validateNote } from '../validate.js';
 import { getMyMemberId, setMyMemberId } from '../me.js';
 import { rosterView, sessionSummary } from './roster.js';
 import { copyAnnouncementButton } from './announce.js';
+import { icon } from '../icons.js';
 
 const byThaiName = (a, b) => a.name.localeCompare(b.name, 'th');
 
@@ -116,7 +117,7 @@ export function sessionView(outlet, { sid }) {
     if (entry.status === 'signed') {
       return canSelfCheckIn(entry, confirmedIds)
         ? h('div', { class: 'stack' },
-            btn('📍 มาถึงสนามแล้ว', () => run(() => checkIn(sid, entry, entries, games), 'เข้าคิวแล้ว'), 'btn'))
+            btn([icon('pin'), 'มาถึงสนามแล้ว'], () => run(() => checkIn(sid, entry, entries, games), 'เข้าคิวแล้ว'), 'btn'))
         : h('p', { class: 'muted small', style: 'margin:0' }, 'อยู่ใน waitlist — ถ้ามาถึงสนามแล้ว ให้แจ้ง admin เพื่อ check-in');
     }
     if (entry.status === 'arrived') {
@@ -125,30 +126,30 @@ export function sessionView(outlet, { sid }) {
       return h('div', { class: 'stack' },
         h('div', {},
           game
-            ? h('span', { class: 'pill ok' }, `🏸 กำลังเล่น คอร์ท ${game.court}`)
+            ? h('span', { class: 'pill ok' }, [icon('shuttle'), `กำลังเล่น คอร์ท ${game.court}`])
             : h('span', { class: 'pill ok' }, pos >= 0 ? `รอคิว — ลำดับ ${pos + 1}` : 'อยู่ในคิว'),
           ' ', gamesLine),
         h('div', { class: 'row' },
-          btn('☕ พัก', () => run(() => rest(sid, entry), 'พักแล้ว — ไม่ถูกจัดลงเกม'), 'btn secondary', !!game),
-          btn('🏠 กลับบ้านแล้ว', () => confirm('กลับบ้านแล้ว? (ยังนับว่ามาเล่นรอบนี้)') && run(() => leave(sid, entry), 'บันทึกแล้ว'), 'btn secondary', !!game),
+          btn([icon('coffee'), 'พัก'], () => run(() => rest(sid, entry), 'พักแล้ว — ไม่ถูกจัดลงเกม'), 'btn secondary', !!game),
+          btn([icon('home'), 'กลับบ้านแล้ว'], () => confirm('กลับบ้านแล้ว? (ยังนับว่ามาเล่นรอบนี้)') && run(() => leave(sid, entry), 'บันทึกแล้ว'), 'btn secondary', !!game),
         ),
         game ? h('p', { class: 'muted small', style: 'margin:0' }, 'จบเกมก่อนถึงจะพัก/กลับได้') : null,
       );
     }
     if (entry.status === 'resting') {
       return h('div', { class: 'stack' },
-        h('div', {}, h('span', { class: 'pill warn' }, '☕ พักอยู่ — ไม่ถูกจัดลงเกม'), ' ', gamesLine),
+        h('div', {}, h('span', { class: 'pill warn' }, [icon('coffee'), 'พักอยู่ — ไม่ถูกจัดลงเกม']), ' ', gamesLine),
         h('div', { class: 'row' },
           btn('▶ กลับมาเล่น', () => run(() => resume(sid, entry), 'เข้าคิวแล้ว'), 'btn'),
-          btn('🏠 กลับบ้านแล้ว', () => confirm('กลับบ้านแล้ว? (ยังนับว่ามาเล่นรอบนี้)') && run(() => leave(sid, entry), 'บันทึกแล้ว')),
+          btn([icon('home'), 'กลับบ้านแล้ว'], () => confirm('กลับบ้านแล้ว? (ยังนับว่ามาเล่นรอบนี้)') && run(() => leave(sid, entry), 'บันทึกแล้ว')),
         ),
       );
     }
     if (entry.status === 'left') {
       return h('div', { class: 'stack' },
-        h('div', {}, h('span', { class: 'pill' }, '🏠 กลับบ้านแล้ว'), ' ', gamesLine),
+        h('div', {}, h('span', { class: 'pill' }, [icon('home'), 'กลับบ้านแล้ว']), ' ', gamesLine),
         h('div', { class: 'row' },
-          btn('📍 กลับมาที่สนามอีกครั้ง', () => run(() => checkIn(sid, entry, entries, games), 'เข้าคิวแล้ว'))),
+          btn([icon('pin'), 'กลับมาที่สนามอีกครั้ง'], () => run(() => checkIn(sid, entry, entries, games), 'เข้าคิวแล้ว'))),
       );
     }
     return null;
@@ -189,7 +190,7 @@ export function sessionView(outlet, { sid }) {
         ? h('div', { class: 'stack' },
             h('p', { class: 'muted', style: 'margin:0' }, 'รอบนี้ปิดแล้ว'),
             session.perHead != null
-              ? h('a', { class: 'btn', href: `#/s/${sid}/bill` }, `💰 ดูยอด / จ่ายเงิน (คนละ ${session.perHead} บาท)`)
+              ? h('a', { class: 'btn', href: `#/s/${sid}/bill` }, [icon('wallet'), `ดูยอด / จ่ายเงิน (คนละ ${session.perHead} บาท)`])
               : null)
         : active
           ? h('div', { class: 'stack' },
@@ -215,12 +216,11 @@ export function sessionView(outlet, { sid }) {
     if (session === undefined) return render(headerEl, h('p', { class: 'muted center' }, 'กำลังโหลด…'));
     if (session === null) return render(headerEl, h('div', { class: 'card center' }, h('p', {}, 'ไม่พบรอบนี้'), h('a', { href: '#/', class: 'btn secondary' }, 'กลับหน้าแรก')));
     render(headerEl,
-      h('h1', {}, '🏸 ลงชื่อตีแบด'),
+      h('h1', {}, [icon('shuttle'), 'ลงชื่อตีแบด']),
       h('p', { class: 'muted', style: 'margin-top:-6px' }, sessionSummary(session)),
       h('div', { class: 'row', style: 'margin-bottom:12px' },
-        copyAnnouncementButton(() => ({ session, entries })),
-        h('a', { class: 'btn small secondary', href: `#/s/${sid}/queue` }, '🏸 ดูคิวสด'),
-        h('a', { class: 'btn small secondary', href: `#/s/${sid}/stats` }, '📊 สถิติ')),
+        // คิวสด / สถิติ อยู่ในแถบเมนูล่างแล้ว (ขั้น 6)
+        copyAnnouncementButton(() => ({ session, entries }))),
     );
   }
   function drawMe() {

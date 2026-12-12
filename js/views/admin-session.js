@@ -13,6 +13,7 @@ import { formatThaiDate } from '../line-text.js';
 import { LEVELS, NAME_MAX, validateSession, validateGuestName, validateNote } from '../validate.js';
 import { rosterView, sessionSummary } from './roster.js';
 import { copyAnnouncementButton } from './announce.js';
+import { icon } from '../icons.js';
 
 const field = (label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
 
@@ -127,7 +128,7 @@ export function adminSessionView(outlet, { sid }) {
       h('p', { class: 'muted small', style: 'margin:0' },
         playing ? 'ยังมีเกมกำลังเล่น — จบเกมก่อนถึงจะลบได้' : 'ใช้กับรอบทดสอบ / เปิดผิด · ลบรายชื่อ เกม และยอดเงินของรอบนี้ทั้งหมด กู้คืนไม่ได้'),
       h('button', { class: 'btn danger', type: 'button', disabled: deleting || playing, onclick: removeSession },
-        deleting ? 'กำลังลบ…' : '🗑 ลบรอบนี้'),
+        deleting ? 'กำลังลบ…' : [icon('trash'), 'ลบรอบนี้']),
     ));
   }
 
@@ -238,13 +239,13 @@ export function adminSessionView(outlet, { sid }) {
         ),
         h('div', { class: 'row' },
           copyAnnouncementButton(() => ({ session, entries })),
-          h('a', { class: 'btn small secondary', href: `#/admin/s/${sid}/import` }, '📥 วางรายชื่อจาก LINE'),
+          h('a', { class: 'btn small secondary', href: `#/admin/s/${sid}/import` }, [icon('import'), 'วางรายชื่อจาก LINE']),
           h('a', { class: 'btn small secondary', href: `#/s/${sid}` }, 'หน้าลงชื่อ (สมาชิก)'),
           editing ? null : h('button', {
             class: 'btn small secondary', type: 'button', onclick: () => { editing = true; drawEdit(); draw(); },
-          }, '✏️ แก้ข้อมูลรอบ'),
+          }, [icon('edit'), 'แก้ข้อมูลรอบ']),
         ),
-        h('a', { class: 'btn', href: `#/admin/s/${sid}/queue` }, '🏸 จัดคิวหน้างาน'),
+        h('a', { class: 'btn', href: `#/admin/s/${sid}/queue` }, [icon('shuttle'), 'จัดคิวหน้างาน']),
       ),
     );
     render(rosterEl,

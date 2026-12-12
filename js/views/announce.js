@@ -1,6 +1,7 @@
 // ปุ่ม "คัดลอกประกาศ" (ใช้ทั้งหน้า admin และหน้ารอบ — ใครก็กดได้)
 import { h, toast, copyText } from '../dom.js';
 import { formatAnnouncement } from '../line-text.js';
+import { icon } from '../icons.js';
 
 /** คัดลอกอัตโนมัติไม่ได้ → แสดงข้อความในกล่องให้กดค้างคัดลอกเอง (ขึ้นบรรทัดใหม่ครบ) */
 export function showTextDialog(text) {
@@ -40,5 +41,5 @@ export function copyAnnouncementButton(getData, props = {}) {
         showTextDialog(text);
       }
     },
-  }, '📋 คัดลอกประกาศ');
+  }, [icon('copy'), 'คัดลอกประกาศ']);
 }

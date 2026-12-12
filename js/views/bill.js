@@ -12,6 +12,7 @@ import { qrSvg } from '../qr.js';
 import { getMyMemberId } from '../me.js';
 import { sessionSummary } from './roster.js';
 import { showTextDialog } from './announce.js';
+import { icon } from '../icons.js';
 
 /** ลิงก์หน้า bill (ตัด query string เช่น ?prod) */
 export const billUrl = (sid) => `${location.origin}${location.pathname}#/s/${sid}/bill`;
@@ -74,10 +75,8 @@ export function billView(outlet, { sid }) {
     if (session === null) {
       return render(el, h('div', { class: 'card center' }, h('p', {}, 'ไม่พบรอบนี้'), h('a', { href: '#/', class: 'btn secondary' }, 'กลับหน้าแรก')));
     }
-    const back = h('div', { class: 'row', style: 'margin-bottom:12px' },
-      h('a', { class: 'btn small secondary', href: `#/s/${sid}` }, '‹ หน้ารอบ'));
     if (session.status !== 'closed' || session.perHead == null) {
-      return render(el, h('h1', {}, '💰 เก็บเงิน'), back,
+      return render(el, h('h1', {}, [icon('wallet'), 'เก็บเงิน']),
         h('div', { class: 'card' }, h('p', { class: 'muted', style: 'margin:0' }, 'ยังไม่ได้ปิดรอบ — admin จะสรุปยอดหลังเล่นเสร็จ')));
     }
 
@@ -94,13 +93,13 @@ export function billView(outlet, { sid }) {
       h('div', { class: 'big-amount' }, `${formatBaht(session.perHead)} บาท`),
       me ? h('div', { class: 'stack', style: 'align-items:center' },
         me.paid
-          ? h('span', { class: 'pill ok' }, `${me.name} — จ่ายแล้ว ✅`)
+          ? h('span', { class: 'pill ok' }, [icon('check'), `${me.name} — จ่ายแล้ว`])
           : claimed(me)
             ? h('span', { class: 'pill info' }, `${me.name} — แจ้งโอนแล้ว รอ admin ยืนยัน`)
             : h('span', { class: 'pill warn' }, `${me.name} — ยังไม่ได้จ่าย`),
         me.paid ? null : claimed(me)
           ? h('button', { class: 'btn small secondary', type: 'button', disabled: claimBusy, onclick: () => setClaim(me, false) }, 'ยกเลิกการแจ้ง')
-          : h('button', { class: 'btn', type: 'button', disabled: claimBusy, onclick: () => setClaim(me, true) }, '📩 ฉันโอนแล้ว')) : null,
+          : h('button', { class: 'btn', type: 'button', disabled: claimBusy, onclick: () => setClaim(me, true) }, [icon('send'), 'ฉันโอนแล้ว'])) : null,
       session.perHead > 0
         ? (formatPhoneTarget(phone)
             ? h('div', { class: 'stack' },
@@ -116,11 +115,11 @@ export function billView(outlet, { sid }) {
       h('div', { class: 'row between' },
         h('strong', {}, `จ่ายแล้ว ${paidCount}/${payers.length}`),
         paidCount === payers.length ? h('span', { class: 'pill ok' }, 'ครบแล้ว') : h('span', { class: 'pill warn' }, `ค้าง ${payers.length - paidCount}`)),
-      claimCount ? h('p', { class: 'muted small', style: 'margin:4px 0 0' }, `📩 แจ้งโอนแล้ว ${claimCount} คน${isAdmin ? ' — เช็คยอดเข้าแล้วติ๊กยืนยัน' : ' (รอ admin ยืนยัน)'}`) : null,
+      claimCount ? h('p', { class: 'muted small', style: 'margin:4px 0 0' }, [icon('send'), `แจ้งโอนแล้ว ${claimCount} คน${isAdmin ? ' — เช็คยอดเข้าแล้วติ๊กยืนยัน' : ' (รอ admin ยืนยัน)'}`]) : null,
       h('ol', { class: 'list roster-list' }, payers.map((e, i) => h('li', { class: `roster-row${e.id === myId ? ' me' : ''}` },
         h('span', { class: 'idx' }, `${i + 1}.`),
         h('span', { class: 'grow' }, h('span', { class: 'name' }, e.name), e.isGuest ? h('span', { class: 'muted small' }, ' (แขก)') : null,
-          isAdmin && claimed(e) ? h('span', { class: 'pill small info', style: 'margin-left:6px' }, '📩 แจ้งโอนแล้ว') : null),
+          isAdmin && claimed(e) ? h('span', { class: 'pill small info', style: 'margin-left:6px' }, [icon('send'), 'แจ้งโอนแล้ว']) : null),
         isAdmin
           ? h('label', { class: 'paid-toggle' },
               h('input', { type: 'checkbox', checked: !!e.paid, disabled: busyIds.has(e.id), onchange: () => togglePaid(e) }),
@@ -129,11 +128,10 @@ export function billView(outlet, { sid }) {
     );
 
     render(el,
-      h('h1', {}, '💰 เก็บเงิน'),
+      h('h1', {}, [icon('wallet'), 'เก็บเงิน']),
       h('p', { class: 'muted', style: 'margin-top:-6px' }, sessionSummary(session)),
       h('div', { class: 'row', style: 'margin-bottom:12px' },
-        h('a', { class: 'btn small secondary', href: `#/s/${sid}` }, '‹ หน้ารอบ'),
-        h('button', { class: 'btn small secondary', type: 'button', onclick: copySummary }, '📋 คัดลอกสรุป'),
+        h('button', { class: 'btn small secondary', type: 'button', onclick: copySummary }, [icon('copy'), 'คัดลอกสรุป']),
         isAdmin ? h('a', { class: 'btn small secondary', href: `#/admin/s/${sid}` }, 'จัดการรอบ') : null),
       amountCard,
       list,
