@@ -7,6 +7,8 @@ rules_version = '2';
 //  - เส้นทางสถานะที่อนุญาต, arrivedAt/gameOffset ตั้งได้ครั้งเดียวตอน check-in, waitSince = เวลา server
 //  - ล็อกคอร์ท courtLocks + entries.currentGame กันจัดคนเดียวลง 2 คอร์ท (admin สร้างเกมใน transaction)
 //  - จบเกม (ใครก็กดได้) ต้องทำใน batch: game done + ปลดล็อกคอร์ท + ล้าง currentGame/ตั้ง waitSince ของ 4 คน
+// Week 3 (อนุมัติ 2026-12-13): รอบที่ปิดแล้ว สมาชิกแก้อะไรไม่ได้เลย (รวมจบเกม/ปลดล็อกคอร์ท)
+//  - ปิดรอบ / perHead / paid = admin เท่านั้น (sessions write + entries isAdmin)
 service cloud.firestore {
   match /databases/{db}/documents {
 
@@ -129,9 +131,9 @@ service cloud.firestore {
       match /games/{gid} {
         allow read: if signedIn();
         allow create, delete: if isAdmin();
-        // ใครก็ได้ที่ signedIn กด "จบเกม" — ต้องปลดล็อกคอร์ทใน batch เดียวกัน
+        // ใครก็ได้ที่ signedIn กด "จบเกม" — ต้องปลดล็อกคอร์ทใน batch เดียวกัน (รอบต้องยังเปิด)
         allow update: if isAdmin() || (
-          signedIn()
+          signedIn() && sessionOpen(sid)
           && resource.data.status == 'playing'
           && request.resource.data.status == 'done'
           && changedOnly(['status','endedAt','endedBy'])
@@ -147,7 +149,7 @@ service cloud.firestore {
         allow read: if signedIn();
         allow create, delete: if isAdmin();
         allow update: if isAdmin() || (
-          signedIn()
+          signedIn() && sessionOpen(sid)
           && resource.data.gameId != null
           && request.resource.data.gameId == null
           && changedOnly(['gameId'])

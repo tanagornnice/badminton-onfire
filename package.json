@@ -8,11 +8,13 @@
     "dev": "node scripts/serve.js",
     "seed": "node scripts/seed.js",
     "test:rules": "firebase emulators:exec --only firestore --project demo-badminton \"node --test tests/rules.test.js\"",
-    "test:unit": "node --test tests/line-text.test.js tests/validate.test.js tests/import-plan.test.js tests/queue-state.test.js tests/pairing.test.js"
+    "test:unit": "node --test tests/line-text.test.js tests/validate.test.js tests/import-plan.test.js tests/queue-state.test.js tests/pairing.test.js tests/cost.test.js tests/promptpay.test.js tests/qr.test.js tests/sw.test.js"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "6.0.0",
     "firebase": "13.4.0",
-    "firebase-tools": "15.39.0"
+    "firebase-tools": "15.39.0",
+    "promptpay-qr": "0.5.0",
+    "qrcode-generator": "2.0.4"
   }
 }

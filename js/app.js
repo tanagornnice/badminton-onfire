@@ -7,6 +7,7 @@ import { homeView } from './views/home.js';
 import { statusView } from './views/status.js';
 import { sessionView } from './views/session.js';
 import { queueView } from './views/queue.js';
+import { billView } from './views/bill.js';
 import { adminOnly } from './views/guard.js';
 import { adminHomeView } from './views/admin.js';
 import { adminMembersView, adminAdminsView } from './views/admin-members.js';
@@ -56,6 +57,7 @@ route('/', homeView);
 route('/status', statusView);
 route('/s/:sid', sessionView);
 route('/s/:sid/queue', queueView);
+route('/s/:sid/bill', billView);
 route('/admin', adminOnly(adminHomeView));
 route('/admin/members', adminOnly(adminMembersView));
 route('/admin/admins', adminOnly(adminAdminsView));
@@ -74,3 +76,10 @@ setNotFound((outlet) => {
 
 startAppState();
 startRouter(document.getElementById('app'));
+
+// PWA: service worker (network-first, cache app shell — ดู sw.js)
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch((err) => console.warn('ลงทะเบียน service worker ไม่สำเร็จ:', err));
+  });
+}

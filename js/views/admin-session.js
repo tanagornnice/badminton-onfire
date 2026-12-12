@@ -6,7 +6,8 @@ import {
 import { getState } from '../state.js';
 import { navigate } from '../router.js';
 import { h, render, toast, attempt } from '../dom.js';
-import { watchSession, watchEntries } from '../data.js';
+import { watchSession, watchEntries, watchGames } from '../data.js';
+import { closeSection } from './admin-close.js';
 import { LEVELS, NAME_MAX, validateSession, validateGuestName, validateNote } from '../validate.js';
 import { rosterView, sessionSummary } from './roster.js';
 import { copyAnnouncementButton } from './announce.js';
@@ -92,8 +93,10 @@ export function newSessionView(outlet) {
 export function adminSessionView(outlet, { sid }) {
   let session;      // undefined = กำลังโหลด, null = ไม่พบ
   let entries = [];
+  let games = [];
 
   const headerEl = h('div');
+  const close = closeSection(sid, () => ({ session, entries, games }));
   const rosterEl = h('div');
 
   // ฟอร์มเพิ่มแขก
@@ -223,6 +226,7 @@ export function adminSessionView(outlet, { sid }) {
     headerEl,
     editEl,
     rosterEl,
+    close.el,
     h('h2', {}, 'เพิ่มแขก (เฉพาะรอบนี้)'),
     h('form', { class: 'card stack', onsubmit: addGuest },
       field('ชื่อ', guestName),
@@ -234,7 +238,8 @@ export function adminSessionView(outlet, { sid }) {
   draw();
 
   const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error');
-  const stopSession = watchSession(sid, (s) => { session = s; draw(); if (!editing) drawEdit(); }, onError);
-  const stopEntries = watchEntries(sid, (list) => { entries = list; draw(); }, onError);
-  return () => { stopSession(); stopEntries(); };
+  const stopSession = watchSession(sid, (s) => { session = s; draw(); close.draw(); if (!editing) drawEdit(); }, onError);
+  const stopEntries = watchEntries(sid, (list) => { entries = list; draw(); close.draw(); }, onError);
+  const stopGames = watchGames(sid, (list) => { games = list; close.draw(); }, onError);
+  return () => { stopSession(); stopEntries(); stopGames(); };
 }

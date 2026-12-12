@@ -3,7 +3,7 @@ import { h, toast, copyText } from '../dom.js';
 import { formatAnnouncement } from '../line-text.js';
 
 /** คัดลอกอัตโนมัติไม่ได้ → แสดงข้อความในกล่องให้กดค้างคัดลอกเอง (ขึ้นบรรทัดใหม่ครบ) */
-function showTextDialog(text) {
+export function showTextDialog(text) {
   const ta = h('textarea', { readonly: true, rows: 14 });
   ta.value = text;
   const dialog = h('dialog', { class: 'text-dialog' },

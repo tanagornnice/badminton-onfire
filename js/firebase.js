@@ -6,7 +6,9 @@ import {
   getAuth, connectAuthEmulator, onAuthStateChanged, signInAnonymously,
   GoogleAuthProvider, signInWithPopup, signOut,
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
-import { getFirestore, connectFirestoreEmulator } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+import {
+  getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, connectFirestoreEmulator,
+} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
 
 export * from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
@@ -30,7 +32,17 @@ if (!config) {
 
 export const app = initializeApp(config);
 export const auth = getAuth(app);
-export const db = getFirestore(app);
+// Week 3 Q8: เก็บข้อมูล Firestore ไว้ในเครื่อง (IndexedDB) → เปิดแอปตอนเน็ตหลุดยังเห็นข้อมูลล่าสุด
+// หลายแท็บใช้ cache ร่วมกันได้; ถ้าตั้งไม่ได้ (เช่น browser ไม่รองรับ) → ใช้แบบปกติ (memory)
+function createDb() {
+  try {
+    return initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+  } catch (err) {
+    console.warn('เปิด offline cache ไม่สำเร็จ ใช้แบบปกติแทน:', err);
+    return getFirestore(app);
+  }
+}
+export const db = createDb();
 
 if (USE_EMULATOR) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });

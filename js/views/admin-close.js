@@ -1,0 +1,149 @@
+// admin: ปิดรอบ + คิดเงิน (spec ข้อ 7, Week 3 Q3–Q5)
+//   เปิดอยู่  → กรอก ค่าคอร์ท / จำนวนลูก / ราคาลูก → ดูตัวอย่างยอด → ปิดรอบ (บันทึก perHead + status 'closed')
+//              ปิดไม่ได้ถ้ายังมีเกมกำลังเล่น (Q3)
+//   ปิดแล้ว   → แก้ยอดได้ (คำนวณ perHead ใหม่ คงสถานะจ่ายเดิม — Q4) / เปิดรอบอีกครั้ง
+import { db, doc, updateDoc, collection, getDocs, query, orderBy, limit } from '../firebase.js';
+import { h, render, toast, attempt } from '../dom.js';
+import { computeBill, validateCost, formatBaht } from '../cost.js';
+
+const field = (label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
+const numInput = (props) => h('input', { type: 'number', inputmode: 'decimal', min: 0, step: 'any', ...props });
+
+/**
+ * @param {string} sid
+ * @param {() => {session, entries, games}} getData
+ * @returns {{ el: HTMLElement, draw: () => void }}
+ */
+export function closeSection(sid, getData) {
+  const el = h('div');
+  const courtFee = numInput({ placeholder: 'เช่น 600' });
+  const shuttleCount = numInput({ inputmode: 'numeric', step: 1, placeholder: 'เช่น 10' });
+  const shuttlePrice = numInput({ placeholder: 'เช่น 85' });
+  const preview = h('div');
+  let editing = false;   // ปิดแล้ว → กำลังแก้ยอด
+  let filledFor = null;  // เติมค่าเริ่มต้นให้รอบไหนแล้ว (กันเขียนทับที่ admin พิมพ์)
+  let busy = false;
+
+  const form = () => ({ courtFee: courtFee.value, shuttleCount: shuttleCount.value, shuttlePrice: shuttlePrice.value });
+  const asNumbers = (f) => ({ courtFee: Number(f.courtFee), shuttleCount: Number(f.shuttleCount), shuttlePrice: Number(f.shuttlePrice) });
+  for (const input of [courtFee, shuttleCount, shuttlePrice]) input.addEventListener('input', () => drawPreview());
+
+  // ค่าเริ่มต้น: รอบนี้ (ถ้าเคยกรอก) → ไม่งั้นราคาลูก/ค่าคอร์ทจากรอบล่าสุดที่ปิดแล้ว (Q5)
+  async function fillDefaults(session) {
+    if (filledFor === session.id) return;
+    filledFor = session.id;
+    if (session.courtFee != null) {
+      courtFee.value = session.courtFee;
+      shuttleCount.value = session.shuttleCount ?? '';
+      shuttlePrice.value = session.shuttlePrice ?? '';
+      return drawPreview();
+    }
+    try {
+      const snap = await getDocs(query(collection(db, 'sessions'), orderBy('createdAt', 'desc'), limit(10)));
+      const last = snap.docs.map((d) => d.data()).find((s) => s.status === 'closed' && s.shuttlePrice != null);
+      if (last) {
+        if (!courtFee.value) courtFee.value = last.courtFee ?? '';
+        if (!shuttlePrice.value) shuttlePrice.value = last.shuttlePrice ?? '';
+      }
+    } catch { /* ไม่มีค่าเริ่มต้นก็กรอกเองได้ */ }
+    drawPreview();
+  }
+
+  function drawPreview() {
+    const { entries } = getData();
+    const f = form();
+    const error = validateCost(f);
+    if (error) return render(preview, h('p', { class: 'muted small', style: 'margin:0' }, error));
+    const b = computeBill(asNumbers(f), entries);
+    render(preview, h('dl', { class: 'kv' },
+      h('dt', {}, 'ยอดรวม'), h('dd', {}, `${formatBaht(b.total)} บาท`),
+      h('dt', {}, 'คนที่ต้องจ่าย'), h('dd', {}, `${b.count} คน (check-in จริง)`),
+      h('dt', {}, 'คนละ'), h('dd', {}, h('strong', {}, b.perHead == null ? '-' : `${formatBaht(b.perHead)} บาท`)),
+      h('dt', {}, 'เงินเกิน'), h('dd', {}, b.surplus == null ? '-' : `${formatBaht(b.surplus)} บาท (จากการปัดขึ้น)`),
+    ));
+  }
+
+  async function save({ close }) {
+    const { entries, games } = getData();
+    const f = form();
+    const error = validateCost(f);
+    if (error) return toast(error, 'error');
+    const playing = games.filter((g) => g.status === 'playing').length;
+    if (close && playing) return toast(`ยังมี ${playing} เกมกำลังเล่น — จบหรือยกเลิกเกมก่อนปิดรอบ`, 'error');
+    const b = computeBill(asNumbers(f), entries);
+    if (!b.count) return toast('ยังไม่มีใคร check-in — ปิดรอบไม่ได้', 'error');
+    const msg = close
+      ? `ปิดรอบ? คนละ ${formatBaht(b.perHead)} บาท (${b.count} คน)\nหลังปิด สมาชิกจะลงชื่อ/check-in/จบเกมไม่ได้`
+      : `บันทึกยอดใหม่: คนละ ${formatBaht(b.perHead)} บาท? (สถานะจ่ายเดิมคงไว้)`;
+    if (!confirm(msg)) return;
+    busy = true; draw();
+    const ok = await attempt(() => updateDoc(doc(db, 'sessions', sid), {
+      ...asNumbers(f),
+      perHead: b.perHead,
+      ...(close ? { status: 'closed' } : {}),
+    }), close ? 'ปิดรอบแล้ว' : 'บันทึกยอดใหม่แล้ว');
+    busy = false;
+    if (ok) editing = false;
+    draw();
+  }
+
+  async function reopen() {
+    if (!confirm('เปิดรอบอีกครั้ง? (สมาชิกจะกลับมาลงชื่อ/check-in ได้ — ยอดเงินที่บันทึกไว้ยังอยู่)')) return;
+    busy = true; draw();
+    await attempt(() => updateDoc(doc(db, 'sessions', sid), { status: 'open' }), 'เปิดรอบอีกครั้งแล้ว');
+    busy = false; draw();
+  }
+
+  function formView(buttons) {
+    return h('div', { class: 'stack' },
+      field('ค่าคอร์ท (บาท)', courtFee),
+      h('div', { class: 'grid-2' }, field('จำนวนลูก', shuttleCount), field('ราคาลูกละ (บาท)', shuttlePrice)),
+      preview,
+      h('div', { class: 'row' }, buttons),
+    );
+  }
+
+  function draw() {
+    // ข้อมูล realtime มา → วาดใหม่ แต่คืน focus ให้ช่องที่กำลังพิมพ์
+    const focused = [courtFee, shuttleCount, shuttlePrice].includes(document.activeElement) ? document.activeElement : null;
+    drawInner();
+    if (focused?.isConnected) focused.focus();
+  }
+
+  function drawInner() {
+    const { session, games } = getData();
+    if (!session) return render(el);
+    fillDefaults(session);
+    const btn = (label, onclick, cls = 'btn') => h('button', { class: cls, type: 'button', disabled: busy, onclick }, label);
+
+    if (session.status === 'open') {
+      const playing = games.filter((g) => g.status === 'playing').length;
+      render(el, h('h2', {}, 'ปิดรอบ + คิดเงิน'), h('div', { class: 'card stack' },
+        playing ? h('p', { class: 'error', style: 'margin:0' }, `ยังมี ${playing} เกมกำลังเล่น — จบเกมก่อนปิดรอบ`) : null,
+        formView([btn('🔒 ปิดรอบ + คิดเงิน', () => save({ close: true }))]),
+      ));
+      return drawPreview();
+    }
+
+    // ปิดแล้ว
+    render(el, h('h2', {}, 'สรุปเงิน'), h('div', { class: 'card stack' },
+      editing
+        ? formView([
+            btn('บันทึกยอดใหม่', () => save({ close: false })),
+            btn('ยกเลิก', () => { editing = false; filledFor = null; draw(); }, 'btn secondary'),
+          ])
+        : h('div', { class: 'stack' },
+            h('dl', { class: 'kv' },
+              h('dt', {}, 'ค่าคอร์ท'), h('dd', {}, `${formatBaht(session.courtFee)} บาท`),
+              h('dt', {}, 'ลูก'), h('dd', {}, `${formatBaht(session.shuttleCount)} × ${formatBaht(session.shuttlePrice)} บาท`),
+              h('dt', {}, 'คนละ'), h('dd', {}, h('strong', {}, `${formatBaht(session.perHead)} บาท`))),
+            h('div', { class: 'row' },
+              h('a', { class: 'btn', href: `#/s/${sid}/bill` }, '💰 หน้าเก็บเงิน'),
+              btn('✏️ แก้ยอด', () => { editing = true; filledFor = null; draw(); }, 'btn small secondary'),
+              btn('เปิดรอบอีกครั้ง', reopen, 'btn small secondary'))),
+    ));
+    if (editing) drawPreview();
+  }
+
+  return { el, draw };
+}

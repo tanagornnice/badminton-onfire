@@ -386,6 +386,69 @@ describe('admin: สร้างเกม (ล็อกคอร์ท + current
   });
 });
 
+describe('ปิดรอบ / คิดเงิน (Week 3)', () => {
+  // s2 = รอบที่ปิดแล้ว; เติมเกม playing + ล็อก + ผู้เล่นใน s2 เพื่อทดสอบว่าจบเกมไม่ได้หลังปิด
+  async function seedClosedGame() {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'sessions/s2/games/g1'), {
+        court: 1, teamA: ['p1', 'p2'], teamB: ['p3', 'p4'], status: 'playing',
+        startedAt: PAST, endedAt: null, endedBy: null,
+      });
+      await setDoc(doc(db, 'sessions/s2/courtLocks/1'), { gameId: 'g1' });
+      for (const p of PLAYERS) {
+        await setDoc(doc(db, `sessions/s2/entries/${p}`), existingEntry({ name: p, status: 'arrived', arrivedAt: PAST, waitSince: PAST, currentGame: 'g1' }));
+      }
+    });
+  }
+  const close = { status: 'closed', courtFee: 600, shuttleCount: 10, shuttlePrice: 85, perHead: 145 };
+  it('admin (รวม co-admin) ปิดรอบ + บันทึก perHead ได้', async () => {
+    await assertSucceeds(updateDoc(doc(owner(), 'sessions/s1'), close));
+    await assertSucceeds(updateDoc(doc(coadmin(), 'sessions/s1'), { perHead: 150 }));
+  });
+  it('anon ปิดรอบ / แก้ยอด / เปิดรอบใหม่ไม่ได้', async () => {
+    await assertFails(updateDoc(doc(anon(), 'sessions/s1'), close));
+    await assertFails(updateDoc(doc(anon(), 'sessions/s2'), { perHead: 1 }));
+    await assertFails(updateDoc(doc(anon(), 'sessions/s2'), { status: 'open' }));
+  });
+  it('anon อ่านรอบที่ปิดแล้ว + entries ได้ (หน้า bill)', async () => {
+    await assertSucceeds(getDoc(doc(anon(), 'sessions/s2')));
+    await assertSucceeds(getDoc(doc(anon(), 'sessions/s2/entries/m2')));
+  });
+  it('หลังปิดรอบ anon แก้ entry ไม่ได้ (หมายเหตุ / check-in / ติ๊กจ่ายเอง)', async () => {
+    const db = anon();
+    await assertFails(updateDoc(doc(db, 'sessions/s2/entries/m2'), { note: 'x' }));
+    await assertFails(updateDoc(doc(db, 'sessions/s2/entries/m2'),
+      { status: 'arrived', arrivedAt: serverTimestamp(), waitSince: serverTimestamp(), gameOffset: 0 }));
+    await assertFails(updateDoc(doc(db, 'sessions/s2/entries/m2'), { paid: true }));
+  });
+  it('หลังปิดรอบ anon จบเกม / ปลดล็อกคอร์ทไม่ได้', async () => {
+    await seedClosedGame();
+    const db = anon();
+    const b = writeBatch(db);
+    b.update(doc(db, 'sessions/s2/games/g1'), { status: 'done', endedAt: serverTimestamp(), endedBy: 'anon1' });
+    b.update(doc(db, 'sessions/s2/courtLocks/1'), { gameId: null });
+    for (const p of PLAYERS) b.update(doc(db, `sessions/s2/entries/${p}`), { currentGame: null, waitSince: serverTimestamp() });
+    await assertFails(b.commit());
+  });
+  it('ตรวจเฉพาะ rule ของ games/courtLocks: จบเกม + ปลดล็อก (ไม่แตะ entries) ได้ในรอบเปิด แต่ไม่ได้ในรอบปิด', async () => {
+    await seedClosedGame();
+    const endOnly = (sid) => {
+      const db = anon();
+      const b = writeBatch(db);
+      b.update(doc(db, `sessions/${sid}/games/g1`), { status: 'done', endedAt: serverTimestamp(), endedBy: 'anon1' });
+      b.update(doc(db, `sessions/${sid}/courtLocks/1`), { gameId: null });
+      return b.commit();
+    };
+    await assertSucceeds(endOnly('s1'));
+    await assertFails(endOnly('s2'));
+  });
+  it('admin ติ๊ก / ยกเลิกติ๊กจ่าย ในรอบที่ปิดแล้วได้ (co-admin ด้วย)', async () => {
+    await assertSucceeds(updateDoc(doc(coadmin(), 'sessions/s2/entries/m2'), { paid: true }));
+    await assertSucceeds(updateDoc(doc(owner(), 'sessions/s2/entries/m2'), { paid: false }));
+  });
+});
+
 describe('admin', () => {
   it('co-admin จัดการสมาชิก / config / เปิดรอบ / เพิ่มแขก / ลบ entry ได้', async () => {
     const db = coadmin();

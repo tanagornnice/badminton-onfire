@@ -182,3 +182,10 @@ textarea { min-height: 120px; resize: vertical; line-height: 1.45; }
 .teams select.compact { width: 100%; }
 .me-name { font-weight: 700; color: var(--primary); }
 .card.my-game { border-color: var(--primary); box-shadow: 0 0 0 2px #cdebe5; }
+
+/* Week 3: เก็บเงิน */
+.big-amount { font-size: 2rem; font-weight: 700; color: var(--primary); line-height: 1.2; }
+.qr-box { display: flex; justify-content: center; }
+.qr-box svg { width: min(240px, 70vw); height: auto; border-radius: 8px; }
+.paid-toggle { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 0.9rem; }
+.paid-toggle input { width: 22px; height: 22px; }

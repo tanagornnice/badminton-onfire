@@ -186,7 +186,11 @@ export function sessionView(outlet, { sid }) {
       h('div', { class: 'row between' }, h('span', {}, 'ฉันคือ ', h('strong', {}, me.name)), changeBtn),
       h('div', {}, statusLine, active && entry.note ? h('span', { class: 'muted' }, ` · ${entry.note}`) : null),
       !open
-        ? h('p', { class: 'muted', style: 'margin:0' }, 'รอบนี้ปิดลงชื่อแล้ว')
+        ? h('div', { class: 'stack' },
+            h('p', { class: 'muted', style: 'margin:0' }, 'รอบนี้ปิดแล้ว'),
+            session.perHead != null
+              ? h('a', { class: 'btn', href: `#/s/${sid}/bill` }, `💰 ดูยอด / จ่ายเงิน (คนละ ${session.perHead} บาท)`)
+              : null)
         : active
           ? h('div', { class: 'stack' },
               onsiteView(entry, confirmedIds),
