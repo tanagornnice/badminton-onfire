@@ -1,0 +1,189 @@
+// admin: เปิดรอบใหม่ + จัดการรอบ (รายชื่อ, เพิ่มแขก, ยกเลิก/ลบ)
+import {
+  db, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, getDocs, query, orderBy, limit,
+  serverTimestamp,
+} from '../firebase.js';
+import { getState } from '../state.js';
+import { navigate } from '../router.js';
+import { h, render, toast, attempt } from '../dom.js';
+import { watchSession, watchEntries } from '../data.js';
+import { LEVELS, NAME_MAX, validateSession, validateGuestName, validateNote } from '../validate.js';
+import { rosterView, sessionSummary } from './roster.js';
+import { copyAnnouncementButton } from './announce.js';
+
+const field = (label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
+
+/** วันที่วันนี้ตามเวลาไทย (YYYY-MM-DD) */
+function todayBangkok() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+}
+
+// ---------------- เปิดรอบใหม่ ----------------
+export function newSessionView(outlet) {
+  const s = getState();
+  const date = h('input', { type: 'date', value: todayBangkok(), required: true });
+  const startTime = h('input', { type: 'time', value: '17:00', required: true });
+  const endTime = h('input', { type: 'time', value: '19:00', required: true });
+  const venue = h('input', { type: 'text', maxlength: 60, placeholder: 'เช่น สปอร์ตทาวน์ รามอินทรา 23', required: true });
+  const courts = h('select', {}, h('option', { value: '1' }, '1 คอร์ท'), h('option', { value: '2', selected: true }, '2 คอร์ท'));
+  const capacity = h('input', {
+    type: 'number', inputmode: 'numeric', min: 4, max: 40, step: 1, value: s.config?.defaultCapacity ?? 12, required: true,
+  });
+  const submit = h('button', { class: 'btn', type: 'submit' }, 'เปิดรอบ');
+
+  // ใช้สนาม/เวลา/คอร์ทของรอบล่าสุดเป็นค่าเริ่มต้น
+  getDocs(query(collection(db, 'sessions'), orderBy('createdAt', 'desc'), limit(1)))
+    .then((snap) => {
+      const last = snap.docs[0]?.data();
+      if (!last) return;
+      if (!venue.value) venue.value = last.venue || '';
+      startTime.value = last.startTime || startTime.value;
+      endTime.value = last.endTime || endTime.value;
+      courts.value = String(last.courts?.length || 2);
+    })
+    .catch(() => {});
+
+  async function create(e) {
+    e.preventDefault();
+    const form = {
+      date: date.value, startTime: startTime.value, endTime: endTime.value,
+      venue: venue.value, courts: courts.value, capacity: capacity.value,
+    };
+    const error = validateSession(form);
+    if (error) return toast(error, 'error');
+
+    submit.disabled = true;
+    let ref = null;
+    const ok = await attempt(async () => {
+      ref = await addDoc(collection(db, 'sessions'), {
+        date: form.date,
+        startTime: form.startTime,
+        endTime: form.endTime,
+        venue: form.venue.trim(),
+        capacity: Number(form.capacity),
+        courts: Array.from({ length: Number(form.courts) }, (_, i) => ({ id: i + 1, active: true })),
+        status: 'open',
+        courtFee: null,
+        shuttleCount: null,
+        shuttlePrice: null,
+        perHead: null,
+        createdBy: getState().user.uid,
+        createdAt: serverTimestamp(),
+      });
+    }, 'เปิดรอบแล้ว');
+    submit.disabled = false;
+    if (ok) navigate(`/admin/s/${ref.id}`);
+  }
+
+  render(outlet,
+    h('p', {}, h('a', { href: '#/admin' }, '‹ จัดการก๊วน')),
+    h('h1', {}, 'เปิดรอบใหม่'),
+    h('form', { class: 'card stack', onsubmit: create },
+      field('วันที่', date),
+      h('div', { class: 'grid-2' }, field('เวลาเริ่ม', startTime), field('เวลาจบ', endTime)),
+      field('สนาม', venue),
+      h('div', { class: 'grid-2' }, field('จำนวนคอร์ท', courts), field('จุกี่คน', capacity)),
+      submit,
+    ),
+  );
+}
+
+// ---------------- จัดการรอบ ----------------
+export function adminSessionView(outlet, { sid }) {
+  let session;      // undefined = กำลังโหลด, null = ไม่พบ
+  let entries = [];
+
+  const headerEl = h('div');
+  const rosterEl = h('div');
+
+  // ฟอร์มเพิ่มแขก
+  const guestName = h('input', { type: 'text', maxlength: NAME_MAX, placeholder: 'ชื่อแขก' });
+  const guestLevel = h('select', {},
+    Object.entries(LEVELS).map(([v, label]) => h('option', { value: v, selected: v === '2' }, `${v} = ${label}`)));
+  const guestNote = h('input', { type: 'text', maxlength: 30, placeholder: 'หมายเหตุ (ไม่บังคับ) เช่น เพื่อนรุ่ง' });
+  const guestBtn = h('button', { class: 'btn', type: 'submit' }, 'เพิ่มแขก');
+
+  async function addGuest(e) {
+    e.preventDefault();
+    const error = validateGuestName(guestName.value) || validateNote(guestNote.value);
+    if (error) return toast(error, 'error');
+    const id = `guest_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    guestBtn.disabled = true;
+    const ok = await attempt(() => setDoc(doc(db, 'sessions', sid, 'entries', id), {
+      name: guestName.value.trim(),
+      level: Number(guestLevel.value),
+      isGuest: true,
+      status: 'signed',
+      note: guestNote.value.trim(),
+      signedAt: serverTimestamp(),
+      arrivedAt: null,
+      gameOffset: 0,
+      waitSince: null,
+      paid: false,
+    }), `เพิ่มแขก "${guestName.value.trim()}" แล้ว`);
+    guestBtn.disabled = false;
+    if (ok) { guestName.value = ''; guestNote.value = ''; guestName.focus(); }
+  }
+
+  function entryActions(entry) {
+    if (entry.isGuest) {
+      return h('button', {
+        class: 'btn small danger', type: 'button',
+        onclick: () => confirm(`ลบแขก "${entry.name}" ออกจากรอบนี้?`)
+          && attempt(() => deleteDoc(doc(db, 'sessions', sid, 'entries', entry.id)), `ลบ ${entry.name} แล้ว`),
+      }, 'ลบ');
+    }
+    return h('button', {
+      class: 'btn small secondary', type: 'button',
+      onclick: () => confirm(`ยกเลิกการลงชื่อของ "${entry.name}"?`)
+        && attempt(() => updateDoc(doc(db, 'sessions', sid, 'entries', entry.id), { status: 'cancelled' }),
+          `ยกเลิก ${entry.name} แล้ว`),
+    }, 'ยกเลิก');
+  }
+
+  function draw() {
+    if (session === undefined) return render(headerEl, h('p', { class: 'muted' }, 'กำลังโหลด…'));
+    if (session === null) {
+      render(rosterEl);
+      return render(headerEl, h('p', { class: 'error' }, 'ไม่พบรอบนี้'));
+    }
+    const cancelled = entries.filter((e) => e.status === 'cancelled').length;
+    render(headerEl,
+      h('h1', {}, 'จัดการรอบ'),
+      h('div', { class: 'card stack' },
+        h('div', { class: 'row between' },
+          h('strong', {}, sessionSummary(session)),
+          h('span', { class: `pill ${session.status === 'open' ? 'ok' : ''}` }, session.status === 'open' ? 'เปิดอยู่' : 'ปิดแล้ว'),
+        ),
+        h('div', { class: 'row' },
+          copyAnnouncementButton(() => ({ session, entries })),
+          h('a', { class: 'btn small secondary', href: `#/admin/s/${sid}/import` }, '📥 วางรายชื่อจาก LINE'),
+          h('a', { class: 'btn small secondary', href: `#/s/${sid}` }, 'หน้าลงชื่อ (สมาชิก)'),
+        ),
+      ),
+    );
+    render(rosterEl,
+      rosterView(entries, session.capacity, { actions: entryActions }),
+      cancelled ? h('p', { class: 'muted small' }, `ยกเลิกแล้ว ${cancelled} คน (ไม่แสดง)`) : null,
+    );
+  }
+
+  render(outlet,
+    h('p', {}, h('a', { href: '#/admin' }, '‹ จัดการก๊วน')),
+    headerEl,
+    rosterEl,
+    h('h2', {}, 'เพิ่มแขก (เฉพาะรอบนี้)'),
+    h('form', { class: 'card stack', onsubmit: addGuest },
+      field('ชื่อ', guestName),
+      h('div', { class: 'grid-2' }, field('ระดับมือ', guestLevel), field('หมายเหตุ', guestNote)),
+      h('p', { class: 'muted small', style: 'margin:0' }, 'แขกจ่ายเท่าสมาชิก · ลงชื่อต่อท้าย (ถ้าเต็มจะเข้า waitlist)'),
+      guestBtn,
+    ),
+  );
+  draw();
+
+  const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error');
+  const stopSession = watchSession(sid, (s) => { session = s; draw(); }, onError);
+  const stopEntries = watchEntries(sid, (list) => { entries = list; draw(); }, onError);
+  return () => { stopSession(); stopEntries(); };
+}

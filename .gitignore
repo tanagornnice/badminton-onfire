@@ -1,0 +1,10 @@
+node_modules/
+*-debug.log
+firebase-debug.*.log
+ui-debug.log
+.firebase/
+.emulator-data/
+.DS_Store
+
+# spec ภายใน (มีชื่อสมาชิกจริง) — repo เป็น public จึงไม่ commit
+2026-12-12_badminton-group-app-plan.md

@@ -1,0 +1,104 @@
+rules_version = '2';
+// อิงจาก draft ในข้อ 5 ของ spec + ที่ผู้ใช้อนุมัติเพิ่ม (2026-12-12):
+//  - signedAt เปลี่ยนได้เฉพาะตอน "ลงใหม่หลังยกเลิก" และต้องเป็น request.time (กันแซงคิว)
+//  - สมาชิกที่ active == false ลงชื่อเองไม่ได้
+//  - entry ที่สมาชิกสร้างเอง ต้องมีครบทุก field (hasAll) + gameOffset 0 + waitSince null
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function adminDoc() { return /databases/$(db)/documents/admins/$(request.auth.uid); }
+    function isAdmin() { return signedIn() && exists(adminDoc()); }
+    function isOwner() { return isAdmin() && get(adminDoc()).data.role == 'owner'; }
+    function changedOnly(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+    function sessionOpen(sid) {
+      return get(/databases/$(db)/documents/sessions/$(sid)).data.status == 'open';
+    }
+    function memberPath(id) { return /databases/$(db)/documents/members/$(id); }
+    function entryKeys() {
+      return ['name','level','isGuest','status','note','signedAt','arrivedAt','gameOffset','waitSince','paid'];
+    }
+    function validNote() {
+      return request.resource.data.note is string && request.resource.data.note.size() <= 30;
+    }
+
+    match /config/{doc} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /admins/{uid} {
+      allow read: if signedIn();
+      allow write: if isOwner();      // owner คนแรกสร้างผ่าน Firebase Console
+    }
+
+    match /members/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /sessions/{sid} {
+      allow read: if signedIn();
+      allow write: if isAdmin();      // admin ทุกคน (รวม co-admin) — ตาม draft
+
+      match /entries/{eid} {
+        allow read: if signedIn();
+        allow delete: if isAdmin();
+
+        // สมาชิกลงชื่อเอง: ต้องเป็นสมาชิกจริงที่ active, ชื่อ/ระดับตรงกับ members
+        allow create: if isAdmin() || (
+          signedIn() && sessionOpen(sid)
+          && exists(memberPath(eid))
+          && get(memberPath(eid)).data.active == true
+          && request.resource.data.keys().hasAll(entryKeys())
+          && request.resource.data.keys().hasOnly(entryKeys())
+          && validNote()
+          && request.resource.data.name == get(memberPath(eid)).data.name
+          && request.resource.data.level == get(memberPath(eid)).data.level
+          && request.resource.data.isGuest == false
+          && request.resource.data.status == 'signed'
+          && request.resource.data.signedAt == request.time
+          && request.resource.data.arrivedAt == null
+          && request.resource.data.gameOffset == 0
+          && request.resource.data.waitSince == null
+          && request.resource.data.paid == false
+        );
+
+        // สมาชิกเปลี่ยนสถานะ: ยกเลิก / ลงใหม่ / หมายเหตุ / (Week 2: check-in / พัก / กลับ)
+        allow update: if isAdmin() || (
+          signedIn() && sessionOpen(sid)
+          && changedOnly(['status','note','signedAt','arrivedAt','gameOffset','waitSince'])
+          && validNote()
+          && request.resource.data.status in ['signed','cancelled','arrived','resting','left']
+          // signedAt คงเดิม หรือเปลี่ยนได้เฉพาะ "ลงใหม่หลังยกเลิก" → ต้องเป็นเวลาปัจจุบัน (ไปต่อท้าย)
+          && (
+            request.resource.data.signedAt == resource.data.signedAt
+            || (resource.data.status == 'cancelled'
+                && request.resource.data.status == 'signed'
+                && request.resource.data.signedAt == request.time)
+          )
+          // ลงใหม่หลังยกเลิก ต้อง reset signedAt เสมอ
+          && (!(resource.data.status == 'cancelled' && request.resource.data.status == 'signed')
+              || request.resource.data.signedAt == request.time)
+          && request.resource.data.gameOffset is int && request.resource.data.gameOffset >= 0
+        );
+      }
+
+      match /games/{gid} {
+        allow read: if signedIn();
+        allow create, delete: if isAdmin();
+        // ใครก็ได้ที่ signedIn กด "จบเกม"
+        allow update: if isAdmin() || (
+          signedIn()
+          && resource.data.status == 'playing'
+          && request.resource.data.status == 'done'
+          && changedOnly(['status','endedAt','endedBy'])
+          && request.resource.data.endedAt == request.time
+          && request.resource.data.endedBy == request.auth.uid
+        );
+      }
+    }
+  }
+}

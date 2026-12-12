@@ -1,0 +1,76 @@
+// ตัวช่วยสร้าง DOM — ใช้ textContent เสมอ (ห้าม innerHTML กับข้อมูลจากผู้ใช้ เช่น ชื่อ/หมายเหตุ)
+
+/**
+ * h('button', { class: 'btn', onclick: fn }, 'ข้อความ', childNode)
+ * props: class, style (string), on<event> (function), dataset (object), อื่น ๆ → attribute/property
+ */
+export function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value == null || value === false) continue;
+    if (key === 'class') el.className = value;
+    else if (key === 'dataset') Object.assign(el.dataset, value);
+    else if (key.startsWith('on') && typeof value === 'function') el.addEventListener(key.slice(2), value);
+    else if (key in el && typeof value !== 'string') el[key] = value;
+    else el.setAttribute(key, value === true ? '' : value);
+  }
+  append(el, children);
+  return el;
+}
+
+function append(el, children) {
+  for (const child of children.flat(Infinity)) {
+    if (child == null || child === false) continue;
+    el.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+}
+
+/** ข้อความแจ้งสั้น ๆ มุมล่าง (type: 'ok' | 'error') */
+export function toast(message, type = 'ok') {
+  let box = document.getElementById('toasts');
+  if (!box) {
+    box = h('div', { id: 'toasts', 'aria-live': 'polite' });
+    document.body.append(box);
+  }
+  const item = h('div', { class: `toast ${type}` }, message);
+  box.append(item);
+  setTimeout(() => item.remove(), type === 'error' ? 5000 : 2500);
+}
+
+/** รัน async action พร้อมจัดการ error → toast; คืน true ถ้าสำเร็จ */
+export async function attempt(action, okMessage) {
+  try {
+    await action();
+    if (okMessage) toast(okMessage);
+    return true;
+  } catch (err) {
+    console.error(err);
+    const msg = err?.code === 'permission-denied' ? 'ไม่มีสิทธิ์ทำรายการนี้' : (err?.message || String(err));
+    toast('ไม่สำเร็จ: ' + msg, 'error');
+    return false;
+  }
+}
+
+/** คัดลอกข้อความ: ใช้ Clipboard API ก่อน ถ้าไม่ได้ (บาง browser/iOS) ใช้ textarea + execCommand */
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = h('textarea', { readonly: true, style: 'position:fixed;top:0;left:0;opacity:0' });
+    ta.value = text;
+    document.body.append(ta);
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    ta.remove();
+    return ok;
+  }
+}
+
+/** แทนที่เนื้อหาทั้งหมดใน el */
+export function render(el, ...children) {
+  el.replaceChildren();
+  append(el, children);
+}

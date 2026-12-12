@@ -1,0 +1,62 @@
+// Firebase init + auth (anon แบบเงียบ / Google สำหรับ admin)
+// SDK โหลดจาก CDN — เวอร์ชันตรวจจาก firebase.google.com/docs/web/alt-setup (2026-12-12)
+// ไฟล์อื่นให้ import ฟังก์ชัน Firestore ผ่านไฟล์นี้ เพื่อให้ URL/เวอร์ชันอยู่ที่เดียว
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
+import {
+  getAuth, connectAuthEmulator, onAuthStateChanged, signInAnonymously,
+  GoogleAuthProvider, signInWithPopup, signOut,
+} from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+import { getFirestore, connectFirestoreEmulator } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+import { firebaseConfig } from './firebase-config.js';
+
+export * from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+
+// localhost → emulator เสมอ (ใส่ ?prod ใน URL เพื่อทดสอบกับ project จริงจาก localhost)
+export const USE_EMULATOR =
+  ['localhost', '127.0.0.1'].includes(location.hostname) &&
+  !new URLSearchParams(location.search).has('prod');
+
+const EMULATOR_CONFIG = {
+  apiKey: 'demo-key',
+  authDomain: 'demo-badminton.firebaseapp.com',
+  projectId: 'demo-badminton',
+  appId: 'demo-app',
+};
+
+const config = USE_EMULATOR ? EMULATOR_CONFIG : firebaseConfig;
+if (!config) {
+  throw new Error('ยังไม่ได้ใส่ Firebase config ใน js/firebase-config.js');
+}
+
+export const app = initializeApp(config);
+export const auth = getAuth(app);
+export const db = getFirestore(app);
+
+if (USE_EMULATOR) {
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+}
+
+/**
+ * แจ้งทุกครั้งที่ user เปลี่ยน; ถ้าไม่มี user → sign in แบบ anonymous ให้อัตโนมัติ (เงียบ)
+ * callback จะถูกเรียกเฉพาะเมื่อมี user แล้วเท่านั้น
+ */
+export function onUser(callback, onError) {
+  return onAuthStateChanged(auth, (user) => {
+    if (user) {
+      callback(user);
+    } else {
+      signInAnonymously(auth).catch((err) => onError?.(err));
+    }
+  });
+}
+
+/** admin เข้าสู่ระบบด้วย Google (แทนที่ session anonymous) */
+export function signInAdmin() {
+  return signInWithPopup(auth, new GoogleAuthProvider());
+}
+
+/** ออกจากระบบ admin → กลับเป็น anonymous อัตโนมัติผ่าน onUser */
+export function signOutAdmin() {
+  return signOut(auth);
+}

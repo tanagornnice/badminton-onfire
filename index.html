@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f766e">
+  <title>ก๊วนแบด</title>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a href="#/" class="brand" id="brand">ก๊วนแบด</a>
+    <nav id="topnav"></nav>
+  </header>
+  <div id="env-badge" hidden></div>
+  <main id="app">
+    <p class="muted center">กำลังโหลด…</p>
+  </main>
+
+  <script>
+    // แสดง error ที่ทำให้แอปเริ่มไม่ได้ (เช่น ยังไม่ใส่ Firebase config, เน็ตโหลด SDK ไม่ได้)
+    function showFatal(msg) {
+      var el = document.getElementById('app');
+      el.textContent = '';
+      var p = document.createElement('p');
+      p.className = 'error';
+      p.textContent = 'เปิดแอปไม่สำเร็จ: ' + msg;
+      el.appendChild(p);
+    }
+    window.addEventListener('error', function (e) { showFatal(e.message); });
+    window.addEventListener('unhandledrejection', function (e) {
+      showFatal((e.reason && e.reason.message) || String(e.reason));
+    });
+  </script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
