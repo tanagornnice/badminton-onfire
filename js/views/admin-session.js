@@ -8,6 +8,8 @@ import { navigate } from '../router.js';
 import { h, render, toast, attempt } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
 import { closeSection } from './admin-close.js';
+import { deleteSession, DeleteBlocked } from '../session-delete.js';
+import { formatThaiDate } from '../line-text.js';
 import { LEVELS, NAME_MAX, validateSession, validateGuestName, validateNote } from '../validate.js';
 import { rosterView, sessionSummary } from './roster.js';
 import { copyAnnouncementButton } from './announce.js';
@@ -98,6 +100,36 @@ export function adminSessionView(outlet, { sid }) {
   const headerEl = h('div');
   const close = closeSection(sid, () => ({ session, entries, games }));
   const rosterEl = h('div');
+  const deleteEl = h('div');
+
+  // ---- ลบรอบ (Week 4 Q2/Q3: admin ทุกคน, ทุกสถานะ, ห้ามตอนมีเกมกำลังเล่น) ----
+  let deleting = false;
+  async function removeSession() {
+    const playing = games.filter((g) => g.status === 'playing').length;
+    if (playing) return toast(`ยังมี ${playing} เกมกำลังเล่น — จบหรือยกเลิกเกมก่อนลบรอบ`, 'error');
+    const people = entries.filter((e) => e.status !== 'cancelled').length;
+    if (!confirm(`ลบรอบ ${formatThaiDate(session.date)} ${session.venue}?\n`
+      + `รายชื่อ ${people} คน + เกม ${games.length} เกม จะถูกลบทั้งหมด\n⚠️ ลบแล้วกู้คืนไม่ได้`)) return;
+    deleting = true; drawDelete();
+    try {
+      await deleteSession(sid);
+      toast('ลบรอบแล้ว');
+      navigate('/admin');
+    } catch (err) {
+      toast(err instanceof DeleteBlocked ? err.message : 'ลบไม่สำเร็จ: ' + err.message, 'error');
+      deleting = false; drawDelete();
+    }
+  }
+  function drawDelete() {
+    if (!session) return render(deleteEl);
+    const playing = games.some((g) => g.status === 'playing');
+    render(deleteEl, h('h2', {}, 'ลบรอบ'), h('div', { class: 'card stack' },
+      h('p', { class: 'muted small', style: 'margin:0' },
+        playing ? 'ยังมีเกมกำลังเล่น — จบเกมก่อนถึงจะลบได้' : 'ใช้กับรอบทดสอบ / เปิดผิด · ลบรายชื่อ เกม และยอดเงินของรอบนี้ทั้งหมด กู้คืนไม่ได้'),
+      h('button', { class: 'btn danger', type: 'button', disabled: deleting || playing, onclick: removeSession },
+        deleting ? 'กำลังลบ…' : '🗑 ลบรอบนี้'),
+    ));
+  }
 
   // ฟอร์มเพิ่มแขก
   const guestName = h('input', { type: 'text', maxlength: NAME_MAX, placeholder: 'ชื่อแขก' });
@@ -234,12 +266,13 @@ export function adminSessionView(outlet, { sid }) {
       h('p', { class: 'muted small', style: 'margin:0' }, 'แขกจ่ายเท่าสมาชิก · ลงชื่อต่อท้าย (ถ้าเต็มจะเข้า waitlist)'),
       guestBtn,
     ),
+    deleteEl,
   );
   draw();
 
   const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error');
-  const stopSession = watchSession(sid, (s) => { session = s; draw(); close.draw(); if (!editing) drawEdit(); }, onError);
-  const stopEntries = watchEntries(sid, (list) => { entries = list; draw(); close.draw(); }, onError);
-  const stopGames = watchGames(sid, (list) => { games = list; close.draw(); }, onError);
+  const stopSession = watchSession(sid, (s) => { session = s; draw(); close.draw(); drawDelete(); if (!editing) drawEdit(); }, onError);
+  const stopEntries = watchEntries(sid, (list) => { entries = list; draw(); close.draw(); drawDelete(); }, onError);
+  const stopGames = watchGames(sid, (list) => { games = list; close.draw(); drawDelete(); }, onError);
   return () => { stopSession(); stopEntries(); stopGames(); };
 }

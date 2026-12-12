@@ -2,16 +2,15 @@
 import { h } from '../dom.js';
 import { splitRoster } from '../roster.js';
 import { LEVELS } from '../validate.js';
-import { formatThaiDate, formatTime } from '../line-text.js';
+import { formatThaiDate, formatTime, courtCount } from '../line-text.js';
 
 // สถานะหน้างาน (Week 2) แสดงต่อท้ายชื่อ
 const ONSITE = { arrived: '📍 มาแล้ว', resting: '☕ พัก', left: '🏠 กลับแล้ว' };
 
-/** "อา. 6 ธ.ค. 17.00–19.00 · สนาม · 2 คอร์ท" */
+/** "อา. 6 ธ.ค. 17.00–19.00 · สนาม · 2 คอร์ท" (ปิดบางคอร์ท → "2 คอร์ท (เปิด 1)") */
 export function sessionSummary(session) {
-  const courts = (session.courts || []).filter((c) => c.active).length;
   return `${formatThaiDate(session.date)} ${formatTime(session.startTime)}–${formatTime(session.endTime)}`
-    + ` · ${session.venue} · ${courts} คอร์ท`;
+    + ` · ${session.venue} · ${courtCount(session).text}`;
 }
 
 /**

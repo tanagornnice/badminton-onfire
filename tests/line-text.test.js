@@ -1,7 +1,7 @@
 // Unit tests: js/line-text.js + js/roster.js — รันผ่าน: npm run test:unit
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatAnnouncement, formatThaiDate, parseLineList } from '../js/line-text.js';
+import { formatAnnouncement, formatThaiDate, parseLineList, courtCount } from '../js/line-text.js';
 import { splitRoster } from '../js/roster.js';
 
 // ข้อความตัวอย่างจาก spec ข้อ 5.1 — ใน spec ย่อไว้แค่ลำดับ 1, 2, 8, 12
@@ -174,10 +174,10 @@ describe('formatAnnouncement', () => {
     assert.equal(lines[15], '12. คน12');
     assert.deepEqual(lines.slice(16), ['──closed──', 'Waitlist:', '1. คน13']);
   });
-  it('ยังไม่ครบ → "ว่าง N ที่" ไม่มี Waitlist, นับเฉพาะคอร์ทที่เปิด', () => {
+  it('ยังไม่ครบ → "ว่าง N ที่" ไม่มี Waitlist; ปิดบางคอร์ท → แสดงทั้งหมด + ที่เปิด', () => {
     const session = { ...SESSION, courts: [{ id: 1, active: true }, { id: 2, active: false }] };
     const text = formatAnnouncement(session, mk(9), 'URL');
-    assert.match(text, /\(1 คอร์ท\)/);
+    assert.match(text, /\(2 คอร์ท, เปิด 1\)/);
     assert.ok(text.endsWith('9. คน9\nว่าง 3 ที่'));
     assert.ok(!text.includes('Waitlist'));
   });
@@ -187,5 +187,21 @@ describe('formatAnnouncement', () => {
     const text = formatAnnouncement(SESSION, entries, 'URL');
     assert.ok(!text.includes('คน2'));
     assert.match(text, /2\. คน3/);
+  });
+});
+
+describe('courtCount (Week 4)', () => {
+  it('เปิดครบ → "2 คอร์ท"', () => {
+    assert.deepEqual(courtCount({ courts: [{ id: 1, active: true }, { id: 2, active: true }] }),
+      { total: 2, active: 2, text: '2 คอร์ท' });
+  });
+  it('ปิดหมดหลังเล่นเสร็จ → ยังเห็นจำนวนทั้งหมด ไม่ใช่ "0 คอร์ท"', () => {
+    assert.equal(courtCount({ courts: [{ id: 1, active: false }, { id: 2, active: false }] }).text, '2 คอร์ท (เปิด 0)');
+  });
+  it('ปิดบางคอร์ท → "2 คอร์ท (เปิด 1)"', () => {
+    assert.equal(courtCount({ courts: [{ id: 1, active: true }, { id: 2, active: false }] }).text, '2 คอร์ท (เปิด 1)');
+  });
+  it('ไม่มีข้อมูลคอร์ท → "0 คอร์ท" ไม่ error', () => {
+    assert.equal(courtCount({}).text, '0 คอร์ท');
   });
 });

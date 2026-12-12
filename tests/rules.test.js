@@ -449,6 +449,70 @@ describe('ปิดรอบ / คิดเงิน (Week 3)', () => {
   });
 });
 
+describe('ฉันโอนแล้ว (Week 4)', () => {
+  // s2 ปิดแล้ว: m3 = คนที่ต้องจ่าย (check-in แล้ว), m4 = จ่ายแล้ว (admin ติ๊ก), m2 = ไม่มา (arrivedAt null)
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'sessions/s2/entries/m3'), existingEntry({ name: 'ค', status: 'left', arrivedAt: PAST, waitSince: PAST }));
+      await setDoc(doc(db, 'sessions/s2/entries/m4'), existingEntry({ name: 'ง', status: 'left', arrivedAt: PAST, waitSince: PAST, paid: true }));
+      await setDoc(doc(db, 'sessions/s1/entries/m3'), existingEntry({ name: 'ค', status: 'arrived', arrivedAt: PAST, waitSince: PAST }));
+    });
+  });
+  it('anon แจ้งโอน (เวลา server) และยกเลิกการแจ้งได้ ในรอบที่ปิดแล้ว', async () => {
+    const db = anon();
+    await assertSucceeds(updateDoc(doc(db, 'sessions/s2/entries/m3'), { paidClaimedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(db, 'sessions/s2/entries/m3'), { paidClaimedAt: null }));
+  });
+  it('เวลาที่ไม่ใช่เวลา server / แก้ field อื่นพ่วง → ไม่ได้', async () => {
+    const db = anon();
+    await assertFails(updateDoc(doc(db, 'sessions/s2/entries/m3'), { paidClaimedAt: PAST }));
+    await assertFails(updateDoc(doc(db, 'sessions/s2/entries/m3'), { paidClaimedAt: serverTimestamp(), paid: true }));
+    await assertFails(updateDoc(doc(db, 'sessions/s2/entries/m3'), { paidClaimedAt: serverTimestamp(), note: 'x' }));
+  });
+  it('admin ติ๊กจ่ายแล้ว → แจ้ง/ยกเลิกแจ้งไม่ได้', async () => {
+    await assertFails(updateDoc(doc(anon(), 'sessions/s2/entries/m4'), { paidClaimedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(anon(), 'sessions/s2/entries/m4'), { paidClaimedAt: null }));
+  });
+  it('คนที่ไม่ได้มา (ไม่ต้องจ่าย) แจ้งไม่ได้', async () => {
+    await assertFails(updateDoc(doc(anon(), 'sessions/s2/entries/m2'), { paidClaimedAt: serverTimestamp() }));
+  });
+  it('รอบที่ยังเปิดอยู่ แจ้งไม่ได้', async () => {
+    await assertFails(updateDoc(doc(anon(), 'sessions/s1/entries/m3'), { paidClaimedAt: serverTimestamp() }));
+  });
+  it('ยังไม่ login → ไม่ได้', async () => {
+    await assertFails(updateDoc(doc(noAuth(), 'sessions/s2/entries/m3'), { paidClaimedAt: serverTimestamp() }));
+  });
+});
+
+describe('ลบรอบ (Week 4)', () => {
+  async function seedSub() {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'sessions/s2/games/g1'), { court: 1, teamA: ['m1', 'm2'], teamB: ['m3', 'm4'], status: 'done', startedAt: PAST, endedAt: PAST, endedBy: 'x' });
+      await setDoc(doc(db, 'sessions/s2/courtLocks/1'), { gameId: null });
+    });
+  }
+  const wipe = (db) => {
+    const b = writeBatch(db);
+    for (const p of ['sessions/s2/entries/m2', 'sessions/s2/games/g1', 'sessions/s2/courtLocks/1', 'sessions/s2']) b.delete(doc(db, p));
+    return b.commit();
+  };
+  it('co-admin ลบรอบ + entries/games/courtLocks ใน batch เดียวได้', async () => {
+    await seedSub();
+    await assertSucceeds(wipe(coadmin()));
+  });
+  it('anon ลบรอบ / entries / games / courtLocks ไม่ได้', async () => {
+    await seedSub();
+    const db = anon();
+    await assertFails(wipe(db));
+    await assertFails(deleteDoc(doc(db, 'sessions/s2')));
+    await assertFails(deleteDoc(doc(db, 'sessions/s2/entries/m2')));
+    await assertFails(deleteDoc(doc(db, 'sessions/s2/games/g1')));
+    await assertFails(deleteDoc(doc(db, 'sessions/s2/courtLocks/1')));
+  });
+});
+
 describe('admin', () => {
   it('co-admin จัดการสมาชิก / config / เปิดรอบ / เพิ่มแขก / ลบ entry ได้', async () => {
     const db = coadmin();

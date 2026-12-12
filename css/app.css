@@ -105,6 +105,7 @@ dl.kv dd { margin: 0; word-break: break-all; }
 }
 .pill.ok { background: #dcfce7; color: var(--ok); }
 .pill.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.pill.info { background: #dbeafe; color: #1e40af; }
 
 /* ---------- layout helpers ---------- */
 .stack > * + * { margin-top: 10px; }

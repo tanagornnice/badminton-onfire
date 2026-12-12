@@ -9,6 +9,8 @@ rules_version = '2';
 //  - จบเกม (ใครก็กดได้) ต้องทำใน batch: game done + ปลดล็อกคอร์ท + ล้าง currentGame/ตั้ง waitSince ของ 4 คน
 // Week 3 (อนุมัติ 2026-12-13): รอบที่ปิดแล้ว สมาชิกแก้อะไรไม่ได้เลย (รวมจบเกม/ปลดล็อกคอร์ท)
 //  - ปิดรอบ / perHead / paid = admin เท่านั้น (sessions write + entries isAdmin)
+// Week 4 (อนุมัติ 2026-12-13): ข้อยกเว้นเดียวหลังปิดรอบ — "ฉันโอนแล้ว" (paidClaimedAt)
+//  - แก้ได้เฉพาะ paidClaimedAt = เวลา server (แจ้ง) หรือ null (ยกเลิก), เฉพาะคนที่ต้องจ่าย และ admin ยังไม่ติ๊กจ่าย
 service cloud.firestore {
   match /databases/{db}/documents {
 
@@ -21,6 +23,9 @@ service cloud.firestore {
     }
     function sessionOpen(sid) {
       return get(/databases/$(db)/documents/sessions/$(sid)).data.status == 'open';
+    }
+    function sessionClosed(sid) {
+      return get(/databases/$(db)/documents/sessions/$(sid)).data.status == 'closed';
     }
     function memberPath(id) { return /databases/$(db)/documents/members/$(id); }
     function entryKeys() {
@@ -125,6 +130,14 @@ service cloud.firestore {
           && (!(resource.data.status == 'cancelled' && request.resource.data.status == 'signed')
               || request.resource.data.signedAt == request.time)
           && request.resource.data.gameOffset is int && request.resource.data.gameOffset >= 0
+        ) || (
+          // Week 4: รอบปิดแล้ว → สมาชิกกด "ฉันโอนแล้ว" / ยกเลิกการแจ้ง (admin ยังเป็นคนติ๊ก paid)
+          signedIn() && sessionClosed(sid)
+          && changedOnly(['paidClaimedAt'])
+          && od().get('arrivedAt', null) != null          // เฉพาะคนที่ต้องจ่าย (check-in จริง)
+          && od().status != 'cancelled'
+          && od().get('paid', false) != true              // admin ติ๊กจ่ายแล้ว → แก้ไม่ได้
+          && (nd().paidClaimedAt == request.time || nd().paidClaimedAt == null)
         );
       }
 

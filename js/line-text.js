@@ -18,6 +18,17 @@ export function formatThaiDate(ymd) {
 /** '17:00' → '17.00' */
 export const formatTime = (hhmm) => String(hhmm).replace(':', '.');
 
+/**
+ * จำนวนคอร์ทของรอบ: แสดงจำนวนทั้งหมดเสมอ (Week 4) + บอกที่เปิดอยู่ถ้าไม่ครบ
+ * → { total, active, text: '2 คอร์ท' | '2 คอร์ท (เปิด 1)' }
+ */
+export function courtCount(session) {
+  const courts = session?.courts || [];
+  const total = courts.length;
+  const active = courts.filter((c) => c.active).length;
+  return { total, active, text: active === total ? `${total} คอร์ท` : `${total} คอร์ท (เปิด ${active})` };
+}
+
 const nameWithNote = (e) => (e.note ? `${e.name} (${e.note})` : e.name);
 
 /**
@@ -27,12 +38,13 @@ const nameWithNote = (e) => (e.note ? `${e.name} (${e.note})` : e.name);
  * @param {string} url ลิงก์ลงชื่อ
  */
 export function formatAnnouncement(session, entries, url) {
-  const courts = (session.courts || []).filter((c) => c.active).length;
+  const { total, active } = courtCount(session);
+  const courts = active === total ? `${total} คอร์ท` : `${total} คอร์ท, เปิด ${active}`;
   const { confirmed, waitlist, free, full } = splitRoster(entries, session.capacity);
   const lines = [
     '🏸 ตีแบดกันครับ',
     `📍 ${session.venue}`,
-    `🗓️ ${formatThaiDate(session.date)} ${formatTime(session.startTime)}–${formatTime(session.endTime)} (${courts} คอร์ท)`,
+    `🗓️ ${formatThaiDate(session.date)} ${formatTime(session.startTime)}–${formatTime(session.endTime)} (${courts})`,
     `ลงชื่อ: ${url}`,
     ...confirmed.map((e, i) => `${i + 1}. ${nameWithNote(e)}`),
     full ? '──closed──' : `ว่าง ${free} ที่`,
