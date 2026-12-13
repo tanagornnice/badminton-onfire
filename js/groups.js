@@ -38,3 +38,13 @@ export const groupTitle = (g) => (g?.groupName ? `ก๊วน ${g.groupName}` :
 
 /** key ใน localStorage ของ "ฉันคือใคร" — ก๊วนแรกใช้ key เดิม (เครื่องที่เลือกชื่อไว้แล้วไม่ต้องเลือกใหม่) */
 export const memberKey = (gid) => (gid === MAIN ? 'badminton.memberId' : `badminton.memberId.${gid}`);
+
+/**
+ * ลบก๊วน gid แล้ว co-admin คนไหนต้องเอาก๊วนนี้ออกจาก groups
+ * @returns {{id: string, groups: string[]}[]} (groups อาจว่าง = ไม่ได้ดูแลก๊วนไหนแล้ว)
+ */
+export function adminsAfterGroupDelete(admins, gid) {
+  return admins
+    .filter((a) => a.role !== 'owner' && Array.isArray(a.groups) && a.groups.includes(gid))
+    .map((a) => ({ id: a.id, groups: a.groups.filter((x) => x !== gid) }));
+}

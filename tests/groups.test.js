@@ -1,7 +1,9 @@
 // Unit test: js/groups.js — หลายก๊วน (ต้องตรงกับ firestore.rules: groupOfData / isGroupAdmin)
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAIN, groupIdOf, inGroup, adminGroupsOf, canAdminGroup, mergeGroups, groupTitle, memberKey } from '../js/groups.js';
+import {
+  MAIN, groupIdOf, inGroup, adminGroupsOf, canAdminGroup, mergeGroups, groupTitle, memberKey, adminsAfterGroupDelete,
+} from '../js/groups.js';
 
 describe('groups', () => {
   it('doc เดิมที่ไม่มี groupId = ก๊วนแรก', () => {
@@ -39,5 +41,17 @@ describe('groups', () => {
     assert.equal(groupTitle(null), 'ก๊วนแบด');
     assert.equal(memberKey(MAIN), 'badminton.memberId');
     assert.equal(memberKey('gB'), 'badminton.memberId.gB');
+  });
+  it('ลบก๊วน: เอาก๊วนออกจาก co-admin เฉพาะคนที่ดูแลก๊วนนั้น', () => {
+    const admins = [
+      { id: 'own', role: 'owner' },
+      { id: 'old', role: 'coadmin' },                          // ไม่มี groups = ก๊วนแรก → ไม่ต้องแก้
+      { id: 'b', role: 'coadmin', groups: ['gB'] },
+      { id: 'ab', role: 'coadmin', groups: [MAIN, 'gB'] },
+      { id: 'c', role: 'coadmin', groups: ['gC'] },
+    ];
+    assert.deepEqual(adminsAfterGroupDelete(admins, 'gB'), [
+      { id: 'b', groups: [] }, { id: 'ab', groups: [MAIN] },
+    ]);
   });
 });

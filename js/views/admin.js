@@ -9,6 +9,8 @@ import { navigate } from '../router.js';
 import { watchOpenSessions } from '../data.js';
 import { MAIN, canAdminGroup, groupTitle } from '../groups.js';
 import { sessionSummary } from './roster.js';
+import { deleteGroup, countGroupData } from '../group-delete.js';
+import { DeleteBlocked } from '../session-delete.js';
 import {
   validateGroupName, validatePromptpayPhone, validateCapacity, normalizePhone,
 } from '../validate.js';
@@ -95,6 +97,33 @@ export function adminGroupView(outlet, { gid }) {
     saveBtn.disabled = false;
   }
 
+  // ---- ลบก๊วน (owner เท่านั้น, ก๊วนแรกลบไม่ได้) ----
+  let deleting = false;
+  const deleteBtn = h('button', { class: 'btn danger', type: 'button', onclick: () => remove() }, 'ลบก๊วนนี้');
+  const deleteEl = h('div');
+  async function remove() {
+    const name = getState().groups?.find((g) => g.id === gid)?.groupName || '';
+    deleteBtn.disabled = true;
+    let n;
+    try { n = await countGroupData(gid); } catch (err) { deleteBtn.disabled = false; return toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error'); }
+    deleteBtn.disabled = false;
+    const typed = prompt(`ลบ "${groupTitle({ groupName: name })}"?\n`
+      + `รอบ ${n.sessions} รอบ (รวมรายชื่อ/เกม/บิล) + สมาชิก ${n.members} คน จะถูกลบทั้งหมด\n`
+      + `⚠️ ลบแล้วกู้คืนไม่ได้\n\nพิมพ์ชื่อก๊วน "${name}" เพื่อยืนยัน`);
+    if (typed == null) return;
+    if (typed.trim() !== name.trim()) return toast('ชื่อก๊วนไม่ตรง — ยังไม่ได้ลบ', 'error');
+    deleting = true; deleteBtn.disabled = true; deleteBtn.textContent = 'กำลังลบ…';
+    try {
+      await deleteGroup(gid);
+      setCurrentGroup(MAIN);
+      toast(`ลบ "${groupTitle({ groupName: name })}" แล้ว`);
+      navigate('/admin');
+    } catch (err) {
+      deleting = false; deleteBtn.disabled = false; deleteBtn.textContent = 'ลบก๊วนนี้';
+      toast(err instanceof DeleteBlocked ? err.message : 'ลบไม่สำเร็จ: ' + err.message, 'error');
+    }
+  }
+
   const sessionsEl = h('div', { class: 'menu' }, h('p', { class: 'muted' }, 'กำลังโหลด…'));
   const titleEl = h('p', { class: 'muted', style: 'margin-top:-6px' });
   const page = h('div', {},
@@ -119,18 +148,27 @@ export function adminGroupView(outlet, { gid }) {
       h('label', { class: 'field' }, h('span', {}, 'จำนวนคนต่อรอบ (ค่าเริ่มต้นตอนเปิดรอบ)'), capacity),
       saveBtn,
     ),
+    deleteEl,
   );
 
   let stopSessions = null;
   const stopState = subscribe((s) => {
     if (!s.groups) return render(outlet, h('p', { class: 'muted center' }, 'กำลังโหลด…'));
     const group = s.groups.find((g) => g.id === gid);
+    if (deleting) return;   // กำลังลบ → รอ navigate ไป #/admin
     if (!group || !canAdminGroup(s, gid)) {
       stopSessions?.(); stopSessions = null; filledFor = null;
       return render(outlet, noGroupAccess(group ? gid : null));
     }
     setCurrentGroup(gid);
     titleEl.textContent = groupTitle(group);
+    render(deleteEl, s.adminRole === 'owner' && gid !== MAIN
+      ? [h('h2', {}, 'ลบก๊วน'),
+         h('div', { class: 'card stack' },
+           h('p', { class: 'muted small', style: 'margin:0' },
+             'ลบก๊วนนี้พร้อมรอบ / สมาชิก / สถิติทั้งหมดของก๊วน และเอาออกจาก co-admin ที่ดูแล · กู้คืนไม่ได้'),
+           deleteBtn)]
+      : null);
     if (filledFor !== gid) {
       filledFor = gid;
       groupName.value = group.groupName || '';
