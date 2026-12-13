@@ -74,7 +74,7 @@ export function queueView(outlet, { sid }) {
     const team = (ids) => ids.map((id) => h('span', { class: id === myId ? 'me-name' : '' }, name(id)))
       .flatMap((x, i) => (i ? [' + ', x] : [x]));
     // แถวทีม (คู่ถัดไป): ป้าย ทีม A/B + ชื่อ 2 คน — สีตรงกับป้ายในคอร์ท
-    const teamRow = (side, ids) => h('div', { class: `team-row ${side}` },
+    const teamRow = (side, ids) => h('div', { class: `match-team ${side}` },
       h('span', { class: 'team-label' }, side === 'a' ? 'ทีม A' : 'ทีม B'),
       h('span', {}, ids.map((id) => h('span', { class: id === myId ? 'me-name' : '' }, name(id)))
         .flatMap((x, i) => (i ? [h('span', { class: 'plus', 'aria-hidden': 'true' }, ' + '), x] : [x]))));
@@ -190,6 +190,11 @@ export function queueView(outlet, { sid }) {
 
     // ---- คู่ถัดไป (คาดการณ์ — admin อาจสลับคน) ----
     const next = suggestNextGame(q.available, games);
+    // คู่ที่เสนอไม่ใช่ 4 คนแรกของคิว → บอกเหตุผล (กันคนในคิวสงสัยว่าทำไมถูกข้าม)
+    const skipsQueue = (g) => {
+      const first4 = new Set(q.available.slice(0, 4).map((p) => p.id));
+      return [...g.teamA, ...g.teamB].some((p) => !first4.has(p.id));
+    };
     const nextCard = h('div', { class: 'card stack' },
       h('div', { class: 'row between' },
         h('strong', {}, 'คู่ถัดไป'),
@@ -197,7 +202,8 @@ export function queueView(outlet, { sid }) {
       next
         ? h('div', { class: 'matchup' },
             teamRow('a', next.teamA.map((p) => p.id)), h('div', { class: 'vs', 'aria-hidden': 'true' }, 'VS'),
-            teamRow('b', next.teamB.map((p) => p.id)))
+            teamRow('b', next.teamB.map((p) => p.id)),
+            skipsQueue(next) ? h('p', { class: 'muted small matchup-note' }, 'จับคู่ตามระดับมือให้สูสี — อาจไม่ตรงลำดับคิว') : null)
         : h('p', { class: 'muted', style: 'margin:0' }, `รอคนเพิ่ม (ว่าง ${q.available.length} คน ต้องมี 4)`));
 
     // ---- คนรอ ----

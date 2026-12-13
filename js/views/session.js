@@ -207,12 +207,17 @@ export function sessionView(outlet, { sid }) {
     if (entry.status === 'arrived') {
       const game = p?.busy ? games.find((g) => g.id === p.gameId) : null;
       const pos = q.available.findIndex((x) => x.id === entry.id);
+      // แถบคิวของฉัน (สีลูกขนไก่ แบบเดียวกับการ์ดในหน้าคิวสด) — ตอบ "ฉันได้เล่นเมื่อไหร่" ทันทีที่เปิดหน้านี้
+      // โหมดทีม: คิวเป็นทีม ลำดับรายคนไม่มีความหมาย → ไม่แสดงเลข
+      const numbered = pos >= 0 && session?.queueMode !== 'teams';
+      const [big, label, text] = game ? [icon('shuttle'), `คอร์ท ${game.court}`, `กำลังเล่น คอร์ท ${game.court}`]
+        : numbered ? [`#${pos + 1}`, 'ในคิว', `รอคิวลำดับที่ ${pos + 1} จาก ${q.available.length} คน`]
+        : [icon('clock'), 'ในคิว', 'อยู่ในคิว'];
       return h('div', { class: 'stack' },
-        h('div', {},
-          game
-            ? h('span', { class: 'pill ok' }, [icon('shuttle'), `กำลังเล่น คอร์ท ${game.court}`])
-            : h('span', { class: 'pill ok' }, pos >= 0 ? `รอคิว — ลำดับ ${pos + 1}` : 'อยู่ในคิว'),
-          ' ', gamesLine),
+        h('a', { class: 'my-queue', href: `#/s/${sid}/queue` },
+          h('span', { class: 'my-queue-big' }, big, h('span', { class: 'my-queue-label' }, label)),
+          h('span', { class: 'grow' }, h('strong', {}, text), h('span', { class: 'small' }, game ? 'ดูคอร์ท ›' : 'ดูคิวสด ›'))),
+        gamesLine,
         h('div', { class: 'row' },
           btn([icon('coffee'), 'พัก'], () => run(() => rest(sid, entry), 'พักแล้ว — ไม่ถูกจัดลงเกม'), 'btn secondary', !!game),
           btn([icon('home'), 'กลับบ้านแล้ว'], () => confirm('กลับบ้านแล้ว? (ยังนับว่ามาเล่นรอบนี้)') && run(() => leave(sid, entry), 'บันทึกแล้ว'), 'btn secondary', !!game),
@@ -264,8 +269,8 @@ export function sessionView(outlet, { sid }) {
     if (active) {
       const ci = confirmed.findIndex((e) => e.id === me.id);
       statusLine = ci >= 0
-        ? h('span', { class: 'pill ok' }, `ได้ที่แล้ว — ลำดับ ${ci + 1}`)
-        : h('span', { class: 'pill warn' }, `Waitlist ลำดับ ${waitlist.findIndex((e) => e.id === me.id) + 1}`);
+        ? h('span', { class: 'pill ok' }, `ได้ที่แล้ว — ลงชื่อลำดับที่ ${ci + 1}`)
+        : h('span', { class: 'pill warn' }, `สำรอง (waitlist) ลำดับที่ ${waitlist.findIndex((e) => e.id === me.id) + 1}`);
     } else {
       statusLine = h('span', { class: 'pill' }, entry ? 'ยกเลิกแล้ว' : 'ยังไม่ได้ลงชื่อ');
     }

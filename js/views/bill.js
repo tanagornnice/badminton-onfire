@@ -80,7 +80,7 @@ export function billView(outlet, { sid }) {
       return render(el, h('div', { class: 'card center' }, h('p', {}, 'ไม่พบรอบนี้'), h('a', { href: '#/', class: 'btn secondary' }, 'กลับหน้าแรก')));
     }
     if (session.status !== 'closed' || session.perHead == null) {
-      return render(el, h('h1', {}, [icon('wallet'), 'เก็บเงิน']),
+      return render(el, h('h1', {}, [icon('wallet'), 'จ่ายเงิน']),
         h('div', { class: 'card' }, h('p', { class: 'muted', style: 'margin:0' }, 'ยังไม่ได้ปิดรอบ — admin จะสรุปยอดหลังเล่นเสร็จ')));
     }
 
@@ -132,7 +132,7 @@ export function billView(outlet, { sid }) {
     );
 
     render(el,
-      h('h1', {}, [icon('wallet'), 'เก็บเงิน']),
+      h('h1', {}, [icon('wallet'), 'จ่ายเงิน']),
       h('p', { class: 'muted', style: 'margin-top:-6px' }, sessionSummary(session)),
       h('div', { class: 'row', style: 'margin-bottom:12px' },
         h('button', { class: 'btn small secondary', type: 'button', onclick: copySummary }, [icon('copy'), 'คัดลอกสรุป']),

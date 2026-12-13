@@ -213,10 +213,10 @@ export function adminQueueView(outlet, { sid }) {
     const waiting = q.available.map((p, i) => row(p,
       teamsMode ? null : h('span', { class: 'pill small ok' }, `#${i + 1}`),
       btn('พัก', () => run(() => rest(sid, p), `${p.name} พัก`)),
-      btn('กลับ', () => confirm(`${p.name} กลับบ้านแล้ว?`) && run(() => leave(sid, p), `${p.name} กลับแล้ว`))));
+      btn('กลับบ้าน', () => confirm(`${p.name} กลับบ้านแล้ว?`) && run(() => leave(sid, p), `${p.name} กลับบ้านแล้ว`))));
     const resting = q.resting.map((p) => row(p,
       btn('▶ เข้าคิว', () => run(() => resume(sid, p), `${p.name} เข้าคิว`)),
-      btn('กลับ', () => confirm(`${p.name} กลับบ้านแล้ว?`) && run(() => leave(sid, p), `${p.name} กลับแล้ว`))));
+      btn('กลับบ้าน', () => confirm(`${p.name} กลับบ้านแล้ว?`) && run(() => leave(sid, p), `${p.name} กลับบ้านแล้ว`))));
     const notArrived = q.notArrived
       .sort((a, b) => toMillis(a.signedAt) - toMillis(b.signedAt))
       .map((p) => row(p,
