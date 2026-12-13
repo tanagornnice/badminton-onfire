@@ -330,7 +330,15 @@ textarea { min-height: 120px; resize: vertical; line-height: 1.45; }
 
 /* Week 2: คิว */
 .teams { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; }
-.teams .vs { color: var(--orange); font-weight: 700; }
+.teams .vs { color: var(--court-ink); font-weight: 800; }
+.teams > :first-child, .teams > :last-child { border-left: 4px solid var(--team-color); padding-left: 8px; }
+/* คู่ถัดไป (หน้าคิวสด): ทีมละแถว เรียงแนวตั้ง สีตรงกับในคอร์ท */
+.matchup { display: grid; gap: 6px; }
+.team-row {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px;
+  border-radius: var(--radius-sm); background: var(--bg); border-left: 5px solid var(--team-color); font-weight: 600;
+}
+.matchup .vs { justify-self: center; font-size: 0.8rem; font-weight: 800; color: var(--muted); letter-spacing: 0.04em; }
 .teams select.compact { width: 100%; }
 .me-name { font-weight: 700; color: var(--shuttle-ink); background: var(--shuttle); padding: 0 6px; border-radius: 6px; }
 .card.my-game { border: 2px solid var(--shuttle); box-shadow: 0 10px 24px -10px rgba(200, 150, 0, 0.55); }
@@ -392,26 +400,37 @@ details.card[open] > summary::before { transform: rotate(90deg); }
   box-shadow: 0 0 0 1px #cfe6d6;
   display: grid; grid-template-rows: 1fr 1fr;
 }
-.court::before { /* เส้นกลางตามยาว */
-  content: ""; position: absolute; left: 50%; top: 0; bottom: 0; border-left: 2px solid rgba(255, 255, 255, 0.55);
-}
 .court .net {
   position: absolute; left: -3px; right: -3px; top: 50%; height: 4px; transform: translateY(-50%); z-index: 1;
   background: repeating-linear-gradient(90deg, #fff 0 4px, rgba(255, 255, 255, 0.35) 4px 8px);
 }
-.court .half { position: relative; display: grid; grid-template-columns: 1fr 1fr; align-items: center; padding: 6px; }
+.court .half { position: relative; display: grid; place-items: center; padding: 8px; min-width: 0; }
 .court .half::after { /* เส้นเสิร์ฟสั้น */
   content: ""; position: absolute; left: 0; right: 0; border-top: 2px solid rgba(255, 255, 255, 0.55);
 }
 .court .half.a::after { bottom: 22%; }
 .court .half.b::after { top: 22%; }
-.court .player {
-  position: relative; z-index: 2; justify-self: center; max-width: calc(100% - 8px);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  background: #fff; color: var(--text); padding: 3px 12px; border-radius: 999px;
-  font-weight: 500; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+/* ป้ายทีม: 1 ใบต่อทีม — ทีม A เขียว / ทีม B ส้ม (สีเดียวกับโลโก้) */
+.court .team-tag {
+  position: relative; z-index: 2; display: flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0;
+  background: #fff; border-radius: 999px; padding: 3px 12px 3px 3px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28); border: 2px solid var(--team-color);
 }
-.court .player.me { background: var(--shuttle); color: var(--shuttle-ink); font-weight: 700; }
+.team-tag.a, .team-row.a, .teams > :first-child { --team-color: var(--court); }
+.team-tag.b, .team-row.b, .teams > :last-child { --team-color: var(--orange); }
+.team-label {
+  flex: none; background: var(--team-color); color: #fff; font-size: 0.75rem; font-weight: 700;
+  padding: 2px 9px; border-radius: 999px; line-height: 1.5;
+}
+.court .team-names { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 600; }
+.court .player { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.court .player.me { background: var(--shuttle); color: var(--shuttle-ink); font-weight: 700; padding: 0 6px; border-radius: 6px; }
+.team-tag .plus, .team-row .plus { color: var(--team-color); font-weight: 700; flex: none; }
+.vs-badge {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  background: var(--court-ink); color: #fff; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.04em;
+  padding: 1px 8px; border-radius: 999px; border: 2px solid #fff;
+}
 .court.free { display: grid; place-items: center; grid-template-rows: 1fr; height: 96px;
   background: repeating-linear-gradient(135deg, #2a9a4d 0 10px, #25904a 10px 20px); }
 .court.free.closed { background: repeating-linear-gradient(135deg, #a4aea8 0 10px, #9aa59f 10px 20px); }

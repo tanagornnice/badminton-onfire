@@ -73,6 +73,11 @@ export function queueView(outlet, { sid }) {
     const name = (id) => q.people.get(id)?.name || '(?)';
     const team = (ids) => ids.map((id) => h('span', { class: id === myId ? 'me-name' : '' }, name(id)))
       .flatMap((x, i) => (i ? [' + ', x] : [x]));
+    // แถวทีม (คู่ถัดไป): ป้าย ทีม A/B + ชื่อ 2 คน — สีตรงกับป้ายในคอร์ท
+    const teamRow = (side, ids) => h('div', { class: `team-row ${side}` },
+      h('span', { class: 'team-label' }, side === 'a' ? 'ทีม A' : 'ทีม B'),
+      h('span', {}, ids.map((id) => h('span', { class: id === myId ? 'me-name' : '' }, name(id)))
+        .flatMap((x, i) => (i ? [h('span', { class: 'plus', 'aria-hidden': 'true' }, ' + '), x] : [x]))));
     const isAdmin = canAdminGroup(getState(), gid);
     const teamText = (ids) => ids.map(name).join(' + ');
     const teamsMode = session.queueMode === 'teams';
@@ -190,9 +195,9 @@ export function queueView(outlet, { sid }) {
         h('strong', {}, 'คู่ถัดไป'),
         h('span', { class: 'muted small' }, freeCourts(session, games).length ? '(คาดการณ์ · รอ admin ยืนยัน)' : '(คาดการณ์)')),
       next
-        ? h('div', { class: 'teams' },
-            h('div', {}, team(next.teamA.map((p) => p.id))), h('div', { class: 'vs' }, 'vs'),
-            h('div', {}, team(next.teamB.map((p) => p.id))))
+        ? h('div', { class: 'matchup' },
+            teamRow('a', next.teamA.map((p) => p.id)), h('div', { class: 'vs', 'aria-hidden': 'true' }, 'VS'),
+            teamRow('b', next.teamB.map((p) => p.id)))
         : h('p', { class: 'muted', style: 'margin:0' }, `รอคนเพิ่ม (ว่าง ${q.available.length} คน ต้องมี 4)`));
 
     // ---- คนรอ ----
