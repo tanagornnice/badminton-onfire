@@ -16,7 +16,9 @@ const numInput = (props) => h('input', { type: 'number', inputmode: 'decimal', m
  * @param {() => {session, entries, games}} getData
  * @returns {{ el: HTMLElement, draw: () => void }}
  */
-export function closeSection(sid, getData) {
+// opts.heading=false → ไม่วาดหัวข้อ h2 เอง (ผู้เรียกใส่หัวข้อแบบพับได้ให้)
+export function closeSection(sid, getData, opts = {}) {
+  const heading = (text) => (opts.heading === false ? null : h('h2', {}, text));
   const el = h('div');
   const courtFee = numInput({ placeholder: 'เช่น 600' });
   const shuttleCount = numInput({ inputmode: 'numeric', step: 1, placeholder: 'เช่น 10' });
@@ -122,15 +124,16 @@ export function closeSection(sid, getData) {
 
     if (session.status === 'open') {
       const playing = games.filter((g) => g.status === 'playing').length;
-      render(el, h('h2', {}, 'ปิดรอบ + คิดเงิน'), h('div', { class: 'card stack' },
+      render(el, heading('ปิดรอบ + คิดเงิน'), h('div', { class: 'card stack' },
         playing ? h('p', { class: 'error', style: 'margin:0' }, `ยังมี ${playing} เกมกำลังเล่น — จบเกมก่อนปิดรอบ`) : null,
-        formView([btn([icon('lock'), 'ปิดรอบ + คิดเงิน'], () => save({ close: true }))]),
+        formView([h('button', { class: 'btn', type: 'button', disabled: busy || playing > 0, onclick: () => save({ close: true }) },
+          [icon('lock'), 'ปิดรอบ + คิดเงิน'])]),
       ));
       return drawPreview();
     }
 
     // ปิดแล้ว
-    render(el, h('h2', {}, 'สรุปเงิน'), h('div', { class: 'card stack' },
+    render(el, heading('สรุปเงิน'), h('div', { class: 'card stack' },
       editing
         ? formView([
             btn('บันทึกยอดใหม่', () => save({ close: false })),

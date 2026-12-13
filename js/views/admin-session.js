@@ -103,7 +103,12 @@ export function adminSessionView(outlet, { sid }) {
   let games = [];
 
   const headerEl = h('div');
-  const close = closeSection(sid, () => ({ session, entries, games }));
+  const close = closeSection(sid, () => ({ session, entries, games }), { heading: false });
+  // ส่วนที่ไม่ได้ใช้ระหว่างเล่น → พับไว้ (เปิดเองเมื่อต้องใช้) ลดของบนหน้าตอนจัดคิวหน้างาน
+  const fold = (title, ...body) => h('details', { class: 'fold' }, h('summary', {}, title), ...body);
+  const closeTitle = h('span', {}, 'จบคืนนี้ — ปิดรอบ + คิดเงิน');
+  const closeFold = fold(closeTitle, close.el);
+  let closeAutoOpened = false;
   const rosterEl = h('div');
   const deleteEl = h('div');
 
@@ -128,7 +133,7 @@ export function adminSessionView(outlet, { sid }) {
   function drawDelete() {
     if (!session) return render(deleteEl);
     const playing = games.some((g) => g.status === 'playing');
-    render(deleteEl, h('h2', {}, 'ลบรอบ'), h('div', { class: 'card stack' },
+    render(deleteEl, h('div', { class: 'card stack' },
       h('p', { class: 'muted small', style: 'margin:0' },
         playing ? 'ยังมีเกมกำลังเล่น — จบเกมก่อนถึงจะลบได้' : 'ใช้กับรอบทดสอบ / เปิดผิด · ลบรายชื่อ เกม และยอดเงินของรอบนี้ทั้งหมด กู้คืนไม่ได้'),
       h('button', { class: 'btn danger', type: 'button', disabled: deleting || playing, onclick: removeSession },
@@ -270,16 +275,21 @@ export function adminSessionView(outlet, { sid }) {
           h('strong', {}, sessionSummary(session)),
           h('span', { class: `pill ${session.status === 'open' ? 'ok' : ''}` }, session.status === 'open' ? 'เปิดอยู่' : 'ปิดแล้ว'),
         ),
+        // งานหลักหน้างาน = จัดคิว → ปุ่มเดียวที่เด่น
+        h('a', { class: 'btn block', href: `#/admin/s/${sid}/queue` }, [icon('shuttle'), 'จัดคิวหน้างาน']),
         h('div', { class: 'row' },
-          copyAnnouncementButton(() => ({ session, entries })),
-          shareAnnouncementButton(() => ({ session, entries })),
-          h('a', { class: 'btn small secondary', href: `#/admin/s/${sid}/import` }, [icon('import'), 'วางรายชื่อจาก LINE']),
           h('a', { class: 'btn small secondary', href: `#/s/${sid}` }, 'หน้าลงชื่อ (สมาชิก)'),
           editing ? null : h('button', {
             class: 'btn small secondary', type: 'button', onclick: () => { editing = true; drawEdit(); draw(); },
           }, [icon('edit'), 'แก้ข้อมูลรอบ']),
         ),
-        h('a', { class: 'btn', href: `#/admin/s/${sid}/queue` }, [icon('shuttle'), 'จัดคิวหน้างาน']),
+        // งานเกี่ยวกับ LINE รวมไว้ที่เดียว
+        h('details', { class: 'line-menu' },
+          h('summary', {}, 'ประกาศ / รายชื่อจาก LINE'),
+          h('div', { class: 'row' },
+            copyAnnouncementButton(() => ({ session, entries })),
+            shareAnnouncementButton(() => ({ session, entries })),
+            h('a', { class: 'btn small secondary', href: `#/admin/s/${sid}/import` }, [icon('import'), 'วางรายชื่อจาก LINE']))),
       ),
     );
     render(modeEl, modeCard());
@@ -294,16 +304,16 @@ export function adminSessionView(outlet, { sid }) {
     headerEl,
     modeEl,
     editEl,
+    fold('เพิ่มแขก (เฉพาะรอบนี้)',
+      h('form', { class: 'card stack', onsubmit: addGuest },
+        field('ชื่อ', guestName),
+        h('div', { class: 'grid-2' }, field('ระดับมือ', guestLevel), field('หมายเหตุ', guestNote)),
+        h('p', { class: 'muted small', style: 'margin:0' }, 'แขกจ่ายเท่าสมาชิก · ลงชื่อต่อท้าย (ถ้าเต็มจะเข้า waitlist)'),
+        guestBtn,
+      )),
     rosterEl,
-    close.el,
-    h('h2', {}, 'เพิ่มแขก (เฉพาะรอบนี้)'),
-    h('form', { class: 'card stack', onsubmit: addGuest },
-      field('ชื่อ', guestName),
-      h('div', { class: 'grid-2' }, field('ระดับมือ', guestLevel), field('หมายเหตุ', guestNote)),
-      h('p', { class: 'muted small', style: 'margin:0' }, 'แขกจ่ายเท่าสมาชิก · ลงชื่อต่อท้าย (ถ้าเต็มจะเข้า waitlist)'),
-      guestBtn,
-    ),
-    deleteEl,
+    closeFold,
+    fold('ลบรอบ', deleteEl),
   );
   draw();
 
@@ -318,6 +328,11 @@ export function adminSessionView(outlet, { sid }) {
         warned = true;
         toast('คุณไม่ได้เป็นผู้ดูแลก๊วนของรอบนี้ — ดูได้อย่างเดียว', 'error');
       }
+    }
+    // ปิดรอบแล้ว → สรุปเงินคือสิ่งที่ admin ต้องดู → กางให้เองครั้งแรก
+    if (s) {
+      render(closeTitle, s.status === 'closed' ? 'สรุปเงิน' : 'จบคืนนี้ — ปิดรอบ + คิดเงิน');
+      if (s.status === 'closed' && !closeAutoOpened) { closeAutoOpened = true; closeFold.open = true; }
     }
     draw(); close.draw(); drawDelete(); if (!editing) drawEdit();
   }, onError);

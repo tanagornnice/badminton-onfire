@@ -140,10 +140,13 @@ export function adminQueueView(outlet, { sid }) {
     }
     return h('div', { class: 'card stack' }, head,
       h('div', { class: 'muted small' }, sug.swapped ? 'คู่ที่คุณเลือกเอง' : `ระบบเสนอ (ตัวเลือก ${sug.index + 1}/${sug.total})`),
-      h('div', { class: 'teams' },
-        h('div', { class: 'stack' }, swapSelect(q, sug, 'teamA', 0), swapSelect(q, sug, 'teamA', 1)),
-        h('div', { class: 'vs' }, 'vs'),
-        h('div', { class: 'stack' }, swapSelect(q, sug, 'teamB', 0), swapSelect(q, sug, 'teamB', 1))),
+      // เรียงแนวตั้ง (ทีมละแถวเต็มความกว้าง) → ชื่อ + ระดับ + จำนวนเกม ไม่ถูกตัดบนมือถือ
+      h('div', { class: 'matchup' },
+        h('div', { class: 'match-team a pick' }, h('span', { class: 'team-label' }, 'ทีม A'),
+          swapSelect(q, sug, 'teamA', 0), swapSelect(q, sug, 'teamA', 1)),
+        h('div', { class: 'vs', 'aria-hidden': 'true' }, 'VS'),
+        h('div', { class: 'match-team b pick' }, h('span', { class: 'team-label' }, 'ทีม B'),
+          swapSelect(q, sug, 'teamB', 0), swapSelect(q, sug, 'teamB', 1))),
       h('div', { class: 'muted small' },
         `ระดับมือต่าง ${sug.levelDiff} · คู่ซ้ำ ${sug.repeatPart} · เจอกันซ้ำ ${sug.repeatOpp}`),
       h('div', { class: 'row' },

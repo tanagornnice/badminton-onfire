@@ -343,6 +343,10 @@ textarea { min-height: 120px; resize: vertical; line-height: 1.45; }
   background: color-mix(in srgb, var(--team-color) 7%, #fff);
 }
 .matchup-note { margin: 0; }
+/* ข้อเสนอคู่หน้าจัดคิว admin: ป้ายทีม + 2 ช่องเลือกเต็มความกว้าง */
+.match-team.pick { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.match-team.pick .team-label { justify-self: start; }
+.match-team.pick select { width: 100%; background: #fff; }
 .matchup .vs { justify-self: center; font-size: 0.8rem; font-weight: 800; color: var(--muted); letter-spacing: 0.04em; }
 .teams select.compact { width: 100%; }
 .me-name { font-weight: 700; color: var(--shuttle-ink); background: var(--shuttle); padding: 0 6px; border-radius: 6px; }
@@ -380,6 +384,21 @@ textarea { min-height: 120px; resize: vertical; line-height: 1.45; }
 .scoreboard .score-steps .btn:not(.secondary):hover { background: #ffe57a; }
 .scoreboard .score-steps .btn.secondary:hover { background: rgba(255, 255, 255, 0.26); }
 .win { font-weight: 700; }
+/* ส่วนพับได้ระดับหัวข้อ (หน้าจัดการรอบ) — summary หน้าตาเหมือน h2 */
+details.fold { margin-top: 18px; }
+details.fold > summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; min-height: 48px;
+  font-size: 1.2rem; font-weight: 700; color: var(--court-ink);
+}
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::after { content: '›'; margin-left: auto; font-size: 1.5rem; color: var(--court); transition: transform 150ms ease; }
+details.fold[open] > summary::after { transform: rotate(90deg); }
+details.line-menu > summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--court);
+}
+details.line-menu > summary::-webkit-details-marker { display: none; }
+details.line-menu > summary::after { content: '›'; margin-left: 8px; transition: transform 150ms ease; }
+details.line-menu[open] > summary::after { transform: rotate(90deg); }
 details.card > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
 details.card > summary::-webkit-details-marker { display: none; }
 details.card > summary::before { content: '›'; display: inline-block; width: 1em; font-size: 1.3rem; color: var(--court); transition: transform 150ms ease; }
