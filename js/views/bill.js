@@ -12,7 +12,7 @@ import { promptpayPayload, formatPhoneTarget } from '../promptpay.js';
 import { qrSvg } from '../qr.js';
 import { getMyMemberId } from '../me.js';
 import { sessionSummary } from './roster.js';
-import { showTextDialog } from './announce.js';
+import { showTextDialog, shareLineButton } from './announce.js';
 import { icon } from '../icons.js';
 
 /** ลิงก์หน้า bill (ตัด query string เช่น ?prod) */
@@ -66,8 +66,10 @@ export function billView(outlet, { sid }) {
   }
   const claimed = (e) => !e.paid && e.paidClaimedAt != null;
 
+  const summaryText = () => formatBillSummary({ groupName: getState().config?.groupName, session, entries, url: billUrl(sid) });
+
   async function copySummary() {
-    const text = formatBillSummary({ groupName: getState().config?.groupName, session, entries, url: billUrl(sid) });
+    const text = summaryText();
     if (await copyText(text)) toast('คัดลอกสรุปแล้ว — วางในกลุ่ม LINE ได้เลย');
     else showTextDialog(text);
   }
@@ -134,6 +136,7 @@ export function billView(outlet, { sid }) {
       h('p', { class: 'muted', style: 'margin-top:-6px' }, sessionSummary(session)),
       h('div', { class: 'row', style: 'margin-bottom:12px' },
         h('button', { class: 'btn small secondary', type: 'button', onclick: copySummary }, [icon('copy'), 'คัดลอกสรุป']),
+        shareLineButton(summaryText),
         isAdmin ? h('a', { class: 'btn small secondary', href: `#/admin/s/${sid}` }, 'จัดการรอบ') : null),
       amountCard,
       list,

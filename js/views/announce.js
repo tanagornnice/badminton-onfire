@@ -1,5 +1,6 @@
-// ปุ่ม "คัดลอกประกาศ" (ใช้ทั้งหน้า admin และหน้ารอบ — ใครก็กดได้)
+// ปุ่ม "คัดลอกประกาศ" + "ส่งเข้า LINE" (ใช้ทั้งหน้า admin และหน้ารอบ — ใครก็กดได้)
 import { h, toast, copyText } from '../dom.js';
+import { shareToLine } from '../line-share.js';
 import { formatAnnouncement } from '../line-text.js';
 import { icon } from '../icons.js';
 
@@ -23,6 +24,57 @@ export function sessionUrl(sid) {
   return `${location.origin}${location.pathname}#/s/${sid}`;
 }
 
+/** ข้อความประกาศของรอบ (ใช้ร่วมกันระหว่างคัดลอก / ส่งเข้า LINE) */
+export function announcementText(session, entries) {
+  return formatAnnouncement(session, entries, sessionUrl(session.id));
+}
+
+/**
+ * ปุ่ม "ส่งเข้า LINE" — ในแอป LINE เลือกแชทส่งได้เลย, นอกนั้นเปิดหน้าแชร์ของ LINE
+ * @param {() => string|null} getText ข้อความล่าสุดตอนกด (null = ไม่ทำอะไร)
+ */
+// กำลังส่งอยู่ (ระดับโมดูล) — หน้าวาดปุ่มใหม่ทุก snapshot ถ้าเก็บไว้ที่ปุ่ม การกันกดซ้ำจะหายไป
+let sharing = false;
+const shareButtons = new Set();
+function setSharing(v) {
+  sharing = v;
+  for (const b of shareButtons) {
+    if (b.isConnected) b.disabled = v;
+    else shareButtons.delete(b);
+  }
+}
+
+export function shareLineButton(getText, props = {}) {
+  const btn = h('button', {
+    class: 'btn small secondary',
+    type: 'button',
+    ...props,
+    disabled: sharing,
+    onclick: async () => {
+      const text = getText();
+      if (!text || sharing) return;
+      setSharing(true);
+      try {
+        const r = await shareToLine(text);
+        if (r === 'sent') toast('ส่งเข้า LINE แล้ว');
+        else if (r === 'fallback') toast('เปิดหน้าเลือกแชทไม่ได้ — ใช้หน้าแชร์ของ LINE แทน', 'error');
+      } finally {
+        setSharing(false);
+      }
+    },
+  }, [icon('send'), 'ส่งเข้า LINE']);
+  shareButtons.add(btn);
+  return btn;
+}
+
+/** ปุ่ม "ส่งเข้า LINE" สำหรับประกาศรอบ */
+export function shareAnnouncementButton(getData, props = {}) {
+  return shareLineButton(() => {
+    const { session, entries } = getData();
+    return session ? announcementText(session, entries) : null;
+  }, props);
+}
+
 /**
  * @param {() => {session: object|null|undefined, entries: Array}} getData อ่านข้อมูลล่าสุดตอนกด
  */
@@ -34,7 +86,7 @@ export function copyAnnouncementButton(getData, props = {}) {
     onclick: async () => {
       const { session, entries } = getData();
       if (!session) return;
-      const text = formatAnnouncement(session, entries, sessionUrl(session.id));
+      const text = announcementText(session, entries);
       if (await copyText(text)) {
         toast('คัดลอกประกาศแล้ว — วางในกลุ่ม LINE ได้เลย');
       } else {

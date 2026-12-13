@@ -17,7 +17,7 @@ import { getMyMemberId, setMyMemberId } from '../me.js';
 import { liffEnabled, initLiff } from '../liff.js';
 import { resolveMe } from '../line-key.js';
 import { rosterView, sessionSummary } from './roster.js';
-import { copyAnnouncementButton } from './announce.js';
+import { copyAnnouncementButton, shareAnnouncementButton } from './announce.js';
 import { icon } from '../icons.js';
 
 const byThaiName = (a, b) => a.name.localeCompare(b.name, 'th');
@@ -307,7 +307,8 @@ export function sessionView(outlet, { sid }) {
       h('p', { class: 'muted', style: 'margin-top:-6px' }, sessionSummary(session)),
       h('div', { class: 'row', style: 'margin-bottom:12px' },
         // คิวสด / สถิติ อยู่ในแถบเมนูล่างแล้ว (ขั้น 6)
-        copyAnnouncementButton(() => ({ session, entries }))),
+        copyAnnouncementButton(() => ({ session, entries })),
+        shareAnnouncementButton(() => ({ session, entries }))),
     );
   }
   function drawMe() {

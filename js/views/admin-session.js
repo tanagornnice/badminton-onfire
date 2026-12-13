@@ -13,7 +13,7 @@ import { deleteSession, DeleteBlocked } from '../session-delete.js';
 import { formatThaiDate } from '../line-text.js';
 import { LEVELS, NAME_MAX, validateSession, validateGuestName, validateNote } from '../validate.js';
 import { rosterView, sessionSummary } from './roster.js';
-import { copyAnnouncementButton } from './announce.js';
+import { copyAnnouncementButton, shareAnnouncementButton } from './announce.js';
 import { icon } from '../icons.js';
 
 const field = (label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
@@ -272,6 +272,7 @@ export function adminSessionView(outlet, { sid }) {
         ),
         h('div', { class: 'row' },
           copyAnnouncementButton(() => ({ session, entries })),
+          shareAnnouncementButton(() => ({ session, entries })),
           h('a', { class: 'btn small secondary', href: `#/admin/s/${sid}/import` }, [icon('import'), 'วางรายชื่อจาก LINE']),
           h('a', { class: 'btn small secondary', href: `#/s/${sid}` }, 'หน้าลงชื่อ (สมาชิก)'),
           editing ? null : h('button', {

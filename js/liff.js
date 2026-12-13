@@ -38,6 +38,22 @@ function loadSdk() {
   });
 }
 
+let ready = null;
+
+/**
+ * โหลด SDK + liff.init ครั้งเดียวทั้งแอป (ใช้ร่วมกันระหว่าง login กับปุ่มส่งเข้า LINE) — ไม่สั่ง login
+ * @returns {Promise<object|null>} window.liff ที่ init แล้ว, null = ไม่ใช้ LIFF (emulator / ไม่มี LIFF ID)
+ */
+export function readyLiff() {
+  if (USE_EMULATOR || !LIFF_ID) return Promise.resolve(null);
+  if (!ready) {
+    ready = loadSdk()
+      .then(async (liff) => { await liff.init({ liffId: LIFF_ID }); return liff; })
+      .catch((err) => { ready = null; throw err; });
+  }
+  return ready;
+}
+
 let pending = null;
 
 /**
@@ -56,8 +72,7 @@ async function start() {
   if (mock) return { lineKey: await lineKeyOf(mock), inClient: false, mock: true };
   if (USE_EMULATOR || !LIFF_ID) return null;
 
-  const liff = await loadSdk();
-  await liff.init({ liffId: LIFF_ID });
+  const liff = await readyLiff();
   if (!liff.isLoggedIn()) {
     liff.login({ redirectUri: location.href });
     return { redirecting: true };
