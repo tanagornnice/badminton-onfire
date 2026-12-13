@@ -59,6 +59,13 @@ service cloud.firestore {
       return (d.get('scoreA', null) == null && d.get('scoreB', null) == null)
         || (scoreVal(d.get('scoreA', null)) && scoreVal(d.get('scoreB', null)) && d.scoreA != d.scoreB);
     }
+    // โหมดทีม: winner ไม่มี/null หรือ 'A'|'B'; ถ้ามีสกอร์ด้วยต้องตรงกัน (A ชนะ ⇔ scoreA > scoreB)
+    function winnerOk(d) {
+      return d.get('winner', null) == null
+        || (d.winner in ['A', 'B']
+            && (d.get('scoreA', null) == null || d.get('scoreB', null) == null
+                || (d.winner == 'A') == (d.scoreA > d.scoreB)));
+    }
     function validNote() {
       return request.resource.data.note is string && request.resource.data.note.size() <= 30;
     }
@@ -199,16 +206,21 @@ service cloud.firestore {
 
       match /games/{gid} {
         allow read: if signedIn();
-        allow create: if isSessionAdmin(sid) && scoreOk(request.resource.data);
+        allow create: if isSessionAdmin(sid) && scoreOk(request.resource.data)
+          && request.resource.data.get('winner', null) == null;
         allow delete: if isSessionAdmin(sid);
         // ใครก็ได้ที่ signedIn กด "จบเกม" (กรอกสกอร์พร้อมกันได้) — ต้องปลดล็อกคอร์ทใน batch เดียวกัน (รอบต้องยังเปิด)
-        allow update: if scoreOk(request.resource.data) && (isSessionAdmin(sid) || (
+        allow update: if scoreOk(request.resource.data) && winnerOk(request.resource.data) && (isSessionAdmin(sid) || (
           signedIn() && sessionOpen(sid)
           && resource.data.status == 'playing'
           && request.resource.data.status == 'done'
-          && changedOnly(['status','endedAt','endedBy','scoreA','scoreB'])
+          && changedOnly(['status','endedAt','endedBy','scoreA','scoreB','winner'])
           && request.resource.data.endedAt == request.time
           && request.resource.data.endedBy == request.auth.uid
+          // โหมดทีม: เกมที่มี teamAId ต้องระบุผู้ชนะตอนจบ
+          && (get(sessionPath(sid)).data.get('queueMode', 'rotate') != 'teams'
+              || resource.data.get('teamAId', null) == null
+              || request.resource.data.get('winner', null) in ['A', 'B'])
           && getAfter(/databases/$(db)/documents/sessions/$(sid)/courtLocks/$(string(resource.data.court))).data.gameId == null
         ));
       }

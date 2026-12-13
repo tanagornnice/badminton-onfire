@@ -578,6 +578,79 @@ describe('สกอร์ (phase 2)', () => {
   });
 });
 
+describe('โหมดทีม (ทีมคงที่ ผู้ชนะอยู่ต่อ)', () => {
+  const g1 = 'sessions/s1/games/g1'; // playing คอร์ท 1, มี teamAId/teamBId (หลัง seedTeams)
+  const g3 = 'sessions/s1/games/g3'; // playing คอร์ท 2, ไม่มี teamAId
+  async function seedTeams(mode = 'teams') {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      if (mode) await updateDoc(doc(db, 'sessions/s1'), { queueMode: mode });
+      await updateDoc(doc(db, g1), { teamAId: 't1', teamBId: 't2' });
+      await setDoc(doc(db, g3), {
+        court: 2, teamA: ['m1', 'm2'], teamB: ['m3', 'm4'], status: 'playing',
+        startedAt: PAST, endedAt: null, endedBy: null,
+      });
+      await setDoc(doc(db, 'sessions/s1/courtLocks/2'), { gameId: 'g3' });
+    });
+  }
+  function endTeam(db, extra, { path = g1, court = 1, players = PLAYERS } = {}) {
+    const b = writeBatch(db);
+    b.update(doc(db, path), { status: 'done', endedAt: serverTimestamp(), endedBy: 'anon1', ...extra });
+    b.update(doc(db, `sessions/s1/courtLocks/${court}`), { gameId: null });
+    for (const p of players) b.update(doc(db, `sessions/s1/entries/${p}`), { currentGame: null, waitSince: serverTimestamp() });
+    return b.commit();
+  }
+  beforeEach(async () => { await seedTeams(); });
+
+  it('anon จบเกมโหมดทีมพร้อม winner:A ได้', async () => {
+    await assertSucceeds(endTeam(anon(), { winner: 'A' }));
+  });
+  it('anon จบเกมโหมดทีมโดยไม่มี winner ไม่ได้', async () => {
+    await assertFails(endTeam(anon(), {}));
+    await assertFails(endTeam(anon(), { winner: null }));
+  });
+  it('winner ต้องตรงกับสกอร์', async () => {
+    await assertFails(endTeam(anon(), { winner: 'A', scoreA: 15, scoreB: 21 }));
+    await assertSucceeds(endTeam(anon(), { winner: 'B', scoreA: 15, scoreB: 21 }));
+  });
+  it('winner ที่ไม่ใช่ A/B ไม่ได้', async () => {
+    await assertFails(endTeam(anon(), { winner: 'X' }));
+  });
+  it('เกมไม่มี teamAId ในรอบโหมดทีม จบโดยไม่มี winner ได้', async () => {
+    await assertSucceeds(endTeam(anon(), {}, { path: g3, court: 2, players: [] }));
+  });
+  it('รอบโหมดเดิม (ไม่มี queueMode) จบเกมโดยไม่มี winner ได้', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const { deleteField } = await import('firebase/firestore');
+      await updateDoc(doc(ctx.firestore(), 'sessions/s1'), { queueMode: deleteField() });
+    });
+    await assertSucceeds(endTeam(anon(), {}));
+  });
+  it('รอบ rotate ที่เกมมี teamAId จบโดยไม่มี winner ได้', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'sessions/s1'), { queueMode: 'rotate' });
+    });
+    await assertSucceeds(endTeam(anon(), {}));
+  });
+  it('admin สร้างเกมพร้อม teamAId/teamBId ได้ แต่ใส่ winner ตอนสร้างไม่ได้', async () => {
+    const db = owner();
+    const base = {
+      court: 2, teamA: ['a1', 'r1'], teamB: ['l1', 'm2'], status: 'playing',
+      startedAt: serverTimestamp(), endedAt: null, endedBy: null,
+    };
+    await assertSucceeds(setDoc(doc(db, 'sessions/s1/games/g9'), { ...base, teamAId: 't3', teamBId: 't4' }));
+    await assertFails(setDoc(doc(db, 'sessions/s1/games/g8'), { ...base, teamAId: 't3', teamBId: 't4', winner: 'A' }));
+  });
+  it('admin แก้ winner ให้ขัดกับสกอร์ไม่ได้ / ให้ตรงได้', async () => {
+    const db = owner();
+    await assertFails(updateDoc(doc(db, 'sessions/s1/games/g2'), { winner: 'A', scoreA: 10, scoreB: 21 }));
+    await assertSucceeds(updateDoc(doc(db, 'sessions/s1/games/g2'), { winner: 'B', scoreA: 10, scoreB: 21 }));
+  });
+  it('anon แก้ winner ของเกมที่จบแล้วไม่ได้', async () => {
+    await assertFails(updateDoc(doc(anon(), 'sessions/s1/games/g2'), { winner: 'A' }));
+  });
+});
+
 describe('admin', () => {
   it('co-admin จัดการสมาชิก / config / เปิดรอบ / เพิ่มแขก / ลบ entry ได้', async () => {
     const db = coadmin();

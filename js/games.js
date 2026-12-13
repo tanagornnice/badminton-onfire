@@ -16,7 +16,7 @@ export class GameConflict extends Error {}
  * สร้างเกมใหม่ (admin เท่านั้น)
  * @returns {Promise<string>} id ของเกม
  */
-export async function createGame(sid, court, teamA, teamB) {
+export async function createGame(sid, court, teamA, teamB, { teamAId = null, teamBId = null } = {}) {
   const players = [...teamA, ...teamB];
   if (players.length !== 4 || new Set(players).size !== 4) throw new GameConflict('ต้องเลือก 4 คนที่ไม่ซ้ำกัน');
   const newGame = doc(collection(db, 'sessions', sid, 'games'));
@@ -42,6 +42,8 @@ export async function createGame(sid, court, teamA, teamB) {
     tx.set(newGame, {
       court, teamA, teamB, status: 'playing',
       startedAt: serverTimestamp(), endedAt: null, endedBy: null,
+      // โหมดทีมคงที่: เก็บ id ทีมไว้คำนวณสถานะคอร์ท/คิวทีม
+      ...(teamAId ? { teamAId } : {}), ...(teamBId ? { teamBId } : {}),
     });
     tx.set(lockRef(sid, court), { gameId: newGame.id });
     for (const id of players) tx.update(entryRef(sid, id), { currentGame: newGame.id });
@@ -52,13 +54,17 @@ export async function createGame(sid, court, teamA, teamB) {
 /**
  * จบเกม (ใครก็กดได้ — rules บังคับให้ทำครบใน batch เดียว)
  * game done + ปลดล็อกคอร์ท + 4 คน: ล้าง currentGame, waitSince = ตอนนี้ (กลับเข้าคิว)
- * @param {{scoreA:number, scoreB:number}|null} [score] สกอร์ (phase 2) — null = ไม่กรอก
+ * @param {{score: {scoreA:number, scoreB:number}|null, winner: 'A'|'B'|null}|null} [result]
+ *   score null = ไม่กรอกสกอร์; winner เขียนลงเกมเมื่อไม่เป็น null (โหมดทีมคงที่)
  */
-export function endGame(sid, game, uid, score = null) {
+export function endGame(sid, game, uid, result = null) {
+  const score = result?.score ?? null;
+  const winner = result?.winner ?? null;
   const b = writeBatch(db);
   b.update(gameRef(sid, game.id), {
     status: 'done', endedAt: serverTimestamp(), endedBy: uid,
     ...(score ? { scoreA: score.scoreA, scoreB: score.scoreB } : {}),
+    ...(winner ? { winner } : {}),
   });
   b.update(lockRef(sid, game.court), { gameId: null });
   for (const id of [...game.teamA, ...game.teamB]) {
@@ -79,11 +85,15 @@ export function cancelGame(sid, game) {
   return b.commit();
 }
 
-/** admin แก้/เติม/ลบสกอร์ของเกมที่จบแล้ว (score null = ลบสกอร์) */
-export function setScore(sid, gameId, score) {
-  return updateDoc(gameRef(sid, gameId), score
-    ? { scoreA: score.scoreA, scoreB: score.scoreB }
-    : { scoreA: null, scoreB: null });
+/**
+ * admin แก้/เติม/ลบสกอร์ของเกมที่จบแล้ว (score null = ลบสกอร์)
+ * winner: undefined = ไม่แตะ field winner; 'A'|'B' = เขียนพร้อมสกอร์ในการอัปเดตเดียวกัน
+ */
+export function setScore(sid, gameId, score, winner = undefined) {
+  return updateDoc(gameRef(sid, gameId), {
+    ...(score ? { scoreA: score.scoreA, scoreB: score.scoreB } : { scoreA: null, scoreB: null }),
+    ...(winner !== undefined ? { winner } : {}),
+  });
 }
 
 /** ข้อความ error สำหรับ toast */

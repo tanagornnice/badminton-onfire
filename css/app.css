@@ -403,3 +403,13 @@ body.has-tabbar { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 body.has-tabbar #toasts { bottom: calc(84px + env(safe-area-inset-bottom)); }
 .group-checks { display: flex; flex-wrap: wrap; gap: 0 16px; }
 .menu .card.current { border-color: var(--court); box-shadow: 0 0 0 2px var(--court-soft); }
+
+/* โหมดทีมคงที่: ส่วนทีม (admin) */
+.team-list li.team-row { display: grid; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.team-list li.team-row:last-child { border-bottom: 0; }
+.player-chip {
+  min-height: 44px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px;
+  background: #fff; font: inherit; color: inherit; cursor: pointer;
+}
+.player-chip.selected { background: var(--shuttle); border-color: var(--court); color: var(--shuttle-ink); font-weight: 700; }
+.team-preview { background: var(--court-soft); }

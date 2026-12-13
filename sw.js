@@ -4,7 +4,7 @@
 // มีเน็ต → โหลดใหม่จาก network เสมอ (deploy แล้วเห็นของใหม่ทันที) แล้วเก็บสำเนาลง cache
 // ไม่มีเน็ต/ช้าเกิน → ใช้สำเนาใน cache
 // เพิ่มไฟล์ใหม่ในแอป → ต้องเพิ่มใน SHELL ด้วย (tests/sw.test.js เช็คให้)
-const CACHE = 'badminton-shell-v7';
+const CACHE = 'badminton-shell-v8';
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const NETWORK_TIMEOUT_MS = 6000;
 
@@ -43,6 +43,7 @@ const SHELL = [
   'js/promptpay.js',
   'js/qr.js',
   'js/queue-state.js',
+  'js/team-queue.js',
   'js/roster.js',
   'js/router.js',
   'js/session-delete.js',
@@ -56,6 +57,7 @@ const SHELL = [
   'js/views/admin-members.js',
   'js/views/admin-queue.js',
   'js/views/admin-session.js',
+  'js/views/admin-teams.js',
   'js/views/admin.js',
   'js/views/announce.js',
   'js/views/bill.js',
@@ -67,6 +69,7 @@ const SHELL = [
   'js/views/score.js',
   'js/views/session.js',
   'js/views/stats.js',
+  'js/views/teams.js',
   'js/views/status.js',
   `${SDK}firebase-app.js`,
   `${SDK}firebase-auth.js`,

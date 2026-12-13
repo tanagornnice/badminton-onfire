@@ -1,5 +1,6 @@
 // หน้าคิวสด (#/s/:sid/queue) — สมาชิกดูได้ทุกคน, realtime
 // คอร์ทที่กำลังเล่น + เวลา, คู่ถัดไป (คาดการณ์), คนรอพร้อมจำนวนเกม, สถานะของฉัน, ปุ่มจบเกม (คนในเกม/admin)
+// โหมดทีมคงที่: ทีมของฉัน + คิวทีม + ผู้ครองคอร์ท แทนคู่ถัดไป/คนรอรายคน
 import { afterSignIn, getState, subscribe, setCurrentGroup } from '../state.js';
 import { groupIdOf, canAdminGroup } from '../groups.js';
 import { h, render, toast } from '../dom.js';
@@ -14,6 +15,13 @@ import { sessionSummary } from './roster.js';
 import { askScore, gameHistory } from './score.js';
 import { courtDiagram } from './court.js';
 import { icon } from '../icons.js';
+import { teamQueue, teamOf, teamState } from '../team-queue.js';
+import { holderText, teamStatePill, teamGamesText, playingHolderNote } from './teams.js';
+
+// สถานะส่วนตัวตอนไม่ได้อยู่ในคิว (ใช้ทั้งโหมดเดิมและโหมดทีม)
+const AWAY_TEXT = { resting: 'พักอยู่ — ไม่ถูกจัดลงเกม', left: 'กลับบ้านแล้ว', signed: 'ยังไม่ได้ check-in' };
+// คำสั้นบอกว่าใครในทีมไม่พร้อม
+const AWAY_WORD = { resting: 'พัก', left: 'กลับแล้ว', signed: 'ยังไม่มา' };
 
 function minutesSince(t) {
   const ms = Date.now() - toMillis(t);
@@ -38,12 +46,13 @@ export function queueView(outlet, { sid }) {
     const ans = await askScore({
       title: `จบเกมคอร์ท ${game.court}`,
       teamA: teamText(game.teamA), teamB: teamText(game.teamB), okLabel: [icon('check'), 'จบเกม'],
+      requireWinner: session?.queueMode === 'teams' && Boolean(game.teamAId),
     });
     if (!ans) return;
     busy = true;
     draw();
     try {
-      await endGame(sid, game, getState().user.uid, ans.score);
+      await endGame(sid, game, getState().user.uid, { score: ans.score, winner: ans.winner });
       toast(`จบเกมคอร์ท ${game.court} แล้ว`);
     } catch (err) {
       console.error(err);
@@ -66,6 +75,9 @@ export function queueView(outlet, { sid }) {
       .flatMap((x, i) => (i ? [' + ', x] : [x]));
     const isAdmin = canAdminGroup(getState(), gid);
     const teamText = (ids) => ids.map(name).join(' + ');
+    const teamsMode = session.queueMode === 'teams';
+    const teams = teamsMode ? (session.teams || []) : [];
+    const tq = teamsMode ? teamQueue(teams, q.people, games, freeCourts(session, games)) : null;
 
     // ---- สถานะของฉัน ----
     const me = myId ? q.people.get(myId) : null;
@@ -76,14 +88,74 @@ export function queueView(outlet, { sid }) {
       // [ตัวใหญ่ด้านซ้าย, ป้ายใต้ตัวใหญ่, ข้อความสถานะ]
       const [big, label, text] = me.busy ? [icon('shuttle'), `คอร์ท ${court}`, `กำลังเล่น คอร์ท ${court}`]
         : me.status === 'arrived' ? [`#${pos + 1}`, 'ในคิว', `รอคิว — ลำดับ ${pos + 1} จาก ${q.available.length}`]
-        : me.status === 'resting' ? [icon('coffee'), 'พัก', 'พักอยู่ — ไม่ถูกจัดลงเกม']
-        : me.status === 'left' ? [icon('home'), 'กลับแล้ว', 'กลับบ้านแล้ว']
-        : ['–', 'ยังไม่มา', 'ยังไม่ได้ check-in'];
+        : me.status === 'resting' ? [icon('coffee'), 'พัก', AWAY_TEXT.resting]
+        : me.status === 'left' ? [icon('home'), 'กลับแล้ว', AWAY_TEXT.left]
+        : ['–', 'ยังไม่มา', AWAY_TEXT.signed];
       mine = h('div', { class: 'card me-card' },
         h('div', {}, h('div', { class: 'me-big' }, big), h('span', { class: 'me-label' }, label)),
         h('div', { class: 'grow' },
           h('strong', {}, me.name), ' · ', text,
           h('div', { class: 'small muted' }, `เล่นแล้ว ${me.gamesPlayed} เกม`)));
+    }
+
+    // ---- โหมดทีม: ผู้ครองคอร์ทว่าง (รอคู่แข่งจากคิว) ----
+    function freeHolderNote(court) {
+      const hd = tq.holders.get(court);
+      if (!hd) return null;
+      return h('div', { class: 'row' },
+        h('span', { class: 'pill small ok' }, holderText(court, hd.streak)),
+        h('span', { class: 'small' }, team(hd.team.players)));
+    }
+
+    // ---- โหมดทีม: ทีมของฉัน ----
+    function myTeamCard() {
+      const myTeam = teamOf(teams, myId);
+      const away = me.status !== 'arrived' ? AWAY_TEXT[me.status] || AWAY_TEXT.signed : null;
+      const st = myTeam ? teamState(myTeam, tq, games) : null;
+      // ทีมไม่พร้อม → บอกว่าใคร (ฉัน/คู่) พัก/กลับ/ยังไม่มา
+      const who = st?.kind === 'unready'
+        ? myTeam.players
+          .map((id) => {
+            const p = q.people.get(id);
+            const who = id === myId ? 'ฉัน' : (p?.name || entries.find((e) => e.id === id)?.name || '?');
+            // ไม่อยู่ใน q.people = ยกเลิกลงชื่อแล้ว (ถูกกรองออกตอน buildQueue)
+            if (!p) return `${who} ยกเลิกแล้ว`;
+            if (p.status === 'arrived') return null;
+            return `${who}${AWAY_WORD[p.status] ? ` ${AWAY_WORD[p.status]}` : ''}`;
+          })
+          .filter(Boolean)
+          .join(', ')
+        : '';
+      return h('div', { class: 'card stack' },
+        h('strong', {}, 'ทีมของฉัน'),
+        away ? h('p', { style: 'margin:0' }, h('strong', {}, me.name), ' · ', away) : null,
+        myTeam
+          ? h('div', { class: 'row between' },
+              h('span', {}, team(myTeam.players)),
+              h('span', { class: 'row' }, teamStatePill(st),
+                h('span', { class: 'muted small' }, teamGamesText(myTeam, games))))
+          : h('p', { class: 'muted', style: 'margin:0' }, away ? 'ยังไม่มีทีม' : 'ยังไม่มีทีม — แจ้ง admin'),
+        who ? h('p', { class: 'muted small', style: 'margin:0' }, `ไม่พร้อม: ${who}`) : null);
+    }
+
+    // ---- โหมดทีม: คิวทีม ----
+    function teamQueueCard() {
+      const myTeamId = teamOf(teams, myId)?.id;
+      return h('div', { class: 'card' },
+        h('strong', {}, `คิวทีม (${tq.waiting.length})`),
+        tq.waiting.length
+          ? h('ol', { class: 'list roster-list' }, tq.waiting.map((t, i) => h('li', { class: `roster-row${t.id === myTeamId ? ' me' : ''}` },
+              h('span', { class: 'idx' }, `${i + 1}.`),
+              h('span', { class: 'grow' }, team(t.players)),
+              h('span', { class: 'muted small' }, teamGamesText(t, games)))))
+          : h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'ไม่มีทีมรอ'),
+        tq.unpaired.length
+          ? h('p', { class: 'muted small', style: 'margin:8px 0 0' }, `รอคู่: ${tq.unpaired.map(name).join(', ')}`)
+          : null,
+        q.resting.length
+          ? h('p', { class: 'muted small', style: 'margin:8px 0 0' }, [icon('coffee'), `พัก: ${q.resting.map((p) => p.name).join(', ')}`])
+          : null,
+      );
     }
 
     // ---- คอร์ท ----
@@ -95,7 +167,8 @@ export function queueView(outlet, { sid }) {
           h('div', { class: 'row between' },
             h('strong', {}, `คอร์ท ${c.id}`),
             h('span', { class: `pill ${c.active ? 'warn' : ''}` }, c.active ? 'ว่าง' : 'ปิด')),
-          courtDiagram({ message: c.active ? 'รอ admin จัดคู่ถัดไป' : 'ปิดคอร์ทนี้อยู่', closed: !c.active }));
+          courtDiagram({ message: c.active ? 'รอ admin จัดคู่ถัดไป' : 'ปิดคอร์ทนี้อยู่', closed: !c.active }),
+          teamsMode && c.active ? freeHolderNote(c.id) : null);
       }
       const inGame = [...g.teamA, ...g.teamB].includes(myId);
       return h('div', { class: `card court-card${inGame ? ' my-game' : ''}` },
@@ -103,6 +176,7 @@ export function queueView(outlet, { sid }) {
           h('strong', {}, `คอร์ท ${c.id}`),
           h('span', { class: 'pill ok' }, [icon('clock'), `${minutesSince(g.startedAt)} นาที`])),
         courtDiagram({ teamA: g.teamA, teamB: g.teamB, nameOf: name, myId }),
+        teamsMode ? playingHolderNote(g, teams, games, name) : null,
         inGame || isAdmin
           ? h('button', { class: 'btn block', type: 'button', disabled: busy, onclick: () => finish(g, teamText) }, [icon('check'), 'จบเกม'])
           : null,
@@ -142,10 +216,10 @@ export function queueView(outlet, { sid }) {
       // หน้าลงชื่อ / สถิติ อยู่ในแถบเมนูล่างแล้ว (ขั้น 6)
       isAdmin ? h('div', { class: 'row', style: 'margin-bottom:12px' },
         h('a', { class: 'btn small secondary', href: `#/admin/s/${sid}/queue` }, 'จัดคิว (admin)')) : null,
-      mine,
+      teamsMode ? (me ? myTeamCard() : null) : mine,
       courts,
-      nextCard,
-      waiting,
+      teamsMode ? teamQueueCard() : nextCard,
+      teamsMode ? null : waiting,
       gameHistory(games, name, { myId, open: historyOpen, onToggle: (v) => { historyOpen = v; } }),
     );
   }

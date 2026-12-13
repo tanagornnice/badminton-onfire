@@ -1,7 +1,7 @@
 // สกอร์ + สถิติรายคน (phase 2 ข้อ 2) — pure, ไม่มี Firebase import, ทดสอบใน Node ได้
 // กติกา (ผู้ใช้อนุมัติ 2026-12-13):
 //   Q1 เกมละ 1 เซ็ต เก็บ scoreA / scoreB (จำนวนเต็ม 0..SCORE_MAX) ห้ามเสมอ → ผู้ชนะคิดจากแต้ม
-//   Q2 ไม่บังคับกรอก — เกมที่ไม่มีสกอร์ นับเป็นเกมที่เล่น แต่ไม่นับชนะ/แพ้
+//   Q2 ไม่บังคับกรอก — เกมที่ไม่มีสกอร์และไม่มี winner นับเป็นเกมที่เล่น แต่ไม่นับชนะ/แพ้ (โหมดทีมเลือก winner ได้)
 //   Q5 สถิติรวมไม่รวมแขก (id ขึ้นต้น 'guest_') — แขกเห็นเฉพาะสถิติในรอบนั้น
 //   นับเฉพาะเกมที่ status == 'done'
 
@@ -38,6 +38,16 @@ export function gameWinner(game) {
   return game.scoreA > game.scoreB ? 'A' : 'B';
 }
 
+/**
+ * ผู้ชนะของเกม: สกอร์ถูกต้อง → จากสกอร์, ไม่งั้นใช้ game.winner ('A'|'B'), ไม่งั้น null
+ * (gameWinner เดิมยังคิดจากสกอร์อย่างเดียว — scoreText ใช้)
+ */
+export function resultWinner(game) {
+  const byScore = gameWinner(game);
+  if (byScore) return byScore;
+  return game?.winner === 'A' || game?.winner === 'B' ? game.winner : null;
+}
+
 const isGuest = (id) => String(id).startsWith('guest_');
 
 /**
@@ -54,7 +64,8 @@ export function playerStats(games, { excludeGuests = false } = {}) {
   };
   for (const g of games) {
     if (g.status !== 'done') continue;
-    const winner = gameWinner(g);
+    const winner = resultWinner(g);
+    const hasScore = isValidScore(g); // แต้มบวกเฉพาะเมื่อมีสกอร์จริง
     const sides = [['A', g.teamA || [], g.scoreA, g.scoreB], ['B', g.teamB || [], g.scoreB, g.scoreA]];
     for (const [side, team, mine, theirs] of sides) {
       for (const id of team) {
@@ -64,8 +75,10 @@ export function playerStats(games, { excludeGuests = false } = {}) {
         if (!winner) continue;
         s.scored += 1;
         if (winner === side) s.wins += 1; else s.losses += 1;
-        s.pointsFor += mine;
-        s.pointsAgainst += theirs;
+        if (hasScore) {
+          s.pointsFor += mine;
+          s.pointsAgainst += theirs;
+        }
       }
     }
   }

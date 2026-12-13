@@ -227,6 +227,35 @@ export function adminSessionView(outlet, { sid }) {
     render(editEl, editing ? editForm() : null);
   }
 
+  // ---------- รูปแบบจัดคิว (rotate | teams) ----------
+  const modeEl = h('div');
+  const MODES = [
+    ['rotate', 'แบบเดิม (หมุนรายคน)'],
+    ['teams', 'ทีมคงที่ — ผู้ชนะอยู่ต่อ (สูงสุด 2 เกม)'],
+  ];
+  function modeCard() {
+    const current = session.queueMode === 'teams' ? 'teams' : 'rotate';
+    if (session.status !== 'open') {
+      return h('div', { class: 'card stack' },
+        h('strong', {}, 'รูปแบบจัดคิว'),
+        h('span', { class: 'muted small' }, MODES.find(([v]) => v === current)[1]));
+    }
+    return h('div', { class: 'card stack' },
+      h('strong', {}, 'รูปแบบจัดคิว'),
+      ...MODES.map(([value, label]) => h('label', { class: 'row' },
+        h('input', {
+          type: 'radio', name: 'queueMode', value, checked: value === current,
+          // เขียนไม่สำเร็จ → วาดใหม่ให้ radio กลับไปค่าเดิม
+          onchange: async () => {
+            const ok = await attempt(() => updateDoc(doc(db, 'sessions', sid), { queueMode: value }), 'เปลี่ยนรูปแบบจัดคิวแล้ว');
+            if (!ok) draw();
+          },
+        }),
+        h('span', {}, label))),
+      h('span', { class: 'muted small' }, 'ทีมคงที่: แบ่งทีมได้ที่หน้าจัดคิว'),
+    );
+  }
+
   function draw() {
     if (session === undefined) return render(headerEl, h('p', { class: 'muted' }, 'กำลังโหลด…'));
     if (session === null) {
@@ -252,6 +281,7 @@ export function adminSessionView(outlet, { sid }) {
         h('a', { class: 'btn', href: `#/admin/s/${sid}/queue` }, [icon('shuttle'), 'จัดคิวหน้างาน']),
       ),
     );
+    render(modeEl, modeCard());
     render(rosterEl,
       rosterView(entries, session.capacity, { actions: entryActions }),
       cancelled ? h('p', { class: 'muted small' }, `ยกเลิกแล้ว ${cancelled} คน (ไม่แสดง)`) : null,
@@ -261,6 +291,7 @@ export function adminSessionView(outlet, { sid }) {
   render(outlet,
     backEl,
     headerEl,
+    modeEl,
     editEl,
     rosterEl,
     close.el,

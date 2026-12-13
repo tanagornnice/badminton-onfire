@@ -1,6 +1,7 @@
 // admin: จัดคิวหน้างาน (#/admin/s/:sid/queue)
 // คอร์ท (เปิด/ปิด, เกมที่กำลังเล่น, จบ/ยกเลิกเกม) → คู่ที่ระบบเสนอ (ยืนยัน / สลับคน / เสนอใหม่)
 // → คนรอคิว → check-in / พัก / กลับ แทนสมาชิก (รวมคนใน waitlist — Q3)
+// โหมดทีมคงที่ (session.queueMode === 'teams'): ข้อเสนอเป็นทีม + ส่วน "ทีม" (admin-teams.js)
 import { db, doc, updateDoc } from '../firebase.js';
 import { getState, setCurrentGroup } from '../state.js';
 import { groupIdOf } from '../groups.js';
@@ -16,6 +17,9 @@ import { sessionSummary } from './roster.js';
 import { askScore, gameHistory } from './score.js';
 import { courtDiagram } from './court.js';
 import { icon } from '../icons.js';
+import { teamQueue, suggestTeamGames } from '../team-queue.js';
+import { playingHolderNote } from './teams.js';
+import { createTeamsPanel } from './admin-teams.js';
 
 /** "12 นาที" จากเวลาเริ่ม */
 function elapsed(t) {
@@ -63,6 +67,9 @@ export function adminQueueView(outlet, { sid }) {
     attempt(() => updateDoc(doc(db, 'sessions', sid), { courts }), active ? `เปิดคอร์ท ${court}` : `ปิดคอร์ท ${court}`);
   }
 
+  // โหมดทีม: state ของส่วนทีม (เลือกคน / preview / ทีมที่เลือกแทน) อยู่ใน panel
+  const panel = createTeamsPanel({ sid, run, btn, redraw: () => draw(), toggleCourt });
+
   function nameOf(q, id) {
     const p = q.people.get(id);
     return p ? p.name : '(ไม่พบ)';
@@ -75,12 +82,14 @@ export function adminQueueView(outlet, { sid }) {
         h('strong', {}, `คอร์ท ${game.court}`),
         h('span', { class: 'pill ok' }, [icon('clock'), `กำลังเล่น · ${elapsed(game.startedAt)}`])),
       courtDiagram({ teamA: game.teamA, teamB: game.teamB, nameOf: (id) => nameOf(q, id) }),
+      session.queueMode === 'teams' ? playingHolderNote(game, session.teams || [], games, (id) => nameOf(q, id)) : null,
       h('div', { class: 'row' },
         btn([icon('check'), 'จบเกม'], async () => {
           const ans = await askScore({
             title: `จบเกมคอร์ท ${game.court}`, teamA: team(q, game.teamA), teamB: team(q, game.teamB), okLabel: [icon('check'), 'จบเกม'],
+            requireWinner: session?.queueMode === 'teams' && Boolean(game.teamAId),
           });
-          if (ans) run(() => endGame(sid, game, getState().user.uid, ans.score), `จบเกมคอร์ท ${game.court}`);
+          if (ans) run(() => endGame(sid, game, getState().user.uid, { score: ans.score, winner: ans.winner }), `จบเกมคอร์ท ${game.court}`);
         }, 'btn'),
         btn('ยกเลิกเกม', () => confirm('ยกเลิกเกมนี้? (ไม่นับเป็นเกมที่เล่น — ทั้ง 4 คนกลับเข้าคิวที่เดิม)')
           && run(() => cancelGame(sid, game), 'ยกเลิกเกมแล้ว'), 'btn small danger')),
@@ -148,6 +157,25 @@ export function adminQueueView(outlet, { sid }) {
     );
   }
 
+  function closedCourtCard(court) {
+    return h('div', { class: 'card row between' },
+      h('span', { class: 'muted' }, `คอร์ท ${court} — ปิดอยู่`), btn(`เปิดคอร์ท ${court}`, () => toggleCourt(court, true)));
+  }
+
+  // โหมดทีม: เสนอทุกคอร์ทว่างพร้อมกัน (suggestTeamGames ไม่ใช้ทีมซ้ำข้ามคอร์ท)
+  function teamCourtsSection(ctx) {
+    const { q, tq } = ctx;
+    const sugs = panel.resolveSuggestions(tq, suggestTeamGames(freeCourts(session, games), tq));
+    const playingByCourt = new Map(q.playing.map((g) => [g.court, g]));
+    const cards = [...session.courts].sort((a, b) => a.id - b.id).map((c) => {
+      const game = playingByCourt.get(c.id);
+      if (game) return playingCard(q, game);
+      if (!c.active) return closedCourtCard(c.id);
+      return panel.freeCourtCard(ctx, c.id, sugs.get(c.id));
+    });
+    return h('div', {}, h('h2', {}, 'คอร์ท'), cards);
+  }
+
   function courtsSection(q) {
     const free = freeCourts(session, games);
     const playingByCourt = new Map(q.playing.map((g) => [g.court, g]));
@@ -157,8 +185,7 @@ export function adminQueueView(outlet, { sid }) {
       const game = playingByCourt.get(c.id);
       if (game) cards.push(playingCard(q, game));
       else if (!c.active) {
-        cards.push(h('div', { class: 'card row between' },
-          h('span', { class: 'muted' }, `คอร์ท ${c.id} — ปิดอยู่`), btn(`เปิดคอร์ท ${c.id}`, () => toggleCourt(c.id, true))));
+        cards.push(closedCourtCard(c.id));
       } else if (!suggested && free.includes(c.id)) {
         // เสนอทีละคอร์ท (spec ข้อ 6): คอร์ทว่างคอร์ทแรกเท่านั้น
         cards.push(suggestCard(q, c.id));
@@ -173,7 +200,7 @@ export function adminQueueView(outlet, { sid }) {
   }
 
   // ---------- คนในสนาม ----------
-  function peopleSection(q) {
+  function peopleSection(q, teamsMode) {
     const { confirmed } = splitRoster(entries, session.capacity);
     const confirmedIds = new Set(confirmed.map((e) => e.id));
     const tag = (p) => `${LEVELS[p.level] || '-'} · ${p.gamesPlayed} เกม${p.gameOffset ? ` (+${p.gameOffset} มาสาย)` : ''}`;
@@ -181,8 +208,9 @@ export function adminQueueView(outlet, { sid }) {
       h('span', { class: 'grow' }, h('span', { class: 'name' }, p.name), ' ', h('span', { class: 'muted small' }, tag(p))),
       ...actions);
 
+    // โหมดทีม: ลำดับรายคนไม่มีความหมาย (คิวเป็นทีม) → ไม่แสดง #ลำดับ
     const waiting = q.available.map((p, i) => row(p,
-      h('span', { class: 'pill small ok' }, `#${i + 1}`),
+      teamsMode ? null : h('span', { class: 'pill small ok' }, `#${i + 1}`),
       btn('พัก', () => run(() => rest(sid, p), `${p.name} พัก`)),
       btn('กลับ', () => confirm(`${p.name} กลับบ้านแล้ว?`) && run(() => leave(sid, p), `${p.name} กลับแล้ว`))));
     const resting = q.resting.map((p) => row(p,
@@ -214,8 +242,9 @@ export function adminQueueView(outlet, { sid }) {
     const ans = await askScore({
       title: `สกอร์คอร์ท ${game.court}`, teamA: team(q, game.teamA), teamB: team(q, game.teamB),
       initial: game, okLabel: 'บันทึก',
+      requireWinner: game.winner === 'A' || game.winner === 'B', // เกมทีมคงที่ที่มี winner ต้องแก้ให้สอดคล้อง
     });
-    if (ans) run(() => setScore(sid, game.id, ans.score), ans.score ? 'บันทึกสกอร์แล้ว' : 'ลบสกอร์แล้ว');
+    if (ans) run(() => setScore(sid, game.id, ans.score, ans.winner ?? undefined), ans.score ? 'บันทึกสกอร์แล้ว' : 'ลบสกอร์แล้ว');
   }
 
   // ---------- วาด ----------
@@ -224,15 +253,22 @@ export function adminQueueView(outlet, { sid }) {
     if (session === null) return render(el, h('p', { class: 'error' }, 'ไม่พบรอบนี้'));
     const q = buildQueue(entries.filter((e) => e.status !== 'cancelled'), games);
     const done = games.filter((g) => g.status === 'done').length;
+    const teamsMode = session.queueMode === 'teams';
+    let ctx = null;
+    if (teamsMode) {
+      const teams = session.teams || [];
+      ctx = { q, tq: teamQueue(teams, q.people, games, freeCourts(session, games)), teams, games, nameOf: (id) => nameOf(q, id) };
+    }
     render(el,
       h('h1', {}, 'จัดคิว'),
       h('p', { class: 'muted', style: 'margin-top:-6px' }, `${sessionSummary(session)} · จบไปแล้ว ${done} เกม`),
       session.status !== 'open' ? h('p', { class: 'error' }, 'รอบนี้ปิดแล้ว — จัดเกมไม่ได้') : null,
       h('div', { class: 'row', style: 'margin-bottom:4px' },
         h('a', { class: 'btn small secondary', href: `#/s/${sid}/queue` }, 'หน้าคิวสด (สมาชิก)')),
-      courtsSection(q),
+      teamsMode ? teamCourtsSection(ctx) : courtsSection(q),
+      teamsMode ? panel.teamsSection(ctx) : null,
       gameHistory(games, (id) => nameOf(q, id), { onEdit: (g) => editScore(q, g), open: historyOpen, onToggle: (v) => { historyOpen = v; } }),
-      peopleSection(q),
+      peopleSection(q, teamsMode),
     );
   }
   draw();
