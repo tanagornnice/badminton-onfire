@@ -118,6 +118,7 @@ export function adminQueueView(outlet, { sid }) {
     const options = q.available.filter((p) => p.id === current || !inGame.has(p.id));
     return h('select', {
       class: 'compact',
+      'aria-label': `${side === 'teamA' ? 'ทีม A' : 'ทีม B'} คนที่ ${i + 1}`,
       onchange: (e) => {
         const next = { teamA: sug.teamA.map((p) => p.id), teamB: sug.teamB.map((p) => p.id) };
         next[side][i] = e.target.value;

@@ -192,6 +192,7 @@ export function createTeamsPanel({ sid, run, btn, redraw, toggleCourt }) {
     const sideB = choosing.has(court)
       ? h('select', {
         class: 'compact',
+        'aria-label': `เลือกทีมคู่แข่ง คอร์ท ${court}`,
         onchange: (e) => { pick.set(court, e.target.value); choosing.delete(court); redraw(); },
       }, options.map((t) => h('option', { value: t.id, selected: t.id === teamB.id }, teamLabel(t, nameOf))))
       : h('strong', {}, teamLabel(teamB, nameOf));
