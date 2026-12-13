@@ -58,8 +58,12 @@ export function closeSection(sid, getData, opts = {}) {
   function drawPreview() {
     const { entries } = getData();
     const f = form();
+    // ยังไม่ได้กรอกอะไรเลย → บอกว่าต้องกรอกอะไร (ไม่ขึ้น error ก่อน admin จะเริ่มพิมพ์)
+    if (![f.courtFee, f.shuttleCount, f.shuttlePrice].some((v) => String(v).trim() !== '')) {
+      return render(preview, h('p', { class: 'muted small', style: 'margin:0' }, 'กรอกค่าคอร์ท จำนวนลูก และราคาลูก แล้วจะเห็นยอดคนละเท่าไร'));
+    }
     const error = validateCost(f);
-    if (error) return render(preview, h('p', { class: 'muted small', style: 'margin:0' }, error));
+    if (error) return render(preview, h('p', { class: 'error small', style: 'margin:0' }, error));
     const b = computeBill(asNumbers(f), entries);
     render(preview, h('dl', { class: 'kv' },
       h('dt', {}, 'ยอดรวม'), h('dd', {}, `${formatBaht(b.total)} บาท`),
