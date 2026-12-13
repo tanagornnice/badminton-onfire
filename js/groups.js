@@ -34,7 +34,7 @@ export function mergeGroups(mainConfig, others) {
 }
 
 /** ชื่อแสดงของก๊วน */
-export const groupTitle = (g) => (g?.groupName ? `ก๊วน ${g.groupName}` : 'ก๊วนแบด');
+export const groupTitle = (g) => (g?.groupName ? `ก๊วน ${g.groupName}` : 'ตบกัน');
 
 /** key ใน localStorage ของ "ฉันคือใคร" — ก๊วนแรกใช้ key เดิม (เครื่องที่เลือกชื่อไว้แล้วไม่ต้องเลือกใหม่) */
 export const memberKey = (gid) => (gid === MAIN ? 'badminton.memberId' : `badminton.memberId.${gid}`);

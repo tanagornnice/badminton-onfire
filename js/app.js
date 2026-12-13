@@ -43,7 +43,7 @@ async function run(action) {
 subscribe((s) => {
   const name = groupTitle(s.config);
   brand.textContent = name;
-  document.title = name;
+  document.title = name === 'ตบกัน' ? name : `${name} · ตบกัน`;   // แท็บ/ประวัติเห็นชื่อแอปเสมอ
   // หลายก๊วน: กดชื่อก๊วน = ไปหน้าเลือกก๊วน / ก๊วนเดียว = หน้าแรก
   brand.setAttribute('href', (s.groups?.length ?? 0) > 1 ? '#/groups' : '#/');
 

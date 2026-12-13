@@ -38,7 +38,7 @@ describe('groups', () => {
   });
   it('ชื่อแสดง + key จำชื่อในเครื่อง (ก๊วนแรกใช้ key เดิม)', () => {
     assert.equal(groupTitle({ groupName: 'ตบ' }), 'ก๊วน ตบ');
-    assert.equal(groupTitle(null), 'ก๊วนแบด');
+    assert.equal(groupTitle(null), 'ตบกัน');
     assert.equal(memberKey(MAIN), 'badminton.memberId');
     assert.equal(memberKey('gB'), 'badminton.memberId.gB');
   });
