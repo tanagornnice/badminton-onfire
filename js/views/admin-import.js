@@ -148,7 +148,7 @@ export function adminImportView(outlet, { sid }) {
 
   function drawHeader() {
     render(headerEl,
-      h('p', {}, h('a', { href: `#/admin/s/${sid}` }, '‹ จัดการรอบ')),
+      h('p', {}, h('a', { href: `#/admin/s/${sid}`, class: 'back' }, '‹ จัดการรอบ')),
       h('h1', {}, 'วางรายชื่อจาก LINE'),
       session ? h('p', { class: 'muted', style: 'margin-top:-6px' }, sessionSummary(session))
         : session === null ? h('p', { class: 'error' }, 'ไม่พบรอบนี้') : null,

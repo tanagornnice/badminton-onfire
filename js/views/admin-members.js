@@ -114,7 +114,7 @@ function membersPage(outlet, gid, group) {
   }
 
   render(outlet,
-    h('p', {}, h('a', { href: `#/admin/g/${gid}` }, '‹ จัดการก๊วน')),
+    h('p', {}, h('a', { href: `#/admin/g/${gid}`, class: 'back' }, '‹ จัดการก๊วน')),
     h('h1', {}, 'สมาชิก'),
     h('p', { class: 'muted', style: 'margin-top:-6px' }, groupTitle(group)),
     h('form', { class: 'card stack', onsubmit: add },
@@ -218,7 +218,7 @@ export function adminAdminsView(outlet) {
   }
 
   render(outlet,
-    h('p', {}, h('a', { href: '#/admin' }, '‹ ก๊วนทั้งหมด')),
+    h('p', {}, h('a', { href: '#/admin', class: 'back' }, '‹ ก๊วนทั้งหมด')),
     h('h1', {}, 'ผู้ดูแล'),
     h('div', { class: 'card' }, listEl),
     isOwner

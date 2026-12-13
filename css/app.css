@@ -440,6 +440,9 @@ details.card[open] > summary::before { transform: rotate(90deg); }
 }
 .court.free.closed .court-msg { color: var(--muted); }
 .court-card .btn.block, .btn.block { width: 100%; margin-top: 10px; }
+/* ลิงก์ย้อนกลับ "‹ ..." — พื้นที่กด ≥44px โดยไม่ดันเนื้อหา (margin ลบชดเชย padding) */
+a.back { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; margin: -10px -10px; border-radius: var(--radius-sm); }
+a.back:active { background: var(--court-soft); }
 
 /* การ์ด "สถานะของฉัน" สีลูกขนไก่ (หน้าคิวสด) */
 .me-card { display: flex; align-items: center; gap: 14px; background: linear-gradient(135deg, #fff3b8, var(--shuttle)); color: var(--shuttle-ink); border: 0; box-shadow: 0 12px 26px -12px rgba(200, 150, 0, 0.6); }

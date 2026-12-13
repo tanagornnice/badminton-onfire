@@ -59,7 +59,7 @@ export function statusView(outlet) {
           )
         : null,
       s?.error ? h('p', { class: 'error' }, String(s.error.message || s.error)) : null,
-      h('p', {}, h('a', { href: '#/' }, '‹ กลับหน้าแรก')),
+      h('p', {}, h('a', { href: '#/', class: 'back' }, '‹ กลับหน้าแรก')),
     );
   }
 

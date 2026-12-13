@@ -127,7 +127,7 @@ export function adminGroupView(outlet, { gid }) {
   const sessionsEl = h('div', { class: 'menu' }, h('p', { class: 'muted' }, 'กำลังโหลด…'));
   const titleEl = h('p', { class: 'muted', style: 'margin-top:-6px' });
   const page = h('div', {},
-    h('p', {}, h('a', { href: '#/admin' }, '‹ ก๊วนทั้งหมด')),
+    h('p', {}, h('a', { href: '#/admin', class: 'back' }, '‹ ก๊วนทั้งหมด')),
     h('h1', {}, 'จัดการก๊วน'),
     titleEl,
     h('div', { class: 'row between' },

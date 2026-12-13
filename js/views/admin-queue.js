@@ -38,7 +38,7 @@ export function adminQueueView(outlet, { sid }) {
   let historyOpen = false;
 
   const el = h('div');
-  render(outlet, h('p', {}, h('a', { href: `#/admin/s/${sid}` }, '‹ จัดการรอบ')), el);
+  render(outlet, h('p', {}, h('a', { href: `#/admin/s/${sid}`, class: 'back' }, '‹ จัดการรอบ')), el);
 
   async function run(fn, okMsg) {
     if (busy) return false;

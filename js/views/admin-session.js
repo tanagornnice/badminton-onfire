@@ -82,7 +82,7 @@ export function newSessionView(outlet, { gid }) {
   }
 
   render(outlet,
-    h('p', {}, h('a', { href: `#/admin/g/${gid}` }, '‹ จัดการก๊วน')),
+    h('p', {}, h('a', { href: `#/admin/g/${gid}`, class: 'back' }, '‹ จัดการก๊วน')),
     h('h1', {}, 'เปิดรอบใหม่'),
     h('form', { class: 'card stack', onsubmit: create },
       field('วันที่', date),
@@ -96,7 +96,7 @@ export function newSessionView(outlet, { gid }) {
 
 // ---------------- จัดการรอบ ----------------
 export function adminSessionView(outlet, { sid }) {
-  const backEl = h('p', {}, h('a', { href: '#/admin' }, '‹ จัดการก๊วน'));
+  const backEl = h('p', {}, h('a', { href: '#/admin', class: 'back' }, '‹ จัดการก๊วน'));
   let warned = false;
   let session;      // undefined = กำลังโหลด, null = ไม่พบ
   let entries = [];
@@ -313,7 +313,7 @@ export function adminSessionView(outlet, { sid }) {
     if (s) {
       const gid = groupIdOf(s);
       setCurrentGroup(gid);
-      render(backEl, h('a', { href: `#/admin/g/${gid}` }, '‹ จัดการก๊วน'));
+      render(backEl, h('a', { href: `#/admin/g/${gid}`, class: 'back' }, '‹ จัดการก๊วน'));
       if (!warned && !canAdminGroup(getState(), gid)) {
         warned = true;
         toast('คุณไม่ได้เป็นผู้ดูแลก๊วนของรอบนี้ — ดูได้อย่างเดียว', 'error');
