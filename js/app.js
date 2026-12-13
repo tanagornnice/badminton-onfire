@@ -58,6 +58,15 @@ subscribe((s) => {
   }
 });
 
+// ---------- คำทักทายบนหัว (ตามเวลาเครื่อง) ----------
+const greetEl = document.getElementById('greet');
+function drawGreeting() {
+  const hr = new Date().getHours();
+  greetEl.textContent = 'สวัสดี' + (hr >= 5 && hr < 12 ? 'ตอนเช้า' : hr < 16 && hr >= 12 ? 'ตอนบ่าย' : hr >= 16 && hr < 19 ? 'ตอนเย็น' : 'ตอนค่ำ');
+}
+drawGreeting();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) drawGreeting(); });
+
 // ---------- แถบเมนูล่าง (สมาชิก) ----------
 const tabbar = document.getElementById('tabbar');
 function drawTabbar() {
@@ -70,7 +79,7 @@ function drawTabbar() {
   tabbar.hidden = !t.visible;
   document.body.classList.toggle('has-tabbar', t.visible);
   render(tabbar, t.items.map((it) => h('a', {
-    class: `tab${it.active ? ' on' : ''}`, href: it.href, 'aria-current': it.active ? 'page' : null,
+    class: `tab${it.center ? ' center' : ''}${it.active ? ' on' : ''}`, href: it.href, 'aria-current': it.active ? 'page' : null,
   }, icon(it.icon), h('span', {}, it.label))));
 }
 window.addEventListener('hashchange', drawTabbar);

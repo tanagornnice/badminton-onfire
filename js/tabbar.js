@@ -1,4 +1,4 @@
-// แถบเมนูล่างสำหรับสมาชิก (ธีมคอร์ทแบด ขั้น 6): ลงชื่อ / คิวสด / สถิติ / จ่ายเงิน
+// แถบเมนูล่างสำหรับสมาชิก: ลงชื่อ / สถิติ / [คิวสด = ปุ่มกลาง] / จ่ายเงิน / ก๊วน (หน้าเลือกก๊วน)
 // - ผูกกับ "รอบล่าสุดที่เปิดดู" (จำใน localStorage) เพราะ 3 แท็บต้องรู้ว่าเป็นรอบไหน
 // - ซ่อนในหน้า admin (#/admin…) — admin ใช้ปุ่ม "จัดการ" ด้านบนเหมือนเดิม
 // - ยังไม่รู้รอบ → แท็บที่ต้องใช้รอบพาไปหน้าแรก (หน้าแรกพาเข้ารอบที่เปิดอยู่เอง)
@@ -10,7 +10,7 @@ export const LAST_SID_KEY = 'badminton.lastSid';
  * คำนวณแท็บจาก path ปัจจุบัน (ฟังก์ชันล้วน — ทดสอบได้ใน Node)
  * @param {string} path เช่น '/s/abc/queue'
  * @param {string|null} lastSid รอบล่าสุดที่จำไว้
- * @returns {{visible:boolean, sid:string|null, items:Array<{key:string,label:string,icon:string,href:string,active:boolean}>}}
+ * @returns {{visible:boolean, sid:string|null, items:Array<{key:string,label:string,icon:string,href:string,active:boolean,center?:boolean}>}}
  */
 export function tabState(path, lastSid = null) {
   if (path === '/admin' || path.startsWith('/admin/')) return { visible: false, sid: null, items: [] };
@@ -23,14 +23,17 @@ export function tabState(path, lastSid = null) {
     ? ({ '': 'signup', queue: 'queue', stats: 'stats', bill: 'pay' })[sub] ?? null
     : path === '/' || (g && !g[2]) ? 'signup'
     : path === '/stats' || path.startsWith('/stats/') || (g && g[2]?.startsWith('/stats')) ? 'stats'
+    : path === '/groups' ? 'groups'
     : null;
   const s = sid ? `#/s/${encodeURIComponent(sid)}` : null;
   const home = gid ? `#/g/${encodeURIComponent(gid)}` : '#/';
   const items = [
     { key: 'signup', label: 'ลงชื่อ', icon: 'list', href: s || home },
-    { key: 'queue', label: 'คิวสด', icon: 'shuttle', href: s ? `${s}/queue` : home },
     { key: 'stats', label: 'สถิติ', icon: 'chart', href: s ? `${s}/stats` : gid ? `${home}/stats` : '#/stats' },
+    // ปุ่มกลาง (วงกลมเขียวนูน) — คิวสด
+    { key: 'queue', label: 'คิวสด', icon: 'shuttle', href: s ? `${s}/queue` : home, center: true },
     { key: 'pay', label: 'จ่ายเงิน', icon: 'wallet', href: s ? `${s}/bill` : home },
+    { key: 'groups', label: 'ก๊วน', icon: 'users', href: '#/groups' },
   ].map((t) => ({ ...t, active: t.key === active }));
   return { visible: true, sid, items };
 }

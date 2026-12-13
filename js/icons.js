@@ -24,6 +24,7 @@ export const ICONS = {
   chart: [['path', 'M4 20v-8M10 20V5M16 20v-6M2 20h20']],
   send: [['path', 'M21 3 10 14M21 3l-7 18-4-7-7-4z']],
   clock: [['circle', 12, 12, 9], ['path', 'M12 7v5l3 2']],
+  users: [['circle', 9, 8, 3.5], ['path', 'M2.5 20a6.5 6.5 0 0 1 13 0M15.5 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8']],
   list: [['path', 'M9 6h11M9 12h11M9 18h11'], ['circle', 4.5, 6, 1], ['circle', 4.5, 12, 1], ['circle', 4.5, 18, 1]],
 };
 

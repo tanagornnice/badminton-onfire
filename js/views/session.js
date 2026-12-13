@@ -44,7 +44,7 @@ export function sessionView(outlet, { sid }) {
 
   const headerEl = h('div');
   const meEl = h('div');
-  const rosterEl = h('div');
+  const rosterEl = h('div', { class: 'peach-zone' });
   render(outlet, headerEl, meEl, rosterEl);
 
   // ---------- เลือกชื่อ ----------
@@ -302,14 +302,14 @@ export function sessionView(outlet, { sid }) {
   function drawHeader() {
     if (session === undefined) return render(headerEl, h('p', { class: 'muted center' }, 'กำลังโหลด…'));
     if (session === null) return render(headerEl, h('div', { class: 'card center' }, h('p', {}, 'ไม่พบรอบนี้'), h('a', { href: '#/', class: 'btn secondary' }, 'กลับหน้าแรก')));
-    render(headerEl,
+    render(headerEl, h('section', { class: 'hero' },
       h('h1', {}, [icon('shuttle'), 'ลงชื่อตีแบด']),
-      h('p', { class: 'muted', style: 'margin-top:-6px' }, sessionSummary(session)),
-      h('div', { class: 'row', style: 'margin-bottom:12px' },
+      h('p', { class: 'hero-sub' }, sessionSummary(session)),
+      h('div', { class: 'row' },
         // คิวสด / สถิติ อยู่ในแถบเมนูล่างแล้ว (ขั้น 6)
         copyAnnouncementButton(() => ({ session, entries })),
         shareAnnouncementButton(() => ({ session, entries }))),
-    );
+    ));
   }
   function drawMe() {
     if (!session) return render(meEl);
@@ -327,6 +327,7 @@ export function sessionView(outlet, { sid }) {
     }
   }
   function drawRoster() {
+    rosterEl.hidden = !session;
     if (!session) return render(rosterEl);
     render(rosterEl, rosterView(entries, session.capacity, { highlightId: myId }));
   }
