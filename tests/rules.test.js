@@ -688,3 +688,41 @@ describe('หลายก๊วน (phase 2 ข้อ 4)', () => {
     await assertFails(getDoc(doc(noAuth(), 'groups/gB')));
   });
 });
+
+describe('ผูกชื่อกับ LINE (phase 2 ข้อ 1, LIFF แบบ A)', () => {
+  const KEY = 'a'.repeat(64);
+  const KEY2 = 'b'.repeat(64);
+  beforeEach(() => seed(async (db) => {
+    await setDoc(doc(db, 'members/mL'), { name: 'ผูกแล้ว', level: 2, active: true, createdAt: PAST, lineKey: KEY2 });
+  }));
+
+  it('anon ผูกชื่อที่ยังไม่มีใครผูกได้ (เพิ่มแค่ lineKey)', async () => {
+    await assertSucceeds(updateDoc(doc(anon(), 'members/m1'), { lineKey: KEY }));
+  });
+  it('ผูกพร้อมแก้ field อื่นไม่ได้', async () => {
+    await assertFails(updateDoc(doc(anon(), 'members/m1'), { lineKey: KEY, level: 5 }));
+    await assertFails(updateDoc(doc(anon(), 'members/m1'), { lineKey: KEY, name: 'คนอื่น' }));
+  });
+  it('lineKey ต้องเป็น hex 64 ตัว (ห้ามเก็บ userId ตรง ๆ)', async () => {
+    await assertFails(updateDoc(doc(anon(), 'members/m1'), { lineKey: 'U1234567890abcdef' }));
+    await assertFails(updateDoc(doc(anon(), 'members/m1'), { lineKey: 'A'.repeat(64) }));
+    await assertFails(updateDoc(doc(anon(), 'members/m1'), { lineKey: 123 }));
+  });
+  it('ชื่อที่ผูกแล้ว: แย่ง / เปลี่ยน / ลบการผูกเองไม่ได้', async () => {
+    await assertFails(updateDoc(doc(anon(), 'members/mL'), { lineKey: KEY }));
+    const { deleteField } = await import('firebase/firestore');
+    await assertFails(updateDoc(doc(anon(), 'members/mL'), { lineKey: deleteField() }));
+  });
+  it('สมาชิกที่ปิดใช้งาน ผูกไม่ได้ / ไม่ signed in ผูกไม่ได้', async () => {
+    await assertFails(updateDoc(doc(anon(), 'members/m3'), { lineKey: KEY }));
+    await assertFails(updateDoc(doc(noAuth(), 'members/m1'), { lineKey: KEY }));
+  });
+  it('admin ของก๊วนยกเลิกการผูกได้ / admin ก๊วนอื่นไม่ได้', async () => {
+    const { deleteField } = await import('firebase/firestore');
+    await testEnv.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), 'admins/coB'), { name: 'Co B', role: 'coadmin', groups: ['gB'] }));
+    const coB = testEnv.authenticatedContext('coB').firestore();
+    await assertFails(updateDoc(doc(coB, 'members/mL'), { lineKey: deleteField() }));
+    await assertSucceeds(updateDoc(doc(coadmin(), 'members/mL'), { lineKey: deleteField() }));
+  });
+});

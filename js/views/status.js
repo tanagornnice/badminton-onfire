@@ -2,6 +2,8 @@
 import { db, USE_EMULATOR, collection, onSnapshot } from '../firebase.js';
 import { subscribe } from '../state.js';
 import { inGroup, groupTitle } from '../groups.js';
+import { LIFF_ID } from '../liff-config.js';
+import { liffEnabled } from '../liff.js';
 import { h, render, toast } from '../dom.js';
 
 export function statusView(outlet) {
@@ -29,12 +31,17 @@ export function statusView(outlet) {
           h('dt', {}, 'สิทธิ์'), h('dd', {}, role),
           h('dt', {}, 'ก๊วนปัจจุบัน'), h('dd', {}, s?.config?.groupName ? groupTitle(s.config) : '(ยังไม่ตั้งชื่อ)'),
           h('dt', {}, 'จำนวนก๊วน'), h('dd', {}, s?.groups ? String(s.groups.length) : 'กำลังโหลด…'),
+          h('dt', {}, 'LINE (LIFF)'), h('dd', {},
+            USE_EMULATOR ? (liffEnabled() ? 'จำลอง (emulator)' : 'ไม่ใช้ใน emulator — เลือกชื่อแบบเดิม (?liffmock= เพื่อจำลอง)')
+              : LIFF_ID ? `เปิดใช้ (${LIFF_ID})` : 'ยังไม่ใช้ — เลือกชื่อแบบเดิม'),
           h('dt', {}, 'สมาชิก'), h('dd', {},
             membersError ? h('span', { class: 'error' }, membersError)
             : members == null ? 'กำลังโหลด…'
             : (() => {
                 const mine = members.filter(inGroup(s?.groupId));
-                return `${mine.length} คน (active ${mine.filter((m) => m.active).length})`;
+                const bound = mine.filter((m) => m.lineKey).length;
+                return `${mine.length} คน (active ${mine.filter((m) => m.active).length}`
+                  + `${bound ? `, ผูก LINE ${bound}` : ''})`;
               })()),
         ),
       ),

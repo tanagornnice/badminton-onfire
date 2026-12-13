@@ -1,5 +1,7 @@
 // หน้ารอบสำหรับสมาชิก (#/s/:sid): เลือกชื่อ → ลงชื่อ + หมายเหตุ / ยกเลิก, เห็น confirmed vs waitlist แบบ realtime
 // Week 2: มาถึงแล้ว / พัก / กลับมาเล่น / กลับแล้ว + จำนวนเกม/ลำดับคิวของฉัน
+// Phase 2 ข้อ 1 (LIFF แบบ A): ถ้าใช้ LIFF → รู้ตัวตนจาก LINE, เลือกชื่อครั้งเดียวแล้วผูก (members.lineKey),
+//   ชื่อที่ผูกแล้วไม่แสดงให้เลือก, เปลี่ยนชื่อเองไม่ได้ (admin ยกเลิกการผูกได้)
 import {
   db, collection, doc, setDoc, updateDoc, onSnapshot, serverTimestamp,
 } from '../firebase.js';
@@ -12,6 +14,8 @@ import { checkIn, rest, resume, leave } from '../onsite.js';
 import { splitRoster } from '../roster.js';
 import { validateNote } from '../validate.js';
 import { getMyMemberId, setMyMemberId } from '../me.js';
+import { liffEnabled, initLiff } from '../liff.js';
+import { resolveMe } from '../line-key.js';
 import { rosterView, sessionSummary } from './roster.js';
 import { copyAnnouncementButton } from './announce.js';
 import { icon } from '../icons.js';
@@ -28,6 +32,15 @@ export function sessionView(outlet, { sid }) {
   let picking = false;   // แสดงหน้าเลือกชื่อ
   const groupMembers = () => members?.filter(inGroup(gid)) ?? null;
   let busy = false;
+  // LIFF: 'off' = ไม่ใช้ (เลือกชื่อแบบเดิม) / 'pending' / 'redirect' / 'error' / 'ready'
+  let line = liffEnabled() ? 'pending' : 'off';
+  let lineKey = null;
+  let lineError = null;
+  let binding = false;   // กำลังเขียน lineKey
+  // ผูกอัตโนมัติจากชื่อที่เครื่องนี้เคยเลือก ทำได้ครั้งเดียวต่อก๊วน (Q2) — หลังจากนั้นไม่ผูกเองอีก
+  const autoBindKey = () => `badminton.lineChecked.${gid}`;
+  const autoBindAllowed = () => { try { return !localStorage.getItem(autoBindKey()); } catch { return false; } };
+  const autoBindDone = () => { try { localStorage.setItem(autoBindKey(), '1'); } catch { /* ไม่เป็นไร */ } };
 
   const headerEl = h('div');
   const meEl = h('div');
@@ -41,6 +54,7 @@ export function sessionView(outlet, { sid }) {
   });
 
   function choose(m) {
+    if (line === 'ready') return bindLine(m, true);
     if (!confirm(`คุณคือ "${m.name}" ใช่ไหม?`)) return;
     myId = m.id;
     setMyMemberId(m.id, gid);
@@ -50,19 +64,86 @@ export function sessionView(outlet, { sid }) {
     drawAll();
   }
 
+  // ---------- LIFF: ผูกชื่อกับ LINE ----------
+  async function bindLine(m, ask) {
+    if (binding) return;
+    if (ask && !confirm(`คุณคือ "${m.name}" ใช่ไหม?\nชื่อนี้จะผูกกับบัญชี LINE ของคุณ — เปลี่ยนเองไม่ได้ (ถ้าผิด ให้ admin ยกเลิกการผูก)`)) return;
+    binding = true; drawMe();
+    let ok = false;
+    try {
+      await updateDoc(doc(db, 'members', m.id), { lineKey });
+      ok = true;
+      toast(`ผูก "${m.name}" กับ LINE แล้ว`);
+    } catch (err) {
+      toast(err.code === 'permission-denied'
+        ? `ผูก "${m.name}" ไม่ได้ — ชื่อนี้ถูกผูกไปแล้วหรือถูกปิดใช้งาน (ถ้าเป็นชื่อคุณ ให้แจ้ง admin)`
+        : 'ผูกไม่สำเร็จ: ' + err.message, 'error');
+    }
+    binding = false;
+    if (ok) { search.value = ''; noteInput.value = ''; }
+    reconcile();   // snapshot ของ members จะตามมาอีกที
+  }
+
+  /** ใช้ LIFF: ตัดสินว่าเป็นใครจาก lineKey (เรียกทุกครั้งที่ members / ก๊วน / lineKey เปลี่ยน) */
+  function reconcile() {
+    if (line !== 'ready' || members == null || !gid) return;
+    const r = resolveMe(groupMembers(), lineKey, getMyMemberId(gid), autoBindAllowed() && !binding);
+    if (binding && r.kind !== 'bound') return drawMe();   // รอผลการผูก
+    autoBindDone();
+    if (r.kind === 'autobind') return bindLine(r.member, false);
+    if (r.kind === 'bound') {
+      if (myId !== r.member.id) noteInput.value = '';
+      myId = r.member.id;
+      setMyMemberId(myId, gid);   // หน้าอื่น (คิวสด / จ่ายเงิน / สถิติ) ใช้ค่านี้ไฮไลต์ "ฉัน"
+      picking = false;
+    } else {
+      myId = null;
+      setMyMemberId(null, gid);   // ยังไม่ผูก → ล้างชื่อเดิมในเครื่อง (หน้าอื่นจะได้ไม่ไฮไลต์ผิดคน)
+      picking = true;
+    }
+    drawMe(); drawRoster();
+  }
+
+  function startLine() {
+    line = 'pending'; lineError = null; drawMe();
+    initLiff().then((r) => {
+      if (!r) line = 'off';
+      else if (r.redirecting) line = 'redirect';
+      else { line = 'ready'; lineKey = r.lineKey; }
+      drawMe();
+      reconcile();
+    }, (err) => { line = 'error'; lineError = err.message; drawMe(); });
+  }
+
+  function lineStatusView() {
+    if (line === 'error') {
+      return h('div', { class: 'card stack' },
+        h('p', { class: 'error', style: 'margin:0' }, `เชื่อมบัญชี LINE ไม่สำเร็จ: ${lineError}`),
+        h('button', { class: 'btn', type: 'button', onclick: startLine }, 'ลองใหม่'));
+    }
+    return h('p', { class: 'muted' }, line === 'redirect' ? 'กำลังไปหน้าเข้าสู่ระบบ LINE…' : 'กำลังเชื่อมบัญชี LINE…');
+  }
+
   function pickerView() {
     if (members == null) return h('p', { class: 'muted' }, 'กำลังโหลดรายชื่อ…');
+    if (binding) return h('p', { class: 'muted' }, 'กำลังผูกชื่อกับ LINE…');
     const q = search.value.trim();
-    const list = groupMembers().filter((m) => m.active && (!q || m.name.includes(q))).sort(byThaiName);
+    const viaLine = line === 'ready';
+    const list = groupMembers()
+      .filter((m) => m.active && (!viaLine || !m.lineKey) && (!q || m.name.includes(q))).sort(byThaiName);
     return h('div', { class: 'card stack' },
       h('strong', {}, 'คุณคือใคร?'),
-      h('p', { class: 'muted small', style: 'margin:0' }, 'เลือกชื่อตัวเองครั้งเดียว เครื่องนี้จะจำไว้'),
+      h('p', { class: 'muted small', style: 'margin:0' }, viaLine
+        ? 'เลือกชื่อตัวเองครั้งเดียว ระบบจะผูกกับบัญชี LINE นี้ (ชื่อที่มีคนผูกแล้วจะไม่แสดง)'
+        : 'เลือกชื่อตัวเองครั้งเดียว เครื่องนี้จะจำไว้'),
       search,
       list.length
         ? h('div', { class: 'name-grid' },
             list.map((m) => h('button', { class: 'btn secondary', type: 'button', onclick: () => choose(m) }, m.name)))
-        : h('p', { class: 'muted' }, 'ไม่พบชื่อ — ถ้ายังไม่มีชื่อในก๊วน ให้แจ้ง admin'),
-      myId ? h('button', { class: 'btn small secondary', type: 'button', onclick: () => { picking = false; drawAll(); } }, 'ยกเลิก') : null,
+        : h('p', { class: 'muted' }, viaLine
+          ? 'ไม่พบชื่อ — ถ้ายังไม่มีชื่อในก๊วน หรือชื่อตัวเองถูกคนอื่นผูกไปแล้ว ให้แจ้ง admin'
+          : 'ไม่พบชื่อ — ถ้ายังไม่มีชื่อในก๊วน ให้แจ้ง admin'),
+      myId && !viaLine ? h('button', { class: 'btn small secondary', type: 'button', onclick: () => { picking = false; drawAll(); } }, 'ยกเลิก') : null,
     );
   }
 
@@ -161,14 +242,17 @@ export function sessionView(outlet, { sid }) {
   function myStatusView() {
     const me = groupMembers()?.find((m) => m.id === myId);
     if (members == null) return h('p', { class: 'muted' }, 'กำลังโหลด…');
-    const changeBtn = h('button', {
-      class: 'btn small secondary', type: 'button', onclick: () => { picking = true; drawAll(); },
-    }, 'ไม่ใช่ฉัน / เปลี่ยนชื่อ');
+    // ใช้ LIFF: เปลี่ยนชื่อเองไม่ได้ (ผูกกับ LINE แล้ว)
+    const changeBtn = line === 'ready'
+      ? h('span', { class: 'pill ok' }, 'ผูกกับ LINE แล้ว')
+      : h('button', {
+          class: 'btn small secondary', type: 'button', onclick: () => { picking = true; drawAll(); },
+        }, 'ไม่ใช่ฉัน / เปลี่ยนชื่อ');
 
     if (!me || !me.active) {
       return h('div', { class: 'card stack' },
         h('p', { class: 'error', style: 'margin:0' }, me ? `"${me.name}" ถูกปิดใช้งาน — ติดต่อ admin` : 'ไม่พบชื่อที่เลือกไว้'),
-        changeBtn);
+        line === 'ready' ? null : changeBtn);
     }
 
     const entry = entries.find((e) => e.id === me.id);
@@ -232,7 +316,10 @@ export function sessionView(outlet, { sid }) {
     const focused = document.activeElement;
     const keep = (focused === search || focused === noteInput) ? focused : null;
     const sel = keep ? [keep.selectionStart, keep.selectionEnd] : null;
-    render(meEl, picking ? pickerView() : myStatusView());
+    const lineBusy = line === 'pending' || line === 'redirect' || line === 'error';
+    render(meEl, lineBusy ? lineStatusView()
+      : binding && !myId ? h('p', { class: 'muted' }, 'กำลังผูกชื่อกับ LINE…')
+      : picking ? pickerView() : myStatusView());
     if (keep?.isConnected) {
       keep.focus();
       try { keep.setSelectionRange(...sel); } catch { /* type=search บาง browser ไม่รองรับ */ }
@@ -253,15 +340,21 @@ export function sessionView(outlet, { sid }) {
         if (s) {
           const g = groupIdOf(s);
           setCurrentGroup(g);
-          if (g !== gid) { gid = g; myId = getMyMemberId(g); picking = !myId; }
+          if (g !== gid) {
+            gid = g;
+            myId = line === 'off' ? getMyMemberId(g) : null;   // ใช้ LIFF → รอ reconcile ตัดสินจาก LINE
+            picking = line === 'off' ? !myId : false;
+          }
         }
         drawAll();
+        reconcile();
       }, onError),
       watchEntries(sid, (list) => { entries = list; drawMe(); drawRoster(); }, onError),
       watchGames(sid, (list) => { games = list; drawMe(); }, onError),
       onSnapshot(collection(db, 'members'),
-        (snap) => { members = snap.docs.map((d) => ({ id: d.id, ...d.data() })); drawMe(); }, onError),
+        (snap) => { members = snap.docs.map((d) => ({ id: d.id, ...d.data() })); drawMe(); reconcile(); }, onError),
     ];
+    if (line === 'pending') startLine();
     return () => stops.forEach((stop) => stop());
   });
 }

@@ -18,6 +18,11 @@ rules_version = '2';
 //  - ตั้งค่าก๊วนแรกอยู่ที่ config/app (เดิม), ก๊วนอื่นอยู่ที่ groups/{gid}
 //  - owner = ดูแลทุกก๊วน; co-admin ดูแลเฉพาะก๊วนใน admins/{uid}.groups (doc เดิมไม่มี groups = ['main'])
 //  - สมาชิกลงชื่อได้เฉพาะรอบของก๊วนตัวเอง
+// Phase 2 ข้อ 1 (อนุมัติ 2026-12-13, แบบ A ไม่มี server): ผูกชื่อกับ LINE (LIFF)
+//  - members.lineKey = SHA-256 (hex 64 ตัว) ของ LINE userId — ไม่เก็บ userId ตรง ๆ
+//  - ใครที่ signed in ผูกชื่อที่ยัง active และยังไม่มีใครผูกได้ (แก้ได้เฉพาะ lineKey)
+//  - ผูกแล้วเปลี่ยน/ลบเองไม่ได้ — ยกเลิกการผูกได้เฉพาะ admin ของก๊วน (กฎ update ของ admin เดิม)
+//  - rules ตรวจตัวตน LINE จริงไม่ได้ (ไม่มี server) → กันได้ที่ระดับแอป ตามที่ผู้ใช้รับทราบ
 service cloud.firestore {
   match /databases/{db}/documents {
 
@@ -80,9 +85,20 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if isGroupAdmin(groupOfData(request.resource.data));
       // ย้ายสมาชิกข้ามก๊วนได้เฉพาะ owner
-      allow update: if isGroupAdmin(groupOfData(resource.data))
-        && (groupOfData(request.resource.data) == groupOfData(resource.data) || isOwner());
+      allow update: if (isGroupAdmin(groupOfData(resource.data))
+        && (groupOfData(request.resource.data) == groupOfData(resource.data) || isOwner()))
+        || bindLine();
       allow delete: if isGroupAdmin(groupOfData(resource.data));
+
+      // สมาชิกผูกชื่อตัวเองกับ LINE: เฉพาะชื่อที่ active และยังไม่ถูกผูก, เพิ่มได้แค่ lineKey
+      function bindLine() {
+        return signedIn()
+          && resource.data.get('active', true) == true
+          && !('lineKey' in resource.data)
+          && changedOnly(['lineKey'])
+          && request.resource.data.lineKey is string
+          && request.resource.data.lineKey.matches('^[0-9a-f]{64}$');
+      }
     }
 
     match /sessions/{sid} {

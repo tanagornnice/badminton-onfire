@@ -1,7 +1,8 @@
 // admin: จัดการสมาชิก (เพิ่ม / แก้ชื่อ / ระดับ / ปิดใช้งาน) และผู้ดูแล (co-admin)
 // หลายก๊วน: สมาชิกแยกต่อก๊วน (#/admin/g/:gid/members), co-admin กำหนดก๊วนที่ดูแลได้ (admins/{uid}.groups)
+// LIFF (phase 2 ข้อ 1): ดูว่าใครผูกชื่อกับ LINE แล้ว + ยกเลิกการผูก (ผูกผิดคน / เปลี่ยนบัญชี LINE)
 import {
-  db, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp,
+  db, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, deleteField, onSnapshot, serverTimestamp,
 } from '../firebase.js';
 import { getState, subscribe, setCurrentGroup } from '../state.js';
 import { MAIN, canAdminGroup, groupTitle } from '../groups.js';
@@ -69,15 +70,24 @@ function membersPage(outlet, gid, group) {
     attempt(() => updateDoc(doc(db, 'members', m.id), { name: next.trim() }), 'แก้ชื่อแล้ว');
   }
 
+  function unbindLine(m) {
+    if (!confirm(`ยกเลิกการผูก LINE ของ "${m.name}"?\nเจ้าของชื่อต้องเปิดลิงก์ใน LINE แล้วเลือกชื่อใหม่อีกครั้ง`)) return;
+    attempt(() => updateDoc(doc(db, 'members', m.id), { lineKey: deleteField() }), `ยกเลิกการผูก LINE ของ ${m.name} แล้ว`);
+  }
+
   function drawList() {
     const sorted = [...members].sort((a, b) => (b.active - a.active) || byThaiName(a, b));
     const active = members.filter((m) => m.active).length;
-    countEl.textContent = `ทั้งหมด ${members.length} คน · ใช้งาน ${active} คน`;
+    const bound = members.filter((m) => m.lineKey).length;
+    countEl.textContent = `ทั้งหมด ${members.length} คน · ใช้งาน ${active} คน`
+      + (bound ? ` · ผูก LINE แล้ว ${bound} คน` : '');
     render(listEl, sorted.length === 0
       ? h('li', { class: 'muted' }, 'ยังไม่มีสมาชิก')
       : sorted.map((m) => h('li', { class: m.active ? '' : 'inactive' },
           h('div', { class: 'row between' },
-            h('span', { class: 'name grow' }, m.name, m.active ? null : h('span', { class: 'pill small' }, ' ปิดใช้งาน')),
+            h('span', { class: 'name grow' }, m.name,
+              m.active ? null : h('span', { class: 'pill small' }, ' ปิดใช้งาน'),
+              m.lineKey ? [' ', h('span', { class: 'pill ok small' }, 'LINE')] : null),
             levelSelect(m.level, {
               class: 'compact',
               'aria-label': `ระดับของ ${m.name}`,
@@ -95,6 +105,9 @@ function membersPage(outlet, gid, group) {
                 () => updateDoc(doc(db, 'members', m.id), { active: !m.active }),
                 m.active ? `ปิดใช้งาน ${m.name} แล้ว` : `เปิดใช้งาน ${m.name} แล้ว`),
             }, m.active ? 'ปิดใช้งาน' : 'เปิดใช้งาน'),
+            m.lineKey
+              ? h('button', { class: 'btn small secondary', type: 'button', onclick: () => unbindLine(m) }, 'ยกเลิกการผูก LINE')
+              : null,
           ),
         )),
     );
@@ -112,6 +125,8 @@ function membersPage(outlet, gid, group) {
     h('div', { class: 'card' }, countEl, listEl),
     h('p', { class: 'muted small' },
       'ปิดใช้งาน = ลงชื่อเองไม่ได้ แต่ข้อมูลเดิมยังอยู่ (ไม่มีปุ่มลบ เพื่อไม่ให้ประวัติรอบเก่าเสีย)'),
+    h('p', { class: 'muted small' },
+      'LINE = สมาชิกผูกชื่อกับบัญชี LINE แล้ว (เลือกชื่ออื่นเองไม่ได้) · ผูกผิดคน → กด "ยกเลิกการผูก LINE" แล้วให้เจ้าของชื่อเลือกใหม่'),
   );
   drawList();
 
