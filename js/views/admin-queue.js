@@ -20,6 +20,8 @@ import { icon } from '../icons.js';
 import { teamQueue, suggestTeamGames } from '../team-queue.js';
 import { playingHolderNote } from './teams.js';
 import { createTeamsPanel } from './admin-teams.js';
+import { createShuttleCard } from './shuttle.js';
+import { getMyMemberId } from '../me.js';
 
 /** "12 นาที" จากเวลาเริ่ม */
 function elapsed(t) {
@@ -68,6 +70,11 @@ export function adminQueueView(outlet, { sid }) {
   }
 
   // โหมดทีม: state ของส่วนทีม (เลือกคน / preview / ทีมที่เลือกแทน) อยู่ใน panel
+  // ตัวนับลูก: admin กดก็ใช้ชื่อสมาชิกที่ผูกเครื่องนี้ ไม่งั้น "admin"
+  const shuttleCard = createShuttleCard(sid, () => ({
+    uid: getState().user.uid,
+    name: (session && entries.find((e) => e.id === getMyMemberId(groupIdOf(session)))?.name) || 'admin',
+  }), () => draw());
   const panel = createTeamsPanel({ sid, run, btn, redraw: () => draw(), toggleCourt });
 
   function nameOf(q, id) {
@@ -273,6 +280,7 @@ export function adminQueueView(outlet, { sid }) {
       h('div', { class: 'row', style: 'margin-bottom:4px' },
         h('a', { class: 'btn small secondary', href: `#/s/${sid}/queue` }, 'หน้าคิวสด (สมาชิก)')),
       teamsMode ? teamCourtsSection(ctx) : courtsSection(q),
+      shuttleCard(session),
       teamsMode ? panel.teamsSection(ctx) : null,
       gameHistory(games, (id) => nameOf(q, id), { onEdit: (g) => editScore(q, g), open: historyOpen, onToggle: (v) => { historyOpen = v; } }),
       peopleSection(q, teamsMode),

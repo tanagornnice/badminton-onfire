@@ -129,9 +129,24 @@ service cloud.firestore {
       allow read: if signedIn();
       // admin ของก๊วนนั้น (owner / co-admin ของก๊วน) — ย้ายรอบข้ามก๊วนไม่ได้
       allow create: if isGroupAdmin(groupOfData(request.resource.data));
-      allow update: if isGroupAdmin(groupOfData(resource.data))
-        && groupOfData(request.resource.data) == groupOfData(resource.data);
+      allow update: if (isGroupAdmin(groupOfData(resource.data))
+          && groupOfData(request.resource.data) == groupOfData(resource.data))
+        // ตัวนับลูกขนไก่: ใครในสนาม (sign-in) ก็กด ±1 ได้ ขณะรอบเปิด — แก้ได้แค่ 2 field นี้
+        || (signedIn() && resource.data.status == 'open'
+          && changedOnly(['shuttlesUsed', 'shuttleLast']) && shuttleBumpOk());
       allow delete: if isGroupAdmin(groupOfData(resource.data));
+
+      function shuttleBumpOk() {
+        let n = request.resource.data.get('shuttlesUsed', null);
+        let last = request.resource.data.get('shuttleLast', null);
+        return n is int && n >= 0 && n <= 1000
+          && last is map && last.keys().hasOnly(['by', 'name', 'delta', 'at'])
+          && last.delta in [1, -1]
+          && n - resource.data.get('shuttlesUsed', 0) == last.delta
+          && last.by == request.auth.uid
+          && last.name is string && last.name.size() > 0 && last.name.size() <= 30
+          && last.at == request.time;
+      }
 
       match /entries/{eid} {
         allow read: if signedIn();

@@ -7,6 +7,7 @@ import { h, render, toast, attempt } from '../dom.js';
 import { computeBill, validateCost, formatBaht } from '../cost.js';
 import { icon } from '../icons.js';
 import { groupIdOf, inGroup } from '../groups.js';
+import { shuttleCount as counted, prefillShuttleCount } from '../shuttle.js';
 
 const field = (label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
 const numInput = (props) => h('input', { type: 'number', inputmode: 'decimal', min: 0, step: 'any', ...props });
@@ -27,6 +28,7 @@ export function closeSection(sid, getData, opts = {}) {
   let editing = false;   // ปิดแล้ว → กำลังแก้ยอด
   let filledFor = null;  // เติมค่าเริ่มต้นให้รอบไหนแล้ว (กันเขียนทับที่ admin พิมพ์)
   let busy = false;
+  let autoCount = null;  // ค่าที่เติมจากตัวนับลูกล่าสุด — ถ้า admin พิมพ์ทับแล้วจะไม่เติมอีก
 
   const form = () => ({ courtFee: courtFee.value, shuttleCount: shuttleCount.value, shuttlePrice: shuttlePrice.value });
   const asNumbers = (f) => ({ courtFee: Number(f.courtFee), shuttleCount: Number(f.shuttleCount), shuttlePrice: Number(f.shuttlePrice) });
@@ -108,9 +110,23 @@ export function closeSection(sid, getData, opts = {}) {
     return h('div', { class: 'stack' },
       field('ค่าคอร์ท (บาท)', courtFee),
       h('div', { class: 'grid-2' }, field('จำนวนลูก', shuttleCount), field('ราคาลูกละ (บาท)', shuttlePrice)),
+      counted(getData().session) > 0
+        ? h('p', { class: 'muted small', style: 'margin:-6px 0 0' }, `จากตัวนับ: ${counted(getData().session)} ลูก (แก้ได้)`)
+        : null,
       preview,
       h('div', { class: 'row' }, buttons),
     );
+  }
+
+  // ช่อง "จำนวนลูก": ว่าง (หรือยังเป็นค่าที่เราเติมเอง) → ใช้ยอดจากตัวนับลูกขนไก่ (อัปเดตตามสด)
+  function syncShuttleCount(session) {
+    const mine = shuttleCount.value === autoCount ? '' : shuttleCount.value;
+    const next = prefillShuttleCount(mine, session);
+    if (next !== shuttleCount.value && document.activeElement !== shuttleCount) {
+      shuttleCount.value = next;
+      autoCount = next;
+      drawPreview();
+    }
   }
 
   function draw() {
@@ -124,6 +140,7 @@ export function closeSection(sid, getData, opts = {}) {
     const { session, games } = getData();
     if (!session) return render(el);
     fillDefaults(session);
+    syncShuttleCount(session);
     const btn = (label, onclick, cls = 'btn') => h('button', { class: cls, type: 'button', disabled: busy, onclick }, label);
 
     if (session.status === 'open') {

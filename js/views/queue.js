@@ -11,6 +11,7 @@ import { endGame, gameErrorMessage } from '../games.js';
 import { toMillis } from '../roster.js';
 import { LEVELS } from '../validate.js';
 import { getMyMemberId } from '../me.js';
+import { createShuttleCard } from './shuttle.js';
 import { sessionSummary, levelLegend } from './roster.js';
 import { askScore, gameHistory } from './score.js';
 import { courtDiagram } from './court.js';
@@ -36,6 +37,11 @@ export function queueView(outlet, { sid }) {
   let historyOpen = false;
   let gid = null;   // ก๊วนของรอบนี้ (รู้หลังโหลด session)
   let myId = null;  // "ฉันคือใคร" ของก๊วนนี้
+  // ตัวนับลูก: ชื่อคนกด = ชื่อที่ผูกเครื่องนี้ไว้ (ไม่รู้ = "ใครสักคน")
+  const shuttleCard = createShuttleCard(sid, () => ({
+    uid: getState().user.uid,
+    name: entries.find((e) => e.id === myId)?.name || 'ใครสักคน',
+  }), () => draw());
 
   const el = h('div');
   render(outlet, el);
@@ -232,6 +238,7 @@ export function queueView(outlet, { sid }) {
         h('a', { class: 'btn small secondary', href: `#/admin/s/${sid}/queue` }, 'จัดคิว (admin)')) : null,
       teamsMode ? (me ? myTeamCard() : null) : mine,
       courts,
+      shuttleCard(session),
       teamsMode ? teamQueueCard() : nextCard,
       teamsMode ? null : waiting,
       gameHistory(games, name, { myId, open: historyOpen, onToggle: (v) => { historyOpen = v; } }),

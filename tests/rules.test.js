@@ -1,6 +1,7 @@
 // Firestore Rules tests — รันผ่าน: npm run test:rules (เปิด emulator ให้อัตโนมัติ)
 import { readFileSync } from 'node:fs';
 import { describe, it, before, beforeEach, after } from 'node:test';
+import assert from 'node:assert/strict';
 import {
   initializeTestEnvironment,
   assertSucceeds,
@@ -8,7 +9,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch,
-  serverTimestamp, Timestamp,
+  serverTimestamp, Timestamp, increment,
 } from 'firebase/firestore';
 
 const PROJECT_ID = 'demo-badminton';
@@ -843,5 +844,57 @@ describe('ผูกชื่อกับ LINE (phase 2 ข้อ 1, LIFF แบ�
     const coB = testEnv.authenticatedContext('coB').firestore();
     await assertFails(updateDoc(doc(coB, 'members/mL'), { lineKey: deleteField() }));
     await assertSucceeds(updateDoc(doc(coadmin(), 'members/mL'), { lineKey: deleteField() }));
+  });
+});
+
+describe('ตัวนับลูกขนไก่ (2026-12-14)', () => {
+  const last = (delta, over = {}) => ({ by: 'anon1', name: 'ผู้เล่น1', delta, at: serverTimestamp(), ...over });
+  const bump = (db, sid, delta, over = {}) => updateDoc(doc(db, `sessions/${sid}`), {
+    shuttlesUsed: increment(delta), shuttleLast: last(delta, over),
+  });
+  const setCount = (n) => testEnv.withSecurityRulesDisabled((ctx) =>
+    updateDoc(doc(ctx.firestore(), 'sessions/s1'), { shuttlesUsed: n }));
+
+  it('first increment: รอบที่ยังไม่มี field → สมาชิก +1 ได้', async () => {
+    await assertSucceeds(bump(anon(), 's1', 1));
+  });
+  it('two increments: กด +1 สองครั้ง → 2 (ไม่ทับกัน)', async () => {
+    await assertSucceeds(bump(anon(), 's1', 1));
+    await assertSucceeds(bump(anon(), 's1', 1));
+    const snap = await getDoc(doc(anon(), 'sessions/s1'));
+    assert.equal(snap.data().shuttlesUsed, 2);
+  });
+  it('−1 จาก 2 ได้; no negative: −1 จาก 0 ไม่ได้', async () => {
+    await setCount(2);
+    await assertSucceeds(bump(anon(), 's1', -1));
+    await setCount(0);
+    await assertFails(bump(anon(), 's1', -1));
+  });
+  it('+2 ทีเดียว / delta ไม่ตรงทิศ / by คนอื่น / at ไม่ใช่เวลา server / ชื่อยาวเกิน → ไม่ได้', async () => {
+    await assertFails(updateDoc(doc(anon(), 'sessions/s1'), { shuttlesUsed: increment(2), shuttleLast: last(2) }));
+    await assertFails(updateDoc(doc(anon(), 'sessions/s1'), { shuttlesUsed: increment(1), shuttleLast: last(-1) }));
+    await assertFails(bump(anon(), 's1', 1, { by: 'someoneElse' }));
+    await assertFails(bump(anon(), 's1', 1, { at: PAST }));
+    await assertFails(bump(anon(), 's1', 1, { name: 'ก'.repeat(31) }));
+    await assertFails(bump(anon(), 's1', 1, { extra: true }));
+  });
+  it('ไม่มี shuttleLast / แก้ field อื่นพ่วง → ไม่ได้', async () => {
+    await assertFails(updateDoc(doc(anon(), 'sessions/s1'), { shuttlesUsed: increment(1) }));
+    await assertFails(updateDoc(doc(anon(), 'sessions/s1'), {
+      shuttlesUsed: increment(1), shuttleLast: last(1), capacity: 99,
+    }));
+  });
+  it('closed session: รอบปิดแล้ว → สมาชิกกดไม่ได้', async () => {
+    await assertFails(bump(anon(), 's2', 1));
+  });
+  it('เกิน 1000 ไม่ได้', async () => {
+    await setCount(1000);
+    await assertFails(bump(anon(), 's1', 1));
+  });
+  it('ไม่ได้ sign in → ไม่ได้', async () => {
+    await assertFails(bump(noAuth(), 's1', 1));
+  });
+  it('admin ตั้งยอดตรง ๆ ได้ (เหมือนเดิม)', async () => {
+    await assertSucceeds(updateDoc(doc(owner(), 'sessions/s1'), { shuttlesUsed: 5 }));
   });
 });
