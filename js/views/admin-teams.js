@@ -7,6 +7,7 @@ import { pairTeams, teamOf, teamState, teamStateRank, swapPlayers, applyTeamPick
 import { LEVELS } from '../validate.js';
 import { teamLabel, holderText, teamStatePill, teamGamesText } from './teams.js';
 import { icon } from '../icons.js';
+import { askConfirm } from '../dialogs.js';
 
 const PLAYING_MSG = 'ทีมนี้กำลังเล่นอยู่ — รอจบเกมก่อน';
 
@@ -99,9 +100,9 @@ export function createTeamsPanel({ sid, run, btn, redraw, toggleCourt }) {
     save([...teams, team], 'จับคู่แล้ว');
   }
 
-  function splitTeam({ q, teams, nameOf }, team) {
+  async function splitTeam({ q, teams, nameOf }, team) {
     if (teamBusy(q, team)) return toast(PLAYING_MSG, 'error');
-    if (!confirm(`แยกทีม ${teamLabel(team, nameOf)}? ทั้ง 2 คนจะกลับไปรอคู่`)) return;
+    if (!(await askConfirm({ title: `แยกทีม ${teamLabel(team, nameOf)}?`, body: 'ทั้ง 2 คนจะกลับไปรอคู่', ok: 'แยกทีม' }))) return;
     selected = selected.filter((id) => !team.players.includes(id));
     save(teams.filter((t) => t.id !== team.id), 'แยกทีมแล้ว');
   }

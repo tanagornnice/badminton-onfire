@@ -22,6 +22,7 @@ import { playingHolderNote } from './teams.js';
 import { createTeamsPanel } from './admin-teams.js';
 import { createShuttleCard } from './shuttle.js';
 import { getMyMemberId } from '../me.js';
+import { askConfirm } from '../dialogs.js';
 
 /** pill "กำลังเล่น · 12 นาที" — นานผิดปกติ (≥ 3 ชม.) เปลี่ยนเป็นเตือน "ลืมจบเกม?" */
 function playingClock(t) {
@@ -100,8 +101,10 @@ export function adminQueueView(outlet, { sid }) {
           });
           if (ans) run(() => endGame(sid, game, getState().user.uid, { score: ans.score, winner: ans.winner }), `จบเกมคอร์ท ${game.court}`);
         }, 'btn'),
-        btn('ยกเลิกเกม', () => confirm('ยกเลิกเกมนี้? (ไม่นับเป็นเกมที่เล่น — ทั้ง 4 คนกลับเข้าคิวที่เดิม)')
-          && run(() => cancelGame(sid, game), 'ยกเลิกเกมแล้ว'), 'btn small danger')),
+        btn('ยกเลิกเกม', async () => (await askConfirm({
+          title: `ยกเลิกเกมคอร์ท ${game.court}?`, body: 'ไม่นับเป็นเกมที่เล่น — ทั้ง 4 คนกลับเข้าคิวที่เดิม',
+          ok: 'ยกเลิกเกม', cancel: 'ไม่ยกเลิก', danger: true,
+        })) && run(() => cancelGame(sid, game), 'ยกเลิกเกมแล้ว'), 'btn small danger')),
     );
   }
 
@@ -225,10 +228,10 @@ export function adminQueueView(outlet, { sid }) {
     const waiting = q.available.map((p, i) => row(p,
       teamsMode ? null : h('span', { class: 'pill small ok' }, `#${i + 1}`),
       btn('พัก', () => run(() => rest(sid, p), `${p.name} พัก`)),
-      btn('กลับบ้าน', () => confirm(`${p.name} กลับบ้านแล้ว?`) && run(() => leave(sid, p), `${p.name} กลับบ้านแล้ว`))));
+      btn('กลับบ้าน', async () => (await askConfirm({ title: `${p.name} กลับบ้านแล้ว?`, body: 'ยังนับว่ามาเล่นรอบนี้ (หารค่าใช้จ่ายด้วย)', ok: 'กลับบ้านแล้ว' })) && run(() => leave(sid, p), `${p.name} กลับบ้านแล้ว`))));
     const resting = q.resting.map((p) => row(p,
       btn('▶ เข้าคิว', () => run(() => resume(sid, p), `${p.name} เข้าคิว`)),
-      btn('กลับบ้าน', () => confirm(`${p.name} กลับบ้านแล้ว?`) && run(() => leave(sid, p), `${p.name} กลับบ้านแล้ว`))));
+      btn('กลับบ้าน', async () => (await askConfirm({ title: `${p.name} กลับบ้านแล้ว?`, body: 'ยังนับว่ามาเล่นรอบนี้ (หารค่าใช้จ่ายด้วย)', ok: 'กลับบ้านแล้ว' })) && run(() => leave(sid, p), `${p.name} กลับบ้านแล้ว`))));
     const notArrived = q.notArrived
       .sort((a, b) => toMillis(a.signedAt) - toMillis(b.signedAt))
       .map((p) => row(p,

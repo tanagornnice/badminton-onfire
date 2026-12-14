@@ -8,6 +8,7 @@ import { computeBill, validateCost, formatBaht } from '../cost.js';
 import { icon } from '../icons.js';
 import { groupIdOf, inGroup } from '../groups.js';
 import { shuttleCount as counted, prefillShuttleCount } from '../shuttle.js';
+import { askConfirm } from '../dialogs.js';
 
 const field = (label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
 const numInput = (props) => h('input', { type: 'number', inputmode: 'decimal', min: 0, step: 'any', ...props });
@@ -85,10 +86,10 @@ export function closeSection(sid, getData, opts = {}) {
     if (close && playing) return toast(`ยังมี ${playing} เกมกำลังเล่น — จบหรือยกเลิกเกมก่อนปิดรอบ`, 'error');
     const b = computeBill(asNumbers(f), entries);
     if (!b.count) return toast('ยังไม่มีใคร check-in — ปิดรอบไม่ได้', 'error');
-    const msg = close
-      ? `ปิดรอบ? คนละ ${formatBaht(b.perHead)} บาท (${b.count} คน)\nหลังปิด สมาชิกจะลงชื่อ/check-in/จบเกมไม่ได้`
-      : `บันทึกยอดใหม่: คนละ ${formatBaht(b.perHead)} บาท? (สถานะจ่ายเดิมคงไว้)`;
-    if (!confirm(msg)) return;
+    const ask = close
+      ? { title: `ปิดรอบ? คนละ ${formatBaht(b.perHead)} บาท`, body: `${b.count} คน · หลังปิด สมาชิกจะลงชื่อ/check-in/จบเกมไม่ได้`, ok: 'ปิดรอบ + คิดเงิน' }
+      : { title: `บันทึกยอดใหม่: คนละ ${formatBaht(b.perHead)} บาท?`, body: 'สถานะจ่ายเดิมคงไว้', ok: 'บันทึกยอดใหม่' };
+    if (!(await askConfirm(ask))) return;
     busy = true; draw();
     const ok = await attempt(() => updateDoc(doc(db, 'sessions', sid), {
       ...asNumbers(f),
@@ -101,7 +102,7 @@ export function closeSection(sid, getData, opts = {}) {
   }
 
   async function reopen() {
-    if (!confirm('เปิดรอบอีกครั้ง? (สมาชิกจะกลับมาลงชื่อ/check-in ได้ — ยอดเงินที่บันทึกไว้ยังอยู่)')) return;
+    if (!(await askConfirm({ title: 'เปิดรอบอีกครั้ง?', body: 'สมาชิกจะกลับมาลงชื่อ/check-in ได้ — ยอดเงินที่บันทึกไว้ยังอยู่', ok: 'เปิดรอบ' }))) return;
     busy = true; draw();
     await attempt(() => updateDoc(doc(db, 'sessions', sid), { status: 'open' }), 'เปิดรอบอีกครั้งแล้ว');
     busy = false; draw();

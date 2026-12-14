@@ -308,6 +308,11 @@ h1 .ico, .ico.tile {
 .text-dialog { width: min(92vw, 480px); border: 0; border-radius: 24px; padding: 20px; box-shadow: 0 24px 60px rgba(8, 40, 20, 0.3); }
 .text-dialog::backdrop { background: rgba(8, 32, 18, 0.5); }
 .text-dialog textarea { margin-bottom: 12px; }
+.app-dialog-title { display: block; font-size: 1.15rem; color: var(--court-ink); }
+.app-dialog-body { margin: 0; color: var(--muted); white-space: pre-line; }
+.app-dialog-actions { margin-top: 4px; }
+.btn.danger-solid { background: var(--danger); border-color: var(--danger); color: #fff; box-shadow: none; }
+.btn.danger-solid[disabled] { opacity: 0.45; }
 textarea { min-height: 120px; resize: vertical; line-height: 1.45; }
 .import-row { display: grid; grid-template-columns: 2.2em 1fr; gap: 4px 8px; align-items: start; }
 .import-row .idx { color: var(--muted); text-align: right; padding-top: 2px; }

@@ -5,7 +5,7 @@ import { groupTitle } from './groups.js';
 import { route, setNotFound, startRouter, currentPath } from './router.js';
 import { tabState, LAST_SID_KEY } from './tabbar.js';
 import { icon } from './icons.js';
-import { h, render } from './dom.js';
+import { h, render, toast } from './dom.js';
 import { homeView, groupsView, groupHomeView } from './views/home.js';
 import { statusView } from './views/status.js';
 import { sessionView } from './views/session.js';
@@ -35,7 +35,7 @@ async function run(action) {
   } catch (err) {
     // ปิด popup เอง ไม่ต้องแจ้ง
     if (err?.code !== 'auth/popup-closed-by-user' && err?.code !== 'auth/cancelled-popup-request') {
-      alert('ทำรายการไม่สำเร็จ: ' + (err?.message || err));
+      toast('ทำรายการไม่สำเร็จ: ' + (err?.message || err), 'error');
     }
   }
 }

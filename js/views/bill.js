@@ -17,6 +17,7 @@ import { sessionSummary } from './roster.js';
 import { showTextDialog, shareLineButton } from './announce.js';
 import { icon } from '../icons.js';
 import { loadMyOwed } from '../owed-data.js';
+import { askConfirm } from '../dialogs.js';
 
 /** ลิงก์หน้า bill (ตัด query string เช่น ?prod) */
 export const billUrl = (sid) => `${location.origin}${location.pathname}#/s/${sid}/bill`;
@@ -94,9 +95,9 @@ export function billView(outlet, { sid }) {
   }
 
   let claimBusy = false;
-  function setClaim(e, claimed) {
+  async function setClaim(e, claimed) {
     if (claimBusy) return;
-    if (!claimed && !confirm('ยกเลิกการแจ้งโอน?')) return;
+    if (!claimed && !(await askConfirm({ title: 'ยกเลิกการแจ้งโอน?', body: 'admin จะเห็นว่าคุณยังไม่ได้โอน', ok: 'ยกเลิกการแจ้ง', cancel: 'ไม่ยกเลิก' }))) return;
     claimBusy = true;
     draw();
     attempt(() => updateDoc(doc(db, 'sessions', sid, 'entries', e.id), { paidClaimedAt: claimed ? serverTimestamp() : null }),

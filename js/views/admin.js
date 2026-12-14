@@ -16,6 +16,7 @@ import { shareLineButton } from './announce.js';
 import { icon } from '../icons.js';
 import { deleteGroup, countGroupData } from '../group-delete.js';
 import { DeleteBlocked } from '../session-delete.js';
+import { askText } from '../dialogs.js';
 import {
   validateGroupName, validatePromptpayPhone, validateCapacity, normalizePhone,
 } from '../validate.js';
@@ -112,11 +113,12 @@ export function adminGroupView(outlet, { gid }) {
     let n;
     try { n = await countGroupData(gid); } catch (err) { deleteBtn.disabled = false; return toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error'); }
     deleteBtn.disabled = false;
-    const typed = prompt(`ลบ "${groupTitle({ groupName: name })}"?\n`
-      + `รอบ ${n.sessions} รอบ (รวมรายชื่อ/เกม/บิล) + สมาชิก ${n.members} คน จะถูกลบทั้งหมด\n`
-      + `⚠️ ลบแล้วกู้คืนไม่ได้\n\nพิมพ์ชื่อก๊วน "${name}" เพื่อยืนยัน`);
+    const typed = await askText({
+      title: `ลบ "${groupTitle({ groupName: name })}"?`,
+      body: `รอบ ${n.sessions} รอบ (รวมรายชื่อ/เกม/บิล) + สมาชิก ${n.members} คน จะถูกลบทั้งหมด\nลบแล้วกู้คืนไม่ได้`,
+      label: `พิมพ์ชื่อก๊วน "${name}" เพื่อยืนยัน`, ok: 'ลบก๊วน', danger: true, mustEqual: name,
+    });
     if (typed == null) return;
-    if (typed.trim() !== name.trim()) return toast('ชื่อก๊วนไม่ตรง — ยังไม่ได้ลบ', 'error');
     deleting = true; deleteBtn.disabled = true; deleteBtn.textContent = 'กำลังลบ…';
     try {
       await deleteGroup(gid);

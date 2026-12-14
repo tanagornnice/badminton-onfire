@@ -15,6 +15,7 @@ import { LEVELS, NAME_MAX, validateSession, validateGuestName, validateNote } fr
 import { rosterView, sessionSummary } from './roster.js';
 import { copyAnnouncementButton, shareAnnouncementButton } from './announce.js';
 import { icon } from '../icons.js';
+import { askConfirm } from '../dialogs.js';
 
 const field = (label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
 
@@ -118,8 +119,11 @@ export function adminSessionView(outlet, { sid }) {
     const playing = games.filter((g) => g.status === 'playing').length;
     if (playing) return toast(`ยังมี ${playing} เกมกำลังเล่น — จบหรือยกเลิกเกมก่อนลบรอบ`, 'error');
     const people = entries.filter((e) => e.status !== 'cancelled').length;
-    if (!confirm(`ลบรอบ ${formatThaiDate(session.date)} ${session.venue}?\n`
-      + `รายชื่อ ${people} คน + เกม ${games.length} เกม จะถูกลบทั้งหมด\n⚠️ ลบแล้วกู้คืนไม่ได้`)) return;
+    if (!(await askConfirm({
+      title: `ลบรอบ ${formatThaiDate(session.date)} ${session.venue}?`,
+      body: `รายชื่อ ${people} คน + เกม ${games.length} เกม จะถูกลบทั้งหมด\nลบแล้วกู้คืนไม่ได้`,
+      ok: 'ลบรอบ', danger: true,
+    }))) return;
     deleting = true; drawDelete();
     try {
       await deleteSession(sid);
@@ -176,13 +180,15 @@ export function adminSessionView(outlet, { sid }) {
     if (entry.isGuest) {
       return h('button', {
         class: 'btn small danger', type: 'button',
-        onclick: () => confirm(`ลบแขก "${entry.name}" ออกจากรอบนี้?`)
+        onclick: async () => (await askConfirm({ title: `ลบแขก "${entry.name}" ออกจากรอบนี้?`, ok: 'ลบแขก', danger: true }))
           && attempt(() => deleteDoc(doc(db, 'sessions', sid, 'entries', entry.id)), `ลบ ${entry.name} แล้ว`),
       }, 'ลบ');
     }
     return h('button', {
       class: 'btn small secondary', type: 'button',
-      onclick: () => confirm(`ยกเลิกการลงชื่อของ "${entry.name}"?`)
+      onclick: async () => (await askConfirm({
+        title: `ยกเลิกการลงชื่อของ "${entry.name}"?`, body: 'ถ้าลงใหม่จะไปต่อท้ายคิว', ok: 'ยกเลิกการลงชื่อ', cancel: 'ไม่ยกเลิก',
+      }))
         && attempt(() => updateDoc(doc(db, 'sessions', sid, 'entries', entry.id), { status: 'cancelled' }),
           `ยกเลิก ${entry.name} แล้ว`),
     }, 'ยกเลิก');
@@ -209,7 +215,9 @@ export function adminSessionView(outlet, { sid }) {
       if (error) return toast(error, 'error');
       const active = entries.filter((x) => x.status !== 'cancelled').length;
       if (Number(form.capacity) < session.capacity && active > Number(form.capacity)
-        && !confirm(`ลดเหลือ ${form.capacity} คน → ${active - Number(form.capacity)} คนท้ายจะตกไป waitlist ต่อไหม?`)) return;
+        && !(await askConfirm({
+          title: `ลดเหลือ ${form.capacity} คน?`, body: `${active - Number(form.capacity)} คนท้ายจะตกไป waitlist`, ok: 'ลดจำนวน',
+        }))) return;
       save.disabled = true;
       const ok = await attempt(() => updateDoc(doc(db, 'sessions', sid), {
         date: form.date, startTime: form.startTime, endTime: form.endTime,

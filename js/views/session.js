@@ -14,6 +14,7 @@ import { checkIn, rest, resume, leave } from '../onsite.js';
 import { splitRoster } from '../roster.js';
 import { validateNote } from '../validate.js';
 import { getMyMemberId, setMyMemberId } from '../me.js';
+import { askConfirm, askText } from '../dialogs.js';
 import { liffEnabled, initLiff } from '../liff.js';
 import { resolveMe } from '../line-key.js';
 import { rosterView, sessionSummary } from './roster.js';
@@ -53,9 +54,9 @@ export function sessionView(outlet, { sid }) {
     oninput: () => drawMe(),
   });
 
-  function choose(m) {
+  async function choose(m) {
     if (line === 'ready') return bindLine(m, true);
-    if (!confirm(`คุณคือ "${m.name}" ใช่ไหม?`)) return;
+    if (!(await askConfirm({ title: `คุณคือ "${m.name}" ใช่ไหม?`, ok: 'ใช่ ฉันเอง' }))) return;
     myId = m.id;
     setMyMemberId(m.id, gid);
     picking = false;
@@ -67,7 +68,11 @@ export function sessionView(outlet, { sid }) {
   // ---------- LIFF: ผูกชื่อกับ LINE ----------
   async function bindLine(m, ask) {
     if (binding) return;
-    if (ask && !confirm(`คุณคือ "${m.name}" ใช่ไหม?\nชื่อนี้จะผูกกับบัญชี LINE ของคุณ — เปลี่ยนเองไม่ได้ (ถ้าผิด ให้ admin ยกเลิกการผูก)`)) return;
+    if (ask && !(await askConfirm({
+      title: `คุณคือ "${m.name}" ใช่ไหม?`,
+      body: 'ชื่อนี้จะผูกกับบัญชี LINE ของคุณ — เปลี่ยนเองไม่ได้ (ถ้าผิด ให้ admin ยกเลิกการผูก)',
+      ok: 'ใช่ ผูกชื่อนี้',
+    }))) return;
     binding = true; drawMe();
     let ok = false;
     try {
@@ -175,13 +180,13 @@ export function sessionView(outlet, { sid }) {
       .then((ok) => { if (ok) noteInput.value = ''; });
   }
 
-  function cancel(me) {
-    if (!confirm('ยกเลิกการลงชื่อ? (ถ้าลงใหม่จะไปต่อท้ายคิว)')) return;
+  async function cancel(me) {
+    if (!(await askConfirm({ title: 'ยกเลิกการลงชื่อ?', body: 'ถ้าลงใหม่จะไปต่อท้ายคิว', ok: 'ยกเลิกการลงชื่อ', cancel: 'ไม่ยกเลิก' }))) return;
     run(() => updateDoc(doc(db, 'sessions', sid, 'entries', me.id), { status: 'cancelled' }), 'ยกเลิกแล้ว');
   }
 
-  function saveNote(me, entry) {
-    const next = prompt('หมายเหตุ (≤ 30 ตัวอักษร)', entry.note || '');
+  async function saveNote(me, entry) {
+    const next = await askText({ title: 'หมายเหตุ', label: 'ไม่เกิน 30 ตัวอักษร เช่น มาสาย 20 นาที', value: entry.note || '', maxLength: 30 });
     if (next == null) return;
     const error = validateNote(next);
     if (error) return toast(error, 'error');
@@ -189,6 +194,8 @@ export function sessionView(outlet, { sid }) {
   }
 
   // ---------- หน้างาน (Week 2) ----------
+  const askLeave = () => askConfirm({ title: 'กลับบ้านแล้ว?', body: 'ยังนับว่ามาเล่นรอบนี้ (หารค่าใช้จ่ายด้วย)', ok: 'กลับบ้านแล้ว' });
+
   function onsiteView(entry, confirmedIds) {
     const btn = (label, onclick, cls = 'btn secondary', disabled = false) =>
       h('button', { class: cls, type: 'button', disabled: busy || disabled, onclick }, label);
@@ -220,7 +227,7 @@ export function sessionView(outlet, { sid }) {
         gamesLine,
         h('div', { class: 'row' },
           btn([icon('coffee'), 'พัก'], () => run(() => rest(sid, entry), 'พักแล้ว — ไม่ถูกจัดลงเกม'), 'btn secondary', !!game),
-          btn([icon('home'), 'กลับบ้านแล้ว'], () => confirm('กลับบ้านแล้ว? (ยังนับว่ามาเล่นรอบนี้)') && run(() => leave(sid, entry), 'บันทึกแล้ว'), 'btn secondary', !!game),
+          btn([icon('home'), 'กลับบ้านแล้ว'], async () => (await askLeave()) && run(() => leave(sid, entry), 'บันทึกแล้ว'), 'btn secondary', !!game),
         ),
         game ? h('p', { class: 'muted small', style: 'margin:0' }, 'จบเกมก่อนถึงจะพัก/กลับได้') : null,
       );
@@ -230,7 +237,7 @@ export function sessionView(outlet, { sid }) {
         h('div', {}, h('span', { class: 'pill warn' }, [icon('coffee'), 'พักอยู่ — ไม่ถูกจัดลงเกม']), ' ', gamesLine),
         h('div', { class: 'row' },
           btn('▶ กลับมาเล่น', () => run(() => resume(sid, entry), 'เข้าคิวแล้ว'), 'btn'),
-          btn([icon('home'), 'กลับบ้านแล้ว'], () => confirm('กลับบ้านแล้ว? (ยังนับว่ามาเล่นรอบนี้)') && run(() => leave(sid, entry), 'บันทึกแล้ว')),
+          btn([icon('home'), 'กลับบ้านแล้ว'], async () => (await askLeave()) && run(() => leave(sid, entry), 'บันทึกแล้ว')),
         ),
       );
     }

@@ -10,6 +10,7 @@ import { watchMembers } from '../data.js';
 import { noGroupAccess } from './admin.js';
 import { h, render, toast, attempt } from '../dom.js';
 import { LEVELS, NAME_MAX, validateMemberName, validateUid } from '../validate.js';
+import { askConfirm, askText } from '../dialogs.js';
 
 const byThaiName = (a, b) => a.name.localeCompare(b.name, 'th');
 
@@ -62,16 +63,19 @@ function membersPage(outlet, gid, group) {
     if (ok) { nameInput.value = ''; nameInput.focus(); }
   }
 
-  function rename(m) {
-    const next = prompt(`แก้ชื่อ "${m.name}" เป็น`, m.name);
+  async function rename(m) {
+    const next = await askText({ title: `แก้ชื่อ "${m.name}"`, label: 'ชื่อใหม่', value: m.name, maxLength: 30 });
     if (next == null || next.trim() === m.name) return;
     const error = validateMemberName(next, members, m.id);
     if (error) return toast(error, 'error');
     attempt(() => updateDoc(doc(db, 'members', m.id), { name: next.trim() }), 'แก้ชื่อแล้ว');
   }
 
-  function unbindLine(m) {
-    if (!confirm(`ยกเลิกการผูก LINE ของ "${m.name}"?\nเจ้าของชื่อต้องเปิดลิงก์ใน LINE แล้วเลือกชื่อใหม่อีกครั้ง`)) return;
+  async function unbindLine(m) {
+    if (!(await askConfirm({
+      title: `ยกเลิกการผูก LINE ของ "${m.name}"?`,
+      body: 'เจ้าของชื่อต้องเปิดลิงก์ใน LINE แล้วเลือกชื่อใหม่อีกครั้ง', ok: 'ยกเลิกการผูก', cancel: 'ไม่ยกเลิก', danger: true,
+    }))) return;
     attempt(() => updateDoc(doc(db, 'members', m.id), { lineKey: deleteField() }), `ยกเลิกการผูก LINE ของ ${m.name} แล้ว`);
   }
 
@@ -190,8 +194,8 @@ export function adminAdminsView(outlet) {
     if (ok) { uidInput.value = ''; nameInput.value = ''; roleSelect.value = 'coadmin'; newGroups = [MAIN]; drawGroupPick(); }
   }
 
-  function remove(a) {
-    if (!confirm(`ลบ "${a.name}" ออกจากผู้ดูแล?`)) return;
+  async function remove(a) {
+    if (!(await askConfirm({ title: `ลบ "${a.name}" ออกจากผู้ดูแล?`, body: 'คนนี้จะจัดการก๊วนไม่ได้อีก', ok: 'ลบผู้ดูแล', danger: true }))) return;
     attempt(() => deleteDoc(doc(db, 'admins', a.id)), `ลบ ${a.name} แล้ว`);
   }
 

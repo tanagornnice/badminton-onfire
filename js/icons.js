@@ -1,6 +1,6 @@
 // ไอคอนเส้น (SVG) แทน emoji — ธีม "คอร์ทแบด" (อนุมัติ 2026-12-13)
 // วาดเองบนกริด 24×24, stroke = currentColor (สีตามตัวอักษรรอบ ๆ) — ตกแต่งเท่านั้น (aria-hidden)
-// ข้อความ LINE (line-text.js / cost.js), toast และ confirm() ยังใช้ emoji ได้ เพราะเป็นข้อความล้วน
+// ข้อความ LINE (line-text.js / cost.js) และ toast ยังใช้ emoji ได้ เพราะเป็นข้อความล้วน
 //
 // ใช้: h('button', {}, icon('check'), 'จบเกม')
 
