@@ -246,9 +246,11 @@ export function adminQueueView(outlet, { sid }) {
     const ans = await askScore({
       title: `สกอร์คอร์ท ${game.court}`, teamA: team(q, game.teamA), teamB: team(q, game.teamB),
       initial: game, okLabel: 'บันทึก',
-      requireWinner: game.winner === 'A' || game.winner === 'B', // เกมทีมคงที่ที่มี winner ต้องแก้ให้สอดคล้อง
+      // เกมทีมคงที่ที่มี winner ต้องแก้ให้สอดคล้อง (รวมเกมทีมที่เสมอ)
+      requireWinner: game.winner === 'A' || game.winner === 'B' || (game.winner === 'draw' && Boolean(game.teamAId)),
     });
-    if (ans) run(() => setScore(sid, game.id, ans.score, ans.winner ?? undefined), ans.score ? 'บันทึกสกอร์แล้ว' : 'ลบสกอร์แล้ว');
+    // เขียน winner ทุกครั้ง: ลบเซ็ต 2 ของเกมเสมอ → winner ต้องกลับเป็น null (rules ไม่ยอม 'draw' เซ็ตเดียว)
+    if (ans) run(() => setScore(sid, game.id, ans.score, ans.winner), ans.score ? 'บันทึกสกอร์แล้ว' : 'ลบสกอร์แล้ว');
   }
 
   // ---------- วาด ----------

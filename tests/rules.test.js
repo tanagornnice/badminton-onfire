@@ -576,6 +576,35 @@ describe('สกอร์ (phase 2)', () => {
       startedAt: serverTimestamp(), endedAt: null, endedBy: null, scoreA: 5, scoreB: 5,
     }));
   });
+  // 2 เซ็ต + เสมอ (2026-12-14)
+  it('anon จบเกมพร้อม 2 เซ็ตได้ (rotate)', async () => {
+    await assertSucceeds(endWithScore(anon(), { scoreA: 15, scoreB: 12, scoreA2: 10, scoreB2: 15 }));
+  });
+  it('admin ใส่ 2 เซ็ต (เสมอ, ไม่มี winner) ได้ และลบเซ็ต 2 (null) ได้', async () => {
+    const db = owner();
+    await assertSucceeds(updateDoc(doc(db, g2), { scoreA: 15, scoreB: 12, scoreA2: 10, scoreB2: 15 }));
+    await assertSucceeds(updateDoc(doc(db, g2), { scoreA: 15, scoreB: 12, scoreA2: null, scoreB2: null }));
+  });
+  it('เซ็ต 2 ผิดรูปแบบไม่ได้', async () => {
+    const db = owner();
+    for (const bad of [
+      { scoreA: 15, scoreB: 12, scoreA2: 14, scoreB2: 14 },
+      { scoreA: null, scoreB: null, scoreA2: 15, scoreB2: 10 },
+      { scoreA: 15, scoreB: 12, scoreA2: 100, scoreB2: 10 },
+      { scoreA: 15, scoreB: 12, scoreA2: 15 },
+    ]) await assertFails(updateDoc(doc(db, g2), bad));
+  });
+  it('winner draw ต้องเป็น 2 เซ็ต 1–1; A/B ต้องตรงผลนับเซ็ต', async () => {
+    const db = owner();
+    await assertSucceeds(updateDoc(doc(db, g2), { scoreA: 15, scoreB: 12, scoreA2: 10, scoreB2: 15, winner: 'draw' }));
+    await assertFails(updateDoc(doc(db, g2), { scoreA: 15, scoreB: 12, scoreA2: 15, scoreB2: 10, winner: 'draw' }));
+    await assertFails(updateDoc(doc(db, g2), { scoreA: 15, scoreB: 12, scoreA2: null, scoreB2: null, winner: 'draw' }));
+    await assertFails(updateDoc(doc(db, g2), { scoreA: null, scoreB: null, scoreA2: null, scoreB2: null, winner: 'draw' }));
+    await assertFails(updateDoc(doc(db, g2), { scoreA: 15, scoreB: 12, scoreA2: 10, scoreB2: 15, winner: 'A' }));
+    await assertSucceeds(updateDoc(doc(db, g2), { scoreA: 15, scoreB: 12, scoreA2: 15, scoreB2: 10, winner: 'A' }));
+    await assertFails(updateDoc(doc(db, g2), { scoreA: 15, scoreB: 12, scoreA2: 15, scoreB2: 10, winner: 'B' }));
+    await assertSucceeds(updateDoc(doc(db, g2), { scoreA: 12, scoreB: 15, scoreA2: 10, scoreB2: 15, winner: 'B' }));
+  });
 });
 
 describe('โหมดทีม (ทีมคงที่ ผู้ชนะอยู่ต่อ)', () => {
@@ -648,6 +677,12 @@ describe('โหมดทีม (ทีมคงที่ ผู้ชนะอ�
   });
   it('anon แก้ winner ของเกมที่จบแล้วไม่ได้', async () => {
     await assertFails(updateDoc(doc(anon(), 'sessions/s1/games/g2'), { winner: 'A' }));
+  });
+  it('anon จบเกมโหมดทีมแบบเสมอ (2 เซ็ต 1–1, winner draw) ได้', async () => {
+    await assertSucceeds(endTeam(anon(), { winner: 'draw', scoreA: 15, scoreB: 12, scoreA2: 10, scoreB2: 15 }));
+  });
+  it('anon จบเกมโหมดทีม winner draw โดยไม่มี 2 เซ็ตไม่ได้', async () => {
+    await assertFails(endTeam(anon(), { winner: 'draw' }));
   });
 });
 

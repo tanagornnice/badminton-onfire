@@ -54,8 +54,8 @@ export async function createGame(sid, court, teamA, teamB, { teamAId = null, tea
 /**
  * จบเกม (ใครก็กดได้ — rules บังคับให้ทำครบใน batch เดียว)
  * game done + ปลดล็อกคอร์ท + 4 คน: ล้าง currentGame, waitSince = ตอนนี้ (กลับเข้าคิว)
- * @param {{score: {scoreA:number, scoreB:number}|null, winner: 'A'|'B'|null}|null} [result]
- *   score null = ไม่กรอกสกอร์; winner เขียนลงเกมเมื่อไม่เป็น null (โหมดทีมคงที่)
+ * @param {{score: {scoreA:number, scoreB:number, scoreA2?:number, scoreB2?:number}|null, winner: 'A'|'B'|'draw'|null}|null} [result]
+ *   score null = ไม่กรอกสกอร์; เซ็ต 2 เขียนเมื่อมี; winner เขียนลงเกมเมื่อไม่เป็น null (โหมดทีม / 'draw' = 2 เซ็ตเสมอ)
  */
 export function endGame(sid, game, uid, result = null) {
   const score = result?.score ?? null;
@@ -64,6 +64,7 @@ export function endGame(sid, game, uid, result = null) {
   b.update(gameRef(sid, game.id), {
     status: 'done', endedAt: serverTimestamp(), endedBy: uid,
     ...(score ? { scoreA: score.scoreA, scoreB: score.scoreB } : {}),
+    ...(score?.scoreA2 != null ? { scoreA2: score.scoreA2, scoreB2: score.scoreB2 } : {}),
     ...(winner ? { winner } : {}),
   });
   b.update(lockRef(sid, game.court), { gameId: null });
@@ -87,11 +88,13 @@ export function cancelGame(sid, game) {
 
 /**
  * admin แก้/เติม/ลบสกอร์ของเกมที่จบแล้ว (score null = ลบสกอร์)
- * winner: undefined = ไม่แตะ field winner; 'A'|'B' = เขียนพร้อมสกอร์ในการอัปเดตเดียวกัน
+ * เซ็ต 2: เขียนค่า หรือ null เมื่อ score ไม่มีเซ็ต 2 (ลบเซ็ต 2 ทิ้งได้)
+ * winner: undefined = ไม่แตะ field winner; 'A'|'B'|'draw'|null = เขียนพร้อมสกอร์ในการอัปเดตเดียวกัน
  */
 export function setScore(sid, gameId, score, winner = undefined) {
   return updateDoc(gameRef(sid, gameId), {
     ...(score ? { scoreA: score.scoreA, scoreB: score.scoreB } : { scoreA: null, scoreB: null }),
+    ...(score?.scoreA2 != null ? { scoreA2: score.scoreA2, scoreB2: score.scoreB2 } : { scoreA2: null, scoreB2: null }),
     ...(winner !== undefined ? { winner } : {}),
   });
 }

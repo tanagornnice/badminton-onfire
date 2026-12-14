@@ -1,6 +1,8 @@
 // สกอร์ + สถิติรายคน (phase 2 ข้อ 2) — pure, ไม่มี Firebase import, ทดสอบใน Node ได้
 // กติกา (ผู้ใช้อนุมัติ 2026-12-13):
-//   Q1 เกมละ 1 เซ็ต เก็บ scoreA / scoreB (จำนวนเต็ม 0..SCORE_MAX) ห้ามเสมอ → ผู้ชนะคิดจากแต้ม
+//   Q1 เซ็ต 1 เก็บ scoreA / scoreB (จำนวนเต็ม 0..SCORE_MAX) ห้ามแต้มเท่ากัน → ผู้ชนะคิดจากแต้ม
+//      (2026-12-14) เซ็ต 2 (ไม่บังคับ) เก็บ scoreA2 / scoreB2 กฎเดียวกัน — 2 เซ็ต: 2–0 ชนะ, 1–1 = เสมอ ('draw')
+//      %ชนะ = ชนะ ÷ (ชนะ + เสมอ + แพ้); แต้ม +/− รวมทุกเซ็ต
 //   Q2 ไม่บังคับกรอก — เกมที่ไม่มีสกอร์และไม่มี winner นับเป็นเกมที่เล่น แต่ไม่นับชนะ/แพ้ (โหมดทีมเลือก winner ได้)
 //   Q5 สถิติรวมไม่รวมแขก (id ขึ้นต้น 'guest_') — แขกเห็นเฉพาะสถิติในรอบนั้น
 //   นับเฉพาะเกมที่ status == 'done'
@@ -32,20 +34,54 @@ export function isValidScore(game) {
   return isScore(game?.scoreA) && isScore(game?.scoreB) && game.scoreA !== game.scoreB;
 }
 
-/** 'A' | 'B' | null (ไม่มีสกอร์) */
+/**
+ * แปลงช่องกรอกสกอร์ 1–2 เซ็ต (เซ็ตละกฎเดียวกับ parseScore)
+ * @param {[any, any]} set1
+ * @param {[any, any] | null} set2 ว่างทั้งคู่/null = ไม่มีเซ็ต 2
+ * @returns {{ok:true, score:{scoreA:number, scoreB:number, scoreA2?:number, scoreB2?:number}|null} | {ok:false, error:string}}
+ */
+export function parseSets(set1, set2) {
+  const noSet2 = !set2 || (blank(set2[0]) && blank(set2[1]));
+  const r1 = parseScore(set1[0], set1[1]);
+  if (!r1.ok) return r1;
+  if (noSet2) return r1;
+  if (!r1.score) return { ok: false, error: 'กรอกเซ็ตที่ 1 ก่อน' };
+  const r2 = parseScore(set2[0], set2[1]);
+  if (!r2.ok) return { ok: false, error: `เซ็ตที่ 2: ${r2.error}` };
+  return { ok: true, score: { ...r1.score, scoreA2: r2.score.scoreA, scoreB2: r2.score.scoreB } };
+}
+
+/** มีเซ็ต 2 ที่ใช้ได้ไหม (ต้องมีเซ็ต 1 ที่ใช้ได้ด้วย) */
+export function hasSet2(game) {
+  return isValidScore(game) && isScore(game?.scoreA2) && isScore(game?.scoreB2) && game.scoreA2 !== game.scoreB2;
+}
+
+/**
+ * ผลเกม: 2 เซ็ต → นับเซ็ต (1–1 = 'draw'); เซ็ตเดียว → ตามแต้ม; ไม่มีสกอร์ → game.winner ('A'|'B') หรือ null
+ * @returns {'A'|'B'|'draw'|null}
+ */
+export function gameResult(game) {
+  if (hasSet2(game)) {
+    const a = (game.scoreA > game.scoreB ? 1 : 0) + (game.scoreA2 > game.scoreB2 ? 1 : 0);
+    return a === 2 ? 'A' : a === 0 ? 'B' : 'draw';
+  }
+  const byScore = gameWinner(game);
+  if (byScore) return byScore;
+  return game?.winner === 'A' || game?.winner === 'B' ? game.winner : null;
+}
+
+/** 'A' | 'B' | null (ไม่มีสกอร์) — ดูเฉพาะเซ็ต 1 */
 export function gameWinner(game) {
   if (!isValidScore(game)) return null;
   return game.scoreA > game.scoreB ? 'A' : 'B';
 }
 
 /**
- * ผู้ชนะของเกม: สกอร์ถูกต้อง → จากสกอร์, ไม่งั้นใช้ game.winner ('A'|'B'), ไม่งั้น null
- * (gameWinner เดิมยังคิดจากสกอร์อย่างเดียว — scoreText ใช้)
+ * ผู้ชนะของเกม 'A'|'B'|null — เสมอ = null (โหมดทีม: ไม่มีผู้ครองคอร์ท → ออกทั้งคู่)
  */
 export function resultWinner(game) {
-  const byScore = gameWinner(game);
-  if (byScore) return byScore;
-  return game?.winner === 'A' || game?.winner === 'B' ? game.winner : null;
+  const r = gameResult(game);
+  return r === 'A' || r === 'B' ? r : null;
 }
 
 const isGuest = (id) => String(id).startsWith('guest_');
@@ -54,27 +90,32 @@ const isGuest = (id) => String(id).startsWith('guest_');
  * รวมสถิติรายคน
  * @param {Array} games games (จากรอบเดียวหรือหลายรอบรวมกัน)
  * @param {{excludeGuests?: boolean}} [opts]
- * @returns {Map<string, {games:number, scored:number, wins:number, losses:number, pointsFor:number, pointsAgainst:number}>}
+ * @returns {Map<string, {games:number, scored:number, wins:number, losses:number, draws:number, pointsFor:number, pointsAgainst:number}>}
  */
 export function playerStats(games, { excludeGuests = false } = {}) {
   const m = new Map();
   const get = (id) => {
-    if (!m.has(id)) m.set(id, { games: 0, scored: 0, wins: 0, losses: 0, pointsFor: 0, pointsAgainst: 0 });
+    if (!m.has(id)) m.set(id, { games: 0, scored: 0, wins: 0, losses: 0, draws: 0, pointsFor: 0, pointsAgainst: 0 });
     return m.get(id);
   };
   for (const g of games) {
     if (g.status !== 'done') continue;
-    const winner = resultWinner(g);
+    const result = gameResult(g);
     const hasScore = isValidScore(g); // แต้มบวกเฉพาะเมื่อมีสกอร์จริง
-    const sides = [['A', g.teamA || [], g.scoreA, g.scoreB], ['B', g.teamB || [], g.scoreB, g.scoreA]];
+    const two = hasSet2(g);
+    const ptsA = hasScore ? g.scoreA + (two ? g.scoreA2 : 0) : 0;
+    const ptsB = hasScore ? g.scoreB + (two ? g.scoreB2 : 0) : 0;
+    const sides = [['A', g.teamA || [], ptsA, ptsB], ['B', g.teamB || [], ptsB, ptsA]];
     for (const [side, team, mine, theirs] of sides) {
       for (const id of team) {
         if (excludeGuests && isGuest(id)) continue;
         const s = get(id);
         s.games += 1;
-        if (!winner) continue;
+        if (!result) continue;
         s.scored += 1;
-        if (winner === side) s.wins += 1; else s.losses += 1;
+        if (result === 'draw') s.draws += 1;
+        else if (result === side) s.wins += 1;
+        else s.losses += 1;
         if (hasScore) {
           s.pointsFor += mine;
           s.pointsAgainst += theirs;

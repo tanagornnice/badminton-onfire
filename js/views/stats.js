@@ -42,7 +42,7 @@ function podium(top, myId) {
     h('div', { class: 'pod-rank' }, `อันดับ ${rank}`),
     h('div', { class: 'pod-name', title: r.name }, r.name),
     h('div', { class: 'pod-pct' }, pct(r)),
-    h('div', { class: 'pod-wl' }, `ชนะ ${r.wins} · แพ้ ${r.losses}`));
+    h('div', { class: 'pod-wl' }, [`ชนะ ${r.wins}`, r.draws ? `เสมอ ${r.draws}` : null, `แพ้ ${r.losses}`].filter(Boolean).join(' · ')));
   return h('div', { class: 'podium' }, pod(top[1], 2), pod(top[0], 1), pod(top[2], 3));
 }
 
@@ -55,10 +55,10 @@ function statsList(rows, myId, startRank) {
         h('span', { class: 'sname' },
           r.id === myId ? h('strong', {}, r.name) : r.name,
           h('span', { class: 'bar', 'aria-hidden': 'true' }, h('i', { style: `width:${r.winRate ?? 0}%` }))),
-        h('span', { class: 'swl small muted', 'aria-label': `ชนะ ${r.wins} แพ้ ${r.losses}` }, `${r.wins}–${r.losses}`),
+        h('span', { class: 'swl small muted', 'aria-label': `ชนะ ${r.wins} เสมอ ${r.draws} แพ้ ${r.losses}` }, `${r.wins}–${r.draws}–${r.losses}`),
         h('strong', { class: 'spct' }, pct(r))),
       h('div', { class: 'sdetail small muted' }, detail(r)))),
-    h('p', { class: 'legend' }, 'ชนะ–แพ้ นับเกมที่กรอกสกอร์หรือเลือกทีมที่ชนะ · แตะแถวเพื่อดูจำนวนเกมและแต้ม +/−'));
+    h('p', { class: 'legend' }, 'ชนะ–เสมอ–แพ้ นับเกมที่กรอกสกอร์หรือเลือกทีมที่ชนะ · แตะแถวเพื่อดูจำนวนเกมและแต้ม +/−'));
 }
 
 /** สถิติทั้งหน้า: โพเดียม (เมื่อ 3 อันดับแรกชนะอย่างน้อยคนละ 1 เกม) + รายชื่อที่เหลือ */

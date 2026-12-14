@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseScore, isValidScore, gameWinner, resultWinner, playerStats, statsRows, sessionsInRange, SCORE_MAX,
+  parseSets, hasSet2, gameResult,
 } from '../js/stats.js';
 
 const G = (id, A, B, score = null, status = 'done') => ({
@@ -186,5 +187,74 @@ describe('sessionsInRange', () => {
   });
   it('เดือนที่ไม่มีรอบ → ว่าง', () => {
     assert.deepEqual(sessionsInRange(S, 'month', '2026-10-01'), []);
+  });
+});
+
+// ── 2 เซ็ต + เสมอ (2026-12-14) ──
+describe('parseSets', () => {
+  it('parseSets one set', () => {
+    assert.deepEqual(parseSets(['15', '12'], null), { ok: true, score: { scoreA: 15, scoreB: 12 } });
+  });
+  it('parseSets two sets', () => {
+    assert.deepEqual(parseSets(['15', '12'], ['10', '15']),
+      { ok: true, score: { scoreA: 15, scoreB: 12, scoreA2: 10, scoreB2: 15 } });
+  });
+  it('parseSets blank set2 ignored', () => {
+    assert.deepEqual(parseSets(['15', '12'], ['', '']), { ok: true, score: { scoreA: 15, scoreB: 12 } });
+  });
+  it('parseSets ไม่มีสกอร์ทั้งคู่ = null', () => {
+    assert.deepEqual(parseSets(['', ''], ['', '']), { ok: true, score: null });
+  });
+  it('parseSets set2 without set1', () => {
+    assert.deepEqual(parseSets(['', ''], ['15', '10']), { ok: false, error: 'กรอกเซ็ตที่ 1 ก่อน' });
+  });
+  it('parseSets set2 tie', () => {
+    const r = parseSets(['15', '12'], ['14', '14']);
+    assert.equal(r.ok, false);
+    assert.ok(r.error.startsWith('เซ็ตที่ 2: '), r.error);
+  });
+  it('parseSets set1 error ส่งต่อ', () => {
+    assert.equal(parseSets(['15', '15'], null).ok, false);
+  });
+});
+
+describe('gameResult / hasSet2', () => {
+  it('เซ็ตเดียว / 2 เซ็ต / ไม่มีสกอร์', () => {
+    assert.equal(gameResult({ scoreA: 15, scoreB: 12 }), 'A');
+    assert.equal(gameResult({ scoreA: 15, scoreB: 12, scoreA2: 10, scoreB2: 15 }), 'draw');
+    assert.equal(gameResult({ scoreA: 15, scoreB: 12, scoreA2: 15, scoreB2: 9 }), 'A');
+    assert.equal(gameResult({ scoreA: 3, scoreB: 15, scoreA2: 8, scoreB2: 15 }), 'B');
+    assert.equal(gameResult({ winner: 'B' }), 'B');
+    assert.equal(gameResult({}), null);
+  });
+  it('เซ็ต 2 ไม่ถูกต้อง (null/เท่ากัน) → ไม่นับเซ็ต 2', () => {
+    assert.equal(hasSet2({ scoreA: 15, scoreB: 12, scoreA2: null, scoreB2: null }), false);
+    assert.equal(hasSet2({ scoreA: 15, scoreB: 12, scoreA2: 9, scoreB2: 9 }), false);
+    assert.equal(hasSet2({ scoreA: 15, scoreB: 12, scoreA2: 9, scoreB2: 15 }), true);
+    assert.equal(gameResult({ scoreA: 15, scoreB: 12, scoreA2: null, scoreB2: null }), 'A');
+  });
+  it('resultWinner draw is null', () => {
+    assert.equal(resultWinner({ scoreA: 15, scoreB: 12, scoreA2: 10, scoreB2: 15, winner: 'draw' }), null);
+  });
+});
+
+describe('playerStats เสมอ', () => {
+  const G2 = (id, s) => ({ ...G(id, ['p1', 'p2'], ['p3', 'p4'], [s[0], s[1]]), scoreA2: s[2], scoreB2: s[3] });
+  it('playerStats draw', () => {
+    const st = playerStats([G2('g1', [15, 12, 10, 15])]);
+    assert.deepEqual(st.get('p1'), { games: 1, scored: 1, wins: 0, losses: 0, draws: 1, pointsFor: 25, pointsAgainst: 27 });
+    assert.deepEqual(st.get('p3'), { games: 1, scored: 1, wins: 0, losses: 0, draws: 1, pointsFor: 27, pointsAgainst: 25 });
+  });
+  it('legacy game unchanged', () => {
+    const st = playerStats([G('g1', ['p1', 'p2'], ['p3', 'p4'], [21, 18])]);
+    assert.deepEqual(st.get('p1'), { games: 1, scored: 1, wins: 1, losses: 0, draws: 0, pointsFor: 21, pointsAgainst: 18 });
+  });
+  it('statsRows winRate counts draws', () => {
+    const st = playerStats([
+      G('g1', ['p1', 'p2'], ['p3', 'p4'], [21, 18]),
+      G2('g2', [15, 12, 10, 15]),
+    ]);
+    const r = statsRows(st, new Map()).find((x) => x.id === 'p1');
+    assert.equal(r.winRate, 50);
   });
 });

@@ -58,6 +58,10 @@ describe('teamOf', () => {
 
 describe('courtHolders', () => {
   const teams = [T('A', 'Aa', 'Ab'), T('B', 'Ba', 'Bb'), T('C', 'Ca', 'Cb')];
+  it('courtHolders draw → no holder', () => {
+    const g = { ...G('g1', 1, 'A', 'B', 'draw', 1), scoreA: 15, scoreB: 12, scoreA2: 10, scoreB2: 15 };
+    assert.equal(courtHolders([g], teams).has(1), false);
+  });
   it('ชนะเกมล่าสุด → holder streak 1', () => {
     const h = courtHolders([G('g1', 1, 'A', 'B', 'A', 1)], teams);
     assert.deepEqual(h.get(1), { teamId: 'A', streak: 1 });

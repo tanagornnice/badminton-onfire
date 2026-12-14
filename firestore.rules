@@ -13,6 +13,7 @@ rules_version = '2';
 //  - แก้ได้เฉพาะ paidClaimedAt = เวลา server (แจ้ง) หรือ null (ยกเลิก), เฉพาะคนที่ต้องจ่าย และ admin ยังไม่ติ๊กจ่าย
 // Phase 2 ข้อ 2 (อนุมัติ 2026-12-13): สกอร์ games.scoreA / scoreB (int 0–99, ห้ามเสมอ, หรือ null ทั้งคู่ = ไม่กรอก)
 //  - สมาชิกกรอกได้เฉพาะตอนจบเกม (batch เดิม) / หลังจบแล้วแก้ได้เฉพาะ admin (รวมรอบที่ปิดแล้ว)
+//  - (2026-12-14) เซ็ต 2: scoreA2 / scoreB2 กฎเดียวกัน ต้องมีเซ็ต 1; winner 'draw' = 2 เซ็ตชนะกันคนละเซ็ต
 // Phase 2 ข้อ 4 (2026-12-13, ผู้ใช้ให้ทำ auto): หลายก๊วน
 //  - members / sessions มี field groupId; doc เดิมที่ไม่มี groupId = ก๊วนแรก 'main' (ไม่ต้องย้ายข้อมูล)
 //  - ตั้งค่าก๊วนแรกอยู่ที่ config/app (เดิม), ก๊วนอื่นอยู่ที่ groups/{gid}
@@ -56,15 +57,31 @@ service cloud.firestore {
     function scoreVal(v) { return v is int && v >= 0 && v <= 99; }
     // ต้องตรงกับ SCORE_MAX ใน js/stats.js
     function scoreOk(d) {
-      return (d.get('scoreA', null) == null && d.get('scoreB', null) == null)
-        || (scoreVal(d.get('scoreA', null)) && scoreVal(d.get('scoreB', null)) && d.scoreA != d.scoreB);
+      return ((d.get('scoreA', null) == null && d.get('scoreB', null) == null)
+        || (scoreVal(d.get('scoreA', null)) && scoreVal(d.get('scoreB', null)) && d.scoreA != d.scoreB))
+        && set2Ok(d);
     }
-    // โหมดทีม: winner ไม่มี/null หรือ 'A'|'B'; ถ้ามีสกอร์ด้วยต้องตรงกัน (A ชนะ ⇔ scoreA > scoreB)
+    // เซ็ต 2 (2026-12-14): ไม่มีทั้งคู่ หรือ มีเซ็ต 1 + แต้มถูกต้องและไม่เท่ากัน
+    function set2Ok(d) {
+      return (d.get('scoreA2', null) == null && d.get('scoreB2', null) == null)
+        || (d.get('scoreA', null) != null
+            && scoreVal(d.get('scoreA2', null)) && scoreVal(d.get('scoreB2', null)) && d.scoreA2 != d.scoreB2);
+    }
+    function hasSet1(d) { return d.get('scoreA', null) != null && d.get('scoreB', null) != null; }
+    function hasSet2(d) { return d.get('scoreA2', null) != null && d.get('scoreB2', null) != null; }
+    // ผลนับเซ็ต (ใช้เมื่อมี 2 เซ็ต): A ชนะทั้ง 2 / B ชนะทั้ง 2 / อย่างละเซ็ต
+    function aWonBoth(d) { return d.scoreA > d.scoreB && d.scoreA2 > d.scoreB2; }
+    function bWonBoth(d) { return d.scoreA < d.scoreB && d.scoreA2 < d.scoreB2; }
+    // โหมดทีม: winner ไม่มี/null หรือ 'A'|'B'|'draw'
+    //   ไม่มีสกอร์ → 'A'|'B' ; เซ็ตเดียว → 'A'|'B' ตรงแต้ม ; 2 เซ็ต → ตรงผลนับเซ็ต ('draw' = 1–1)
     function winnerOk(d) {
       return d.get('winner', null) == null
-        || (d.winner in ['A', 'B']
-            && (d.get('scoreA', null) == null || d.get('scoreB', null) == null
-                || (d.winner == 'A') == (d.scoreA > d.scoreB)));
+        || (!hasSet1(d) && d.winner in ['A', 'B'])
+        || (hasSet1(d) && !hasSet2(d) && d.winner in ['A', 'B'] && (d.winner == 'A') == (d.scoreA > d.scoreB))
+        || (hasSet1(d) && hasSet2(d)
+            && ((d.winner == 'A' && aWonBoth(d))
+                || (d.winner == 'B' && bWonBoth(d))
+                || (d.winner == 'draw' && !aWonBoth(d) && !bWonBoth(d))));
     }
     function validNote() {
       return request.resource.data.note is string && request.resource.data.note.size() <= 30;
@@ -214,13 +231,13 @@ service cloud.firestore {
           signedIn() && sessionOpen(sid)
           && resource.data.status == 'playing'
           && request.resource.data.status == 'done'
-          && changedOnly(['status','endedAt','endedBy','scoreA','scoreB','winner'])
+          && changedOnly(['status','endedAt','endedBy','scoreA','scoreB','scoreA2','scoreB2','winner'])
           && request.resource.data.endedAt == request.time
           && request.resource.data.endedBy == request.auth.uid
           // โหมดทีม: เกมที่มี teamAId ต้องระบุผู้ชนะตอนจบ
           && (get(sessionPath(sid)).data.get('queueMode', 'rotate') != 'teams'
               || resource.data.get('teamAId', null) == null
-              || request.resource.data.get('winner', null) in ['A', 'B'])
+              || request.resource.data.get('winner', null) in ['A', 'B', 'draw'])
           && getAfter(/databases/$(db)/documents/sessions/$(sid)/courtLocks/$(string(resource.data.court))).data.gameId == null
         ));
       }

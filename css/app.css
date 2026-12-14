@@ -560,3 +560,6 @@ body.has-tabbar #toasts { bottom: calc(108px + env(safe-area-inset-bottom)); }
 }
 .player-chip.selected { background: var(--shuttle); border-color: #e0b800; color: var(--shuttle-ink); font-weight: 700; }
 .team-preview { background: var(--court-soft); }
+/* 2 เซ็ต (2026-12-14): หัวเซ็ตเหนือป้ายคะแนน */
+.set-title { font-weight: 700; font-size: 0.9rem; color: var(--court-deep); }
+.score-dialog [hidden] { display: none !important; }
