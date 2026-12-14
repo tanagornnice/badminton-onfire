@@ -131,7 +131,7 @@ describe('playerStats', () => {
 });
 
 describe('statsRows', () => {
-  it('ใส่ชื่อ + %ชนะ + ส่วนต่างแต้ม แล้วเรียง ชนะ → %ชนะ → เกม → ชื่อ', () => {
+  it('ใส่ชื่อ + %ชนะ + ส่วนต่างแต้ม แล้วเรียง %ชนะ → ชนะ → เกม → ชื่อ', () => {
     const games = [
       G('g1', ['a', 'b'], ['c', 'd'], [21, 18]),
       G('g2', ['a', 'c'], ['b', 'd'], [15, 21]),
@@ -146,6 +146,18 @@ describe('statsRows', () => {
     assert.equal(b.winRate, 100);
     assert.equal(b.diff, 9);
     assert.equal(rows.find((r) => r.id === 'c').winRate, 0);
+  });
+  it('เรียง %ชนะ ก่อนจำนวนชนะ (2026-12-14)', () => {
+    // x: ชนะ 2 แพ้ 2 (50%) / y: ชนะ 1 (100%) / z: ชนะ 1 เสมอ 1 (50%) → y, x (ชนะมากกว่า z), z
+    const games = [
+      G('g1', ['x', 'p'], ['q', 'r'], [21, 10]), G('g2', ['x', 'p'], ['q', 'r'], [21, 10]),
+      G('g3', ['x', 'p'], ['q', 'r'], [10, 21]), G('g4', ['x', 'p'], ['q', 'r'], [10, 21]),
+      G('g5', ['y', 's'], ['t', 'u'], [21, 10]),
+      G('g6', ['z', 'v'], ['w', 'k'], [21, 10]),
+      { ...G('g7', ['z', 'v'], ['w', 'k'], [15, 12]), scoreA2: 10, scoreB2: 15 },
+    ];
+    const ids = statsRows(playerStats(games), new Map()).map((r) => r.id).filter((id) => ['x', 'y', 'z'].includes(id));
+    assert.deepEqual(ids, ['y', 'x', 'z']);
   });
   it('ยังไม่มีเกมที่มีสกอร์ → winRate null และอยู่ท้าย', () => {
     const games = [G('g1', ['a', 'b'], ['c', 'd'], [21, 18]), G('g2', ['e', 'f'], ['g', 'h'])];

@@ -1,7 +1,7 @@
 // แสดงรายชื่อ confirmed / waitlist ของรอบ (ใช้ทั้งหน้าสมาชิกและหน้า admin)
 import { h } from '../dom.js';
 import { splitRoster } from '../roster.js';
-import { LEVELS } from '../validate.js';
+import { LEVELS, LEVEL_NAMES } from '../validate.js';
 import { formatThaiDate, formatTime, courtCount } from '../line-text.js';
 import { icon } from '../icons.js';
 
@@ -13,6 +13,11 @@ const ONSITE = { arrived: ['pin', 'มาแล้ว'], resting: ['coffee', '�
 export function sessionSummary(session) {
   return `${formatThaiDate(session.date)} ${formatTime(session.startTime)}–${formatTime(session.endTime)}`
     + ` · ${session.venue} · ${courtCount(session).text}`;
+}
+
+/** บรรทัดอธิบายตัวย่อระดับมือ (BG/N/S) — ใช้ใต้รายชื่อทุกหน้าที่โชว์ badge */
+export function levelLegend() {
+  return h('p', { class: 'legend' }, 'ระดับมือ: ' + Object.entries(LEVELS).map(([v, l]) => `${l} = ${LEVEL_NAMES[v]}`).join(' · '));
 }
 
 /**
@@ -47,6 +52,7 @@ export function rosterView(entries, capacity, opts = {}) {
       confirmed.length
         ? h('ol', { class: 'list roster-list' }, confirmed.map(row))
         : h('p', { class: 'muted' }, 'ยังไม่มีคนลงชื่อ'),
+      confirmed.length || waitlist.length ? levelLegend() : null,
     ),
     waitlist.length
       ? h('div', { class: 'card' },

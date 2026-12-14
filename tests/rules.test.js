@@ -681,6 +681,17 @@ describe('โหมดทีม (ทีมคงที่ ผู้ชนะอ�
   it('anon จบเกมโหมดทีมแบบเสมอ (2 เซ็ต 1–1, winner draw) ได้', async () => {
     await assertSucceeds(endTeam(anon(), { winner: 'draw', scoreA: 15, scoreB: 12, scoreA2: 10, scoreB2: 15 }));
   });
+  it('admin แก้เกมทีมที่เสมอ กลับเป็นเซ็ตเดียว / ไม่มีสกอร์ พร้อม winner ใหม่ได้', async () => {
+    const db = owner();
+    const g = doc(db, 'sessions/s1/games/g2');
+    await assertSucceeds(updateDoc(g, { scoreA: 15, scoreB: 12, scoreA2: 10, scoreB2: 15, winner: 'draw' }));
+    await assertSucceeds(updateDoc(g, { scoreA: 15, scoreB: 12, scoreA2: null, scoreB2: null, winner: 'A' }));
+    await assertSucceeds(updateDoc(g, { scoreA: 15, scoreB: 12, scoreA2: 10, scoreB2: 15, winner: 'draw' }));
+    await assertSucceeds(updateDoc(g, { scoreA: null, scoreB: null, scoreA2: null, scoreB2: null, winner: 'B' }));
+    // ลบเซ็ต 2 แต่ค้าง 'draw' ไว้ไม่ได้
+    await assertSucceeds(updateDoc(g, { scoreA: 15, scoreB: 12, scoreA2: 10, scoreB2: 15, winner: 'draw' }));
+    await assertFails(updateDoc(g, { scoreA: 15, scoreB: 12, scoreA2: null, scoreB2: null }));
+  });
   it('anon จบเกมโหมดทีม winner draw โดยไม่มี 2 เซ็ตไม่ได้', async () => {
     await assertFails(endTeam(anon(), { winner: 'draw' }));
   });

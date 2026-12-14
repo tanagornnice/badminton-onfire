@@ -83,7 +83,8 @@ export function adminQueueView(outlet, { sid }) {
         h('span', { class: 'pill ok' }, [icon('clock'), `กำลังเล่น · ${elapsed(game.startedAt)}`])),
       courtDiagram({ teamA: game.teamA, teamB: game.teamB, nameOf: (id) => nameOf(q, id) }),
       session.queueMode === 'teams' ? playingHolderNote(game, session.teams || [], games, (id) => nameOf(q, id)) : null,
-      h('div', { class: 'row' },
+      // จบเกม (ซ้าย) กับ ยกเลิกเกม (ชิดขวา) แยกห่างกัน — กันกดผิด
+      h('div', { class: 'row between' },
         btn([icon('check'), 'จบเกม'], async () => {
           const ans = await askScore({
             title: `จบเกมคอร์ท ${game.court}`, teamA: team(q, game.teamA), teamB: team(q, game.teamB), okLabel: [icon('check'), 'จบเกม'],

@@ -9,9 +9,9 @@ import { buildQueue, freeCourts } from '../queue-state.js';
 import { suggestNextGame } from '../pairing.js';
 import { endGame, gameErrorMessage } from '../games.js';
 import { toMillis } from '../roster.js';
-import { LEVELS, LEVEL_NAMES } from '../validate.js';
+import { LEVELS } from '../validate.js';
 import { getMyMemberId } from '../me.js';
-import { sessionSummary } from './roster.js';
+import { sessionSummary, levelLegend } from './roster.js';
 import { askScore, gameHistory } from './score.js';
 import { courtDiagram } from './court.js';
 import { icon } from '../icons.js';
@@ -216,7 +216,7 @@ export function queueView(outlet, { sid }) {
             h('span', { class: 'muted small' }, `${p.gamesPlayed} เกม · รอ ${minutesSince(p.waitSince)} นาที`))))
         : h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'ไม่มีคนรอ'),
       q.available.length
-        ? h('p', { class: 'legend' }, 'ระดับมือ: ' + Object.entries(LEVELS).map(([v, l]) => `${l} = ${LEVEL_NAMES[v]}`).join(' · '))
+        ? levelLegend()
         : null,
       q.resting.length
         ? h('p', { class: 'muted small', style: 'margin:8px 0 0' }, [icon('coffee'), `พัก: ${q.resting.map((p) => p.name).join(', ')}`])

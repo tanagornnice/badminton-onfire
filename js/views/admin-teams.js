@@ -3,7 +3,7 @@
 import { db, doc, updateDoc } from '../firebase.js';
 import { h, toast } from '../dom.js';
 import { createGame } from '../games.js';
-import { pairTeams, teamOf, teamState, swapPlayers, applyTeamPicks, gameTeamIds } from '../team-queue.js';
+import { pairTeams, teamOf, teamState, teamStateRank, swapPlayers, applyTeamPicks, gameTeamIds } from '../team-queue.js';
 import { LEVELS } from '../validate.js';
 import { teamLabel, holderText, teamStatePill, teamGamesText } from './teams.js';
 import { icon } from '../icons.js';
@@ -114,8 +114,10 @@ export function createTeamsPanel({ sid, run, btn, redraw, toggleCourt }) {
     const visible = new Set([...teams.flatMap((t) => t.players), ...tq.unpaired]);
     selected = selected.filter((id) => visible.has(id));
 
-    const rows = teams.map((t) => {
-      const st = teamState(t, tq, games);
+    // เรียงตามสถานะ/ลำดับคิว (ไม่ใช่ลำดับที่สร้างทีม) — อ่านจากบนลงล่างได้เลยว่าใครถัดไป
+    const ordered = teams.map((t) => ({ t, st: teamState(t, tq, games) }))
+      .sort((a, b) => teamStateRank(a.st) - teamStateRank(b.st));
+    const rows = ordered.map(({ t, st }) => {
       return h('li', { class: 'team-row' },
         h('div', { class: 'row' }, chip(ctx, t.players[0]), h('span', { class: 'muted' }, '+'), chip(ctx, t.players[1])),
         h('div', { class: 'row between' },
@@ -152,7 +154,8 @@ export function createTeamsPanel({ sid, run, btn, redraw, toggleCourt }) {
         h('strong', {}, `รอคู่ (${tq.unpaired.length})`),
         unpaired.length ? h('div', { class: 'row' }, unpaired) : h('p', { class: 'muted small', style: 'margin:0' }, 'ไม่มีคนรอคู่'),
         h('div', { class: 'row' },
-          btn('แบ่งทีม', () => autoPair(ctx), 'btn'),
+          // รองจาก "ยืนยัน" ของคอร์ท — ไม่ใช่ปุ่มหลักของหน้า
+          btn('แบ่งทีม', () => autoPair(ctx)),
           canPair ? btn(`จับคู่ ${nameOf(selected[0])} + ${nameOf(selected[1])}`, () => pairSelected(ctx)) : null),
         previewBox));
   }

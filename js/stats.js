@@ -127,7 +127,7 @@ export function playerStats(games, { excludeGuests = false } = {}) {
 }
 
 /**
- * แถวสำหรับตารางสถิติ เรียง: ชนะมากสุด → %ชนะ → เกมมากสุด → ชื่อ
+ * แถวสำหรับตารางสถิติ เรียง: %ชนะ → ชนะมากสุด → เกมมากสุด → ชื่อ (ผู้ใช้เลือก 2026-12-14)
  * @param {Map} stats ผลจาก playerStats
  * @param {Map<string,string>} names entryId/memberId → ชื่อ
  */
@@ -140,8 +140,8 @@ export function statsRows(stats, names) {
     diff: s.pointsFor - s.pointsAgainst,
   }));
   const rate = (r) => (r.winRate == null ? -1 : r.winRate);
-  return rows.sort((x, y) => y.wins - x.wins
-    || rate(y) - rate(x)
+  return rows.sort((x, y) => rate(y) - rate(x)
+    || y.wins - x.wins
     || y.games - x.games
     || x.name.localeCompare(y.name, 'th'));
 }

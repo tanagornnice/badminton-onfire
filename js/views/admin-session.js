@@ -247,7 +247,7 @@ export function adminSessionView(outlet, { sid }) {
     }
     return h('div', { class: 'card stack' },
       h('strong', {}, 'รูปแบบจัดคิว'),
-      ...MODES.map(([value, label]) => h('label', { class: 'row' },
+      ...MODES.map(([value, label]) => h('label', { class: 'row mode-choice' },
         h('input', {
           type: 'radio', name: 'queueMode', value, checked: value === current,
           // เขียนไม่สำเร็จ → วาดใหม่ให้ radio กลับไปค่าเดิม

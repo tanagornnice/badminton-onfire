@@ -18,7 +18,8 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, requireWi
     let winner = requireWinner && (initial.winner === 'A' || initial.winner === 'B') ? initial.winner : null;
     let two = initial.scoreA2 != null && initial.scoreB2 != null;
     const err = h('p', { class: 'error small', style: 'margin:0', role: 'alert', hidden: true });
-    const hint = h('p', { class: 'muted small center', style: 'margin:0' });
+    const hint = h('p', { class: 'muted small center', style: 'margin:0' }); // ใต้เซ็ต 1 (เซ็ตเดียว)
+    const resultLine = h('p', { class: 'muted small center', style: 'margin:0' }); // ใต้เซ็ต 2: ผลรวม 2 เซ็ต
 
     const clamp = (n) => Math.min(SCORE_MAX, Math.max(0, n));
     const num = (input) => (/^\d+$/.test(input.value.trim()) ? Number(input.value.trim()) : 0);
@@ -50,14 +51,25 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, requireWi
         }
         pickA.disabled = twoSets;
         pickB.disabled = twoSets;
+        pickLabel.textContent = twoSets ? 'ทีมที่ชนะ — คิดจากผล 2 เซ็ตให้แล้ว' : 'ทีมที่ชนะ';
         paintPick();
       }
       set2Btn.hidden = two;
       set2Wrap.hidden = !two;
       title1.hidden = !two;
-      if (twoSets) hint.textContent = res === 'draw' ? 'ผล: เสมอ 1–1' : `ผล: ${label(res)} ชนะ 2–0`;
-      else if (num(b1.a.input) === 0 && num(b1.b.input) === 0) hint.textContent = '0–0 = จบเกมโดยไม่บันทึกสกอร์';
-      else hint.textContent = two ? 'กรอกแต้มเซ็ตที่ 2 · 0–0 = เล่นเซ็ตเดียว' : 'เกมละ 1 เซ็ต · แตะตัวเลขเพื่อพิมพ์เองได้';
+      const set1Blank = num(b1.a.input) === 0 && num(b1.b.input) === 0;
+      hint.textContent = set1Blank ? '0–0 = จบเกมโดยไม่บันทึกสกอร์' : 'แตะตัวเลขเพื่อพิมพ์เองได้';
+      hint.hidden = two && !set1Blank;
+      if (twoSets) {
+        resultLine.textContent = res === 'draw'
+          ? `ผล: เสมอ 1–1${requireWinner ? ' · ทั้งสองทีมออกจากคอร์ท' : ''}`
+          : `ผล: ${label(res)} ชนะ 2–0`;
+      } else resultLine.textContent = 'เซ็ตที่ 2 เป็น 0–0 = เล่นเซ็ตเดียว';
+      // บอกทันทีเมื่อกรอกเซ็ต 2 แต่เซ็ต 1 ยังว่าง (ไม่รอกดยืนยัน)
+      if (two && set1Blank && (num(b2.a.input) > 0 || num(b2.b.input) > 0)) {
+        err.textContent = 'กรอกเซ็ตที่ 1 ก่อน';
+        err.hidden = false;
+      }
     };
 
     // ฝั่งหนึ่งของป้ายคะแนน: ชื่อทีม / ตัวเลขใหญ่ (พิมพ์ได้) / ปุ่ม − +
@@ -92,6 +104,7 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, requireWi
       class: 'btn secondary', type: 'button', 'aria-pressed': 'false', style: 'flex:1; min-width:0',
       onclick: () => { winner = w; paintPick(); err.hidden = true; }, // เลือกเอง: ไม่ sync กับสกอร์ (ถ้าขัดจะ error ตอนยืนยัน)
     }, teamLabel);
+    const pickLabel = h('span', { class: 'muted small' }, 'ทีมที่ชนะ');
     const pickA = pick('A', teamA);
     const pickB = pick('B', teamB);
     const b1 = board(initial.scoreA, initial.scoreB, 1);
@@ -100,7 +113,7 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, requireWi
 
     const set2Btn = h('button', {
       class: 'btn small secondary set2-add', type: 'button',
-      onclick: () => { two = true; refresh(); b2.a.input.focus(); },
+      onclick: () => { two = true; refresh(); }, // ไม่ focus ช่องตัวเลข — คีย์บอร์ดมือถือจะบังปุ่ม +/−
     }, '+ เซ็ตที่ 2');
     const set2Wrap = h('div', { class: 'stack', style: 'gap:6px' },
       h('div', { class: 'row between' },
@@ -109,7 +122,8 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, requireWi
           class: 'btn small secondary', type: 'button',
           onclick: () => { two = false; b2.a.input.value = '0'; b2.b.input.value = '0'; refresh(); },
         }, 'ลบเซ็ตที่ 2')),
-      b2.el);
+      b2.el,
+      resultLine);
 
     const submit = (e) => {
       e.preventDefault();
@@ -137,11 +151,11 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, requireWi
         h('strong', {}, title),
         title1,
         b1.el,
+        hint,
         set2Btn,
         set2Wrap,
-        hint,
         requireWinner ? h('div', { class: 'stack', style: 'gap:6px' },
-          h('span', { class: 'muted small' }, 'ทีมที่ชนะ'),
+          pickLabel,
           h('div', { class: 'row' }, pickA, pickB)) : null,
         err,
         h('div', { class: 'row' },

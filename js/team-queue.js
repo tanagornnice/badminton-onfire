@@ -184,6 +184,17 @@ export function teamState(team, tq, games) {
   return { kind: 'unready' };
 }
 
+/**
+ * ค่าสำหรับเรียงรายการทีม (น้อย = ก่อน): กำลังเล่น (ตามคอร์ท) → ครองคอร์ท → รอคิว (ตามลำดับ) → ไม่พร้อม
+ * @param {ReturnType<typeof teamState>} st
+ */
+export function teamStateRank(st) {
+  if (st.kind === 'playing') return st.court;
+  if (st.kind === 'holder') return 1000 + st.court;
+  if (st.kind === 'waiting') return 2000 + st.pos;
+  return 9000;
+}
+
 /** จำนวนเกมที่จบแล้วของทีมนี้ (นับจาก teamAId/teamBId) */
 export function teamGamesPlayed(teamId, games) {
   return games.filter((g) => g.status === 'done' && (g.teamAId === teamId || g.teamBId === teamId)).length;

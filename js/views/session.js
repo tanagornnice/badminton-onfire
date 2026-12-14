@@ -254,10 +254,20 @@ export function sessionView(outlet, { sid }) {
           class: 'btn small secondary', type: 'button', onclick: () => { picking = true; drawAll(); },
         }, 'ไม่ใช่ฉัน / เปลี่ยนชื่อ');
 
-    if (!me || !me.active) {
+    if (me && !me.active) {
       return h('div', { class: 'card stack' },
-        h('p', { class: 'error', style: 'margin:0' }, me ? `"${me.name}" ถูกปิดใช้งาน — ติดต่อ admin` : 'ไม่พบชื่อที่เลือกไว้'),
+        h('p', { class: 'error', style: 'margin:0' }, `"${me.name}" ถูกปิดใช้งาน — ติดต่อ admin`),
         line === 'ready' ? null : changeBtn);
+    }
+    // ชื่อที่จำไว้ไม่อยู่ในก๊วนนี้ (ถูกลบ / เปลี่ยนก๊วน) — ไม่ใช่ error ของผู้ใช้: ชวนเลือกชื่อใหม่
+    if (!me) {
+      return h('div', { class: 'card stack' },
+        h('p', { style: 'margin:0' }, line === 'ready'
+          ? 'ชื่อที่ผูกกับ LINE ไม่อยู่ในรายชื่อก๊วนนี้ — ติดต่อ admin ให้เพิ่มชื่อ'
+          : 'ยังไม่รู้ว่าคุณคือใครในก๊วนนี้ — เลือกชื่อของคุณก่อนลงชื่อ'),
+        line === 'ready' ? null : h('button', {
+          class: 'btn', type: 'button', onclick: () => { picking = true; drawAll(); },
+        }, 'เลือกชื่อของคุณ'));
     }
 
     const entry = entries.find((e) => e.id === me.id);

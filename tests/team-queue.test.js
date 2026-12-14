@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MAX_STREAK, pairTeams, teamOf, courtHolders, teamQueue, suggestTeamGames,
-  teamState, teamGamesPlayed, swapPlayers, applyTeamPicks, gameTeamIds,
+  teamState, teamGamesPlayed, swapPlayers, applyTeamPicks, gameTeamIds, teamStateRank,
 } from '../js/team-queue.js';
 
 const T = (id, a, b) => ({ id, players: [a, b] });
@@ -351,5 +351,16 @@ describe('suggestTeamGames: คอร์ทที่มีผู้ครอง�
     const out = suggestTeamGames([1, 2], tq);
     assert.deepEqual(out.map((s) => s.court), [1, 2]);
     assert.equal(out[1].teamA.id, 'H');
+  });
+});
+
+describe('teamStateRank (เรียงรายการทีมหน้า admin)', () => {
+  it('กำลังเล่น → ครองคอร์ท → รอคิวตามลำดับ → ไม่พร้อม', () => {
+    const r = [
+      { kind: 'unready' }, { kind: 'waiting', pos: 2 }, { kind: 'holder', court: 1, streak: 1 },
+      { kind: 'waiting', pos: 1 }, { kind: 'playing', court: 2 }, { kind: 'playing', court: 1 },
+    ].map((st, i) => ({ i, k: teamStateRank(st) }))
+      .sort((a, b) => a.k - b.k).map((x) => x.i);
+    assert.deepEqual(r, [5, 4, 2, 3, 1, 0]);
   });
 });

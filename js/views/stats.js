@@ -49,6 +49,9 @@ function podium(top, myId) {
 /** รายชื่อ + แถบ %ชนะ — แตะแถวเพื่อดูรายละเอียด */
 function statsList(rows, myId, startRank) {
   return h('div', { class: 'card stat-list' },
+    // หัวคอลัมน์ — ให้ "1–1–0" อ่านเป็น ชนะ–เสมอ–แพ้ ไม่ใช่สกอร์
+    h('div', { class: 'srow-head small muted', 'aria-hidden': 'true' },
+      h('span', {}, ''), h('span', {}, 'ชื่อ'), h('span', {}, 'ชนะ–เสมอ–แพ้'), h('span', {}, '%ชนะ')),
     rows.map((r, i) => h('details', { class: `srow${r.id === myId ? ' me' : ''}` },
       h('summary', {},
         h('span', { class: 'srank muted' }, String(startRank + i)),
@@ -72,7 +75,7 @@ function statsBody(rows, myId) {
 }
 
 const footnote = () => h('p', { class: 'muted small' },
-  'เกมละ 1 เซ็ต · เกมที่ไม่มีทั้งสกอร์และผู้ชนะ นับใน "เกม" แต่ไม่นับชนะ/แพ้ · แต้ม +/− นับเฉพาะเกมที่กรอกสกอร์ · เรียงตาม ชนะ → %ชนะ → จำนวนเกม');
+  'เกมละ 1–2 เซ็ต (ชนะคนละเซ็ต = เสมอ) · เกมที่ไม่มีทั้งสกอร์และผู้ชนะ นับใน "เกม" แต่ไม่นับชนะ/เสมอ/แพ้ · แต้ม +/− รวมทุกเซ็ตของเกมที่กรอกสกอร์ · เรียงตาม %ชนะ → ชนะ → จำนวนเกม');
 
 /** สถิติรวม: เดือนนี้ / ทั้งหมด (ไม่รวมแขก) */
 export function statsView(outlet, { range = 'month', gid }) {
