@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseScore, isValidScore, gameWinner, resultWinner, playerStats, statsRows, sessionsInRange, SCORE_MAX,
-  parseSets, hasSet2, gameResult,
+  parseSets, hasSet2, gameResult, sessionResultLine, shuttleUsageLine,
 } from '../js/stats.js';
 
 const G = (id, A, B, score = null, status = 'done') => ({
@@ -268,5 +268,52 @@ describe('playerStats เสมอ', () => {
     ]);
     const r = statsRows(st, new Map()).find((x) => x.id === 'p1');
     assert.equal(r.winRate, 50);
+  });
+});
+
+describe('sessionResultLine (สรุปผลเล่นท้ายข้อความเก็บเงิน, 2026-12-14)', () => {
+  const names = new Map([['p1', 'ผู้เล่น1'], ['p2', 'ผู้เล่น2'], ['p3', 'ผู้เล่น3'], ['p4', 'ผู้เล่น4'], ['p5', 'ผู้เล่น5']]);
+  const W = (id, A, B, winner) => ({ id, court: 1, teamA: A, teamB: B, status: 'done', winner });
+  it('ไม่มีเกมจบ → null', () => {
+    assert.equal(sessionResultLine([], names), null);
+    assert.equal(sessionResultLine([{ ...W('g', ['p1', 'p2'], ['p3', 'p4'], 'A'), status: 'playing' }], names), null);
+  });
+  it('ไม่มีผลแพ้ชนะ → บอกแค่จำนวนเกม', () => {
+    assert.equal(sessionResultLine([W('g1', ['p1', 'p2'], ['p3', 'p4'], null)], names), 'เล่น 1 เกม');
+  });
+  it('คนชนะมากสุด (เสมอกันได้หลายคน)', () => {
+    const games = [
+      W('g1', ['p1', 'p2'], ['p3', 'p4'], 'A'),
+      W('g2', ['p1', 'p3'], ['p2', 'p5'], 'A'),
+      W('g3', ['p2', 'p4'], ['p1', 'p5'], 'A'),
+    ];
+    assert.equal(sessionResultLine(games, names), 'เล่น 3 เกม · ชนะเยอะสุด: ผู้เล่น1, ผู้เล่น2 (2)');
+  });
+  it('ชื่อหายไป → ใช้ id; มากกว่า 3 คน → "และอีก N คน"', () => {
+    const games = [W('g1', ['p1', 'p2'], ['p3', 'p4'], 'A'), W('g2', ['p3', 'p4'], ['p5', 'x9'], 'A')];
+    assert.equal(sessionResultLine(games, names), 'เล่น 2 เกม · ชนะเยอะสุด: ผู้เล่น1, ผู้เล่น2, ผู้เล่น3 และอีก 1 คน (1)');
+  });
+});
+
+describe('shuttleUsageLine (ยอดลูกต่อช่วงเวลา, 2026-12-14)', () => {
+  const closed = (shuttleCount) => ({ status: 'closed', shuttleCount });
+  it('ไม่มีรอบปิดที่มีจำนวนลูก → null', () => {
+    assert.equal(shuttleUsageLine([]), null);
+    assert.equal(shuttleUsageLine([{ status: 'open', shuttleCount: 5 }]), null);
+    assert.equal(shuttleUsageLine([closed(null), closed(undefined)]), null);
+  });
+  it('รวมเฉพาะรอบปิด + เฉลี่ยทศนิยม 1 ตำแหน่ง', () => {
+    assert.equal(shuttleUsageLine([closed(10), closed(7), { status: 'open', shuttleCount: 99 }]),
+      'ใช้ลูก 17 ลูก (จาก 2 รอบที่ปิดแล้ว) · เฉลี่ย 8.5 ลูก/รอบ');
+  });
+  it('เฉลี่ยลงตัวไม่มีทศนิยม', () => {
+    assert.equal(shuttleUsageLine([closed(10), closed(12)]), 'ใช้ลูก 22 ลูก (จาก 2 รอบที่ปิดแล้ว) · เฉลี่ย 11 ลูก/รอบ');
+  });
+  it('นับรอบที่ใช้ 0 ลูก แต่ข้ามค่าที่ไม่ใช่ตัวเลข/ติดลบ', () => {
+    assert.equal(shuttleUsageLine([closed(0), closed(9), closed('x'), closed(-3)]),
+      'ใช้ลูก 9 ลูก (จาก 2 รอบที่ปิดแล้ว) · เฉลี่ย 4.5 ลูก/รอบ');
+  });
+  it('จำนวนมากใส่คอมมา', () => {
+    assert.equal(shuttleUsageLine([closed(600), closed(600)]), 'ใช้ลูก 1,200 ลูก (จาก 2 รอบที่ปิดแล้ว) · เฉลี่ย 600 ลูก/รอบ');
   });
 });

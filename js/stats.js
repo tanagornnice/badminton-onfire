@@ -159,3 +159,38 @@ export function sessionsInRange(sessions, range, today) {
     .filter((s) => range === 'all' || s.date.slice(0, 7) === month)
     .sort((a, b) => `${b.date} ${b.startTime || ''}`.localeCompare(`${a.date} ${a.startTime || ''}`));
 }
+
+/**
+ * บรรทัดสรุปผลเล่นของรอบ (ต่อท้ายข้อความเก็บเงินที่ส่ง LINE)
+ * "เล่น N เกม · ชนะเยอะสุด: ชื่อ, ชื่อ (W)" — ไม่มีเกมจบ → null; ไม่มีใครชนะ → แค่จำนวนเกม
+ * @param {Array} games  games ของรอบ
+ * @param {Map<string,string>} names  id → ชื่อ
+ */
+export function sessionResultLine(games, names) {
+  const done = games.filter((g) => g.status === 'done').length;
+  if (!done) return null;
+  const head = `เล่น ${done} เกม`;
+  const rows = [...playerStats(games)].map(([id, s]) => ({ name: names.get(id) || id, wins: s.wins }));
+  const top = Math.max(0, ...rows.map((r) => r.wins));
+  if (!top) return head;
+  const best = rows.filter((r) => r.wins === top).map((r) => r.name).sort((a, b) => a.localeCompare(b, 'th'));
+  const shown = best.length > 3 ? `${best.slice(0, 3).join(', ')} และอีก ${best.length - 3} คน` : best.join(', ');
+  return `${head} · ชนะเยอะสุด: ${shown} (${top})`;
+}
+
+/**
+ * บรรทัดยอดลูกขนไก่ของช่วงเวลา (หน้าสถิติ เดือนนี้/ทั้งหมด)
+ * นับเฉพาะรอบที่ปิดแล้วและมีจำนวนลูก (จำนวนเต็ม ≥ 0) — ไม่มีเลย → null
+ * @param {Array<{status?:string, shuttleCount?:number}>} sessions
+ * @returns {string|null} "ใช้ลูก N ลูก (จาก M รอบที่ปิดแล้ว) · เฉลี่ย X ลูก/รอบ"
+ */
+export function shuttleUsageLine(sessions) {
+  const counts = sessions
+    .filter((s) => s.status === 'closed' && Number.isInteger(s.shuttleCount) && s.shuttleCount >= 0)
+    .map((s) => s.shuttleCount);
+  if (counts.length === 0) return null;
+  const total = counts.reduce((a, b) => a + b, 0);
+  const avg = Math.round((total / counts.length) * 10) / 10;
+  const fmt = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
+  return `ใช้ลูก ${fmt(total)} ลูก (จาก ${counts.length} รอบที่ปิดแล้ว) · เฉลี่ย ${fmt(avg)} ลูก/รอบ`;
+}

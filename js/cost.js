@@ -64,7 +64,7 @@ export function formatBaht(n) {
 }
 
 /** สรุปสำหรับวางใน LINE (spec ข้อ 7) */
-export function formatBillSummary({ groupName, session, entries, url }) {
+export function formatBillSummary({ groupName, session, entries, url, results = null }) {
   const bill = computeBill(session, entries);
   const unpaid = bill.payers.filter((e) => !e.paid).map((e) => e.name);
   const lines = [
@@ -73,6 +73,7 @@ export function formatBillSummary({ groupName, session, entries, url }) {
     `คนละ ${formatBaht(session.perHead ?? bill.perHead)} บาท`,
     unpaid.length ? `ยังไม่จ่าย: ${unpaid.join(', ')}` : 'จ่ายครบแล้ว ✅',
   ];
+  if (results) lines.push(`🏆 ${results}`); // ผลเล่นของรอบ (stats.sessionResultLine)
   if (url) lines.push(`จ่ายผ่าน: ${url}`);
   return lines.join('\n');
 }

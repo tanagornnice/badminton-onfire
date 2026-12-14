@@ -31,3 +31,22 @@ export function splitRoster(entries, capacity) {
     full: confirmed.length >= capacity,
   };
 }
+
+/** เกมที่เล่นนานเกินนี้ถือว่าน่าจะลืมกด "จบเกม" */
+export const STALE_GAME_MS = 3 * 60 * 60 * 1000;
+
+/** เวลาที่ผ่านไป (ms) → "12 นาที" / "2 ชม. 5 นาที" / "นานกว่า 1 วัน" */
+export function formatElapsed(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return '0 นาที';
+  const min = Math.floor(ms / 60000);
+  if (min < 60) return `${min} นาที`;
+  if (min >= 24 * 60) return 'นานกว่า 1 วัน';
+  const hr = Math.floor(min / 60);
+  const rest = min % 60;
+  return rest ? `${hr} ชม. ${rest} นาที` : `${hr} ชม.`;
+}
+
+/** เกมนานผิดปกติ (≥ 3 ชม.) — ใช้เตือน "ลืมจบเกม?" */
+export function isStaleGame(ms) {
+  return Number.isFinite(ms) && ms >= STALE_GAME_MS;
+}

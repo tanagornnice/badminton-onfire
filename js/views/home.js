@@ -45,7 +45,7 @@ export function groupsView(outlet) {
             tile('users', TILE_TONES[i % TILE_TONES.length]),
             h('strong', {}, groupTitle(g)));
         })),
-      h('p', { class: 'muted small center' }, h('a', { href: '#/status' }, 'สถานะระบบ / UID')),
+      h('p', { class: 'muted small center' }, h('a', { class: 'tap-link', href: '#/status' }, 'สถานะระบบ / UID')),
     );
   });
 }
@@ -82,7 +82,7 @@ export function groupHomeView(outlet, { gid }) {
                   tile('shuttle'), h('span', { class: 'grow' }, sessionSummary(x)))))
             : h('div', { class: 'card center' }, h('p', { class: 'muted' }, 'ตอนนี้ยังไม่มีรอบที่เปิดลงชื่อ')),
           multi() ? h('p', { class: 'center' }, h('a', { class: 'btn small secondary', href: '#/groups' }, 'เปลี่ยนก๊วน')) : null,
-          h('p', { class: 'muted small center' }, h('a', { href: '#/status' }, 'สถานะระบบ / UID')),
+          h('p', { class: 'muted small center' }, h('a', { class: 'tap-link', href: '#/status' }, 'สถานะระบบ / UID')),
         );
       },
       (err) => render(outlet, h('p', { class: 'error' }, 'โหลดรอบไม่สำเร็จ: ' + err.message)));

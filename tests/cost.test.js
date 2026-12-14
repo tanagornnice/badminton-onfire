@@ -103,6 +103,10 @@ describe('formatBillSummary (spec ข้อ 7)', () => {
     const all = entries.map((e) => ({ ...e, paid: true }));
     assert.match(formatBillSummary({ groupName: 'ก', session, entries: all }), /จ่ายครบแล้ว ✅$/);
   });
+  it('มีบรรทัดผลเล่น → ต่อหลังยอดค้าง ก่อนลิงก์ (2026-12-14)', () => {
+    const text = formatBillSummary({ groupName: 'ก', session, entries, url: 'U', results: 'เล่น 12 เกม · ชนะเยอะสุด: คน3 (5)' });
+    assert.deepEqual(text.split('\n').slice(-3), ['ยังไม่จ่าย: คน1, คน2', '🏆 เล่น 12 เกม · ชนะเยอะสุด: คน3 (5)', 'จ่ายผ่าน: U']);
+  });
   it('ใช้ perHead ที่บันทึกไว้ใน session (ไม่คำนวณทับ)', () => {
     const text = formatBillSummary({ groupName: 'ก', session: { ...session, perHead: 150 }, entries });
     assert.match(text, /คนละ 150 บาท/);

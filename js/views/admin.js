@@ -9,6 +9,11 @@ import { navigate } from '../router.js';
 import { watchOpenSessions } from '../data.js';
 import { MAIN, canAdminGroup, groupTitle } from '../groups.js';
 import { sessionSummary } from './roster.js';
+import { loadOwedByPerson } from '../owed-data.js';
+import { formatOwedSummary } from '../owed.js';
+import { formatBaht } from '../cost.js';
+import { shareLineButton } from './announce.js';
+import { icon } from '../icons.js';
 import { deleteGroup, countGroupData } from '../group-delete.js';
 import { DeleteBlocked } from '../session-delete.js';
 import {
@@ -125,6 +130,31 @@ export function adminGroupView(outlet, { gid }) {
   }
 
   const sessionsEl = h('div', { class: 'menu' }, h('p', { class: 'muted' }, 'กำลังโหลด…'));
+
+  // ---- ยอดค้างจ่ายข้ามรอบ (10 รอบล่าสุดที่ปิดแล้ว) — โหลดเมื่อกดเปิด ----
+  const owedBody = h('div', { class: 'stack', style: 'margin-top:8px' });
+  let owedRows = null;
+  const groupNameOf = () => getState().groups?.find((g) => g.id === gid)?.groupName || '';
+  async function loadOwed() {
+    render(owedBody, h('p', { class: 'muted small', style: 'margin:0' }, 'กำลังโหลด…'));
+    try { owedRows = await loadOwedByPerson(gid); } catch (err) {
+      return render(owedBody, h('p', { class: 'error', style: 'margin:0' }, 'โหลดไม่สำเร็จ: ' + err.message));
+    }
+    const total = owedRows.reduce((t, r) => t + Math.round(r.total * 100), 0) / 100;
+    render(owedBody,
+      owedRows.length
+        ? h('ul', { class: 'list' }, owedRows.map((r) => h('li', { class: 'row between owed-row' },
+            h('span', {}, h('strong', {}, r.name), h('span', { class: 'muted small' }, ` · ${r.items.length} รอบ`),
+              r.items.some((i) => i.claimed) ? h('span', { class: 'pill small info', style: 'margin-left:6px' }, 'แจ้งโอนแล้ว') : null),
+            h('strong', {}, `${formatBaht(r.total)} บาท`))))
+        : h('p', { class: 'muted', style: 'margin:0' }, 'ไม่มียอดค้างจ่าย'),
+      owedRows.length ? h('p', { class: 'muted small', style: 'margin:0' }, `รวม ${formatBaht(total)} บาท · ติ๊กจ่ายแล้วได้ที่หน้าจ่ายเงินของแต่ละรอบ`) : null,
+      h('div', { class: 'row' },
+        shareLineButton(() => formatOwedSummary(groupNameOf(), owedRows || [])),
+        h('button', { class: 'btn small secondary', type: 'button', onclick: loadOwed }, [icon('refresh'), 'โหลดใหม่'])));
+  }
+  const owedEl = h('details', { class: 'card', ontoggle: (e) => { if (e.target.open && owedRows == null) loadOwed(); } },
+    h('summary', {}, 'ยอดค้างจ่าย (10 รอบล่าสุด)'), owedBody);
   const titleEl = h('p', { class: 'muted', style: 'margin-top:-6px' });
   const page = h('div', {},
     h('p', {}, h('a', { href: '#/admin', class: 'back' }, '‹ ก๊วนทั้งหมด')),
@@ -135,6 +165,8 @@ export function adminGroupView(outlet, { gid }) {
       h('a', { class: 'btn small', href: `#/admin/g/${gid}/session/new` }, '+ เปิดรอบใหม่'),
     ),
     sessionsEl,
+    h('h2', {}, 'เก็บเงิน'),
+    owedEl,
     h('h2', {}, 'ข้อมูลก๊วน'),
     h('nav', { class: 'menu' },
       h('a', { class: 'card', href: `#/admin/g/${gid}/members` }, 'สมาชิก (เพิ่ม / ระดับ / ปิดใช้งาน)'),

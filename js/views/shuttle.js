@@ -39,6 +39,8 @@ export function createShuttleCard(sid, who, redraw) {
             disabled: busy || !canIncrement(session), onclick: () => bump(1),
           }, [icon('shuttle'), '+1 ลูก'])) : null),
       h('p', { class: 'muted small', style: 'margin:6px 0 0' },
-        last || (open ? 'เปิดลูกใหม่ กด +1 — ยอดนี้ใช้คิดค่าลูกตอนปิดรอบ' : 'รอบปิดแล้ว')));
+        open
+          ? (last || 'เปิดลูกใหม่ กด +1 — ยอดนี้ใช้คิดค่าลูกตอนปิดรอบ')
+          : `รอบปิดแล้ว — นับเพิ่มไม่ได้${last ? ` · ${last}` : ''}`));
   };
 }

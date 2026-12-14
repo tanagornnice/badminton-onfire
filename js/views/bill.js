@@ -6,14 +6,17 @@ import { db, doc, updateDoc, serverTimestamp } from '../firebase.js';
 import { afterSignIn, getState, subscribe, setCurrentGroup } from '../state.js';
 import { groupIdOf, canAdminGroup } from '../groups.js';
 import { h, render, toast, attempt, copyText } from '../dom.js';
-import { watchSession, watchEntries } from '../data.js';
+import { watchSession, watchEntries, watchGames } from '../data.js';
+import { sessionResultLine } from '../stats.js';
 import { payersOf, formatBaht, formatBillSummary } from '../cost.js';
+import { formatThaiDate } from '../line-text.js';
 import { promptpayPayload, formatPhoneTarget } from '../promptpay.js';
 import { qrSvg } from '../qr.js';
 import { getMyMemberId } from '../me.js';
 import { sessionSummary } from './roster.js';
 import { showTextDialog, shareLineButton } from './announce.js';
 import { icon } from '../icons.js';
+import { loadMyOwed } from '../owed-data.js';
 
 /** ลิงก์หน้า bill (ตัด query string เช่น ?prod) */
 export const billUrl = (sid) => `${location.origin}${location.pathname}#/s/${sid}/bill`;
@@ -21,9 +24,45 @@ export const billUrl = (sid) => `${location.origin}${location.pathname}#/s/${sid
 export function billView(outlet, { sid }) {
   let session;
   let entries = [];
+  let games = [];   // ใช้ทำบรรทัดผลเล่นในข้อความสรุป
   let gid = null;   // ก๊วนของรอบนี้ (รู้หลังโหลด session)
   let myId = null;  // "ฉันคือใคร" ของก๊วนนี้
   const busyIds = new Set();
+  let owed = null;      // ค้างจ่ายจากรอบก่อนของฉัน (โหลดครั้งเดียวต่อการเปิดหน้า)
+  let owedFor = null;
+
+  function loadOwed() {
+    if (!gid || !myId || owedFor === `${gid}|${myId}`) return;
+    owedFor = `${gid}|${myId}`;
+    loadMyOwed(gid, myId, sid)
+      .then((items) => { owed = items; draw(); })
+      .catch(() => { owed = []; }); // โหลดไม่ได้ก็ไม่แสดงการ์ด (ไม่ใช่ส่วนหลักของหน้า)
+  }
+
+  /** "ค้างจ่ายจากรอบก่อน" — แสดงเฉพาะตอนมียอดค้าง */
+  function owedCard() {
+    if (!owed?.length) return null;
+    const total = owed.reduce((t, i) => t + Math.round(i.amount * 100), 0) / 100;
+    // รอบนี้ปิดแล้วและฉันยังไม่ได้จ่าย → บอกยอดรวมทั้งหมดที่ต้องจ่าย (ยังจ่ายทีละรอบ)
+    const meNow = session?.status === 'closed' && session.perHead > 0 ? payersOf(entries).find((e) => e.id === myId) : null;
+    const due = meNow && !meNow.paid ? Math.round(session.perHead * 100) : 0;
+    const grand = (Math.round(total * 100) + due) / 100;
+    return h('div', { class: 'card owed-card' },
+      h('div', { class: 'row between' },
+        h('strong', {}, session?.status === 'open' ? 'ค้างจ่ายจากรอบก่อน' : 'ค้างจ่ายรอบอื่น'),
+        h('span', { class: 'pill warn' }, `รวม ${formatBaht(total)} บาท`)),
+      h('ul', { class: 'list' }, owed.map((i) => h('li', {},
+        h('a', { class: 'row between owed-row', href: `#/s/${i.sid}/bill` },
+          h('span', {}, formatThaiDate(i.date)),
+          h('span', { class: 'row', style: 'gap:6px' },
+            i.claimed ? h('span', { class: 'pill small info' }, 'แจ้งโอนแล้ว') : null,
+            h('strong', {}, `${formatBaht(i.amount)} บาท`), icon('chevron')))))),
+      grand > total
+        ? h('div', { class: 'row between owed-grand' },
+            h('span', {}, 'รวมรอบนี้ด้วย'), h('strong', {}, `${formatBaht(grand)} บาท`))
+        : null,
+      h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'แตะรอบเพื่อสแกนจ่าย / กด "ฉันโอนแล้ว"'));
+  }
 
   const el = h('div');
   render(outlet, el);
@@ -66,7 +105,10 @@ export function billView(outlet, { sid }) {
   }
   const claimed = (e) => !e.paid && e.paidClaimedAt != null;
 
-  const summaryText = () => formatBillSummary({ groupName: getState().config?.groupName, session, entries, url: billUrl(sid) });
+  const summaryText = () => formatBillSummary({
+    groupName: getState().config?.groupName, session, entries, url: billUrl(sid),
+    results: sessionResultLine(games, new Map(entries.map((e) => [e.id, e.name]))),
+  });
 
   async function copySummary() {
     const text = summaryText();
@@ -81,7 +123,8 @@ export function billView(outlet, { sid }) {
     }
     if (session.status !== 'closed' || session.perHead == null) {
       return render(el, h('h1', {}, [icon('wallet'), 'จ่ายเงิน']),
-        h('div', { class: 'card' }, h('p', { class: 'muted', style: 'margin:0' }, 'ยังไม่ได้ปิดรอบ — admin จะสรุปยอดหลังเล่นเสร็จ')));
+        h('div', { class: 'card' }, h('p', { class: 'muted', style: 'margin:0' }, 'ยังไม่ได้ปิดรอบ — admin จะสรุปยอดหลังเล่นเสร็จ')),
+        owedCard());
     }
 
     const isAdmin = canAdminGroup(getState(), gid);
@@ -139,9 +182,10 @@ export function billView(outlet, { sid }) {
         shareLineButton(summaryText),
         isAdmin ? h('a', { class: 'btn small secondary', href: `#/admin/s/${sid}` }, 'จัดการรอบ') : null),
       amountCard,
+      owedCard(),
       list,
       h('p', { class: 'muted small' },
-        `ค่าคอร์ท ${formatBaht(session.courtFee)} + ลูก ${formatBaht(session.shuttleCount)}×${formatBaht(session.shuttlePrice)} บาท · หารตามคนที่ check-in จริง`),
+        `(ค่าคอร์ท ${formatBaht(session.courtFee)} + ลูก ${formatBaht(session.shuttleCount)}×${formatBaht(session.shuttlePrice)}) บาท ÷ ${payers.length} คนที่มาเล่น · ปัดขึ้นเป็นบาทเต็ม`),
     );
   }
   draw();
@@ -151,10 +195,11 @@ export function billView(outlet, { sid }) {
     const stops = [
       watchSession(sid, (s) => {
         session = s;
-        if (s) { gid = groupIdOf(s); myId = getMyMemberId(gid); setCurrentGroup(gid); }
+        if (s) { gid = groupIdOf(s); myId = getMyMemberId(gid); setCurrentGroup(gid); loadOwed(); }
         draw();
       }, onError),
       watchEntries(sid, (list) => { entries = list; draw(); }, onError),
+      watchGames(sid, (list) => { games = list; }, onError), // ไม่ต้องวาดใหม่ — ใช้ตอนกดส่ง/คัดลอก
       subscribe(() => draw()), // config (เบอร์/ชื่อก๊วน) + สิทธิ์ admin มาทีหลังได้
     ];
     return () => stops.forEach((s) => s());

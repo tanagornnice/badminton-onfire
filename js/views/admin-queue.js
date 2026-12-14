@@ -11,7 +11,7 @@ import { buildQueue, freeCourts, pairHistory } from '../queue-state.js';
 import { rankGames, scoreSplit } from '../pairing.js';
 import { createGame, endGame, cancelGame, setScore, gameErrorMessage } from '../games.js';
 import { checkIn, rest, resume, leave } from '../onsite.js';
-import { splitRoster, toMillis } from '../roster.js';
+import { splitRoster, toMillis, formatElapsed, isStaleGame } from '../roster.js';
 import { LEVELS } from '../validate.js';
 import { sessionSummary } from './roster.js';
 import { askScore, gameHistory } from './score.js';
@@ -23,11 +23,12 @@ import { createTeamsPanel } from './admin-teams.js';
 import { createShuttleCard } from './shuttle.js';
 import { getMyMemberId } from '../me.js';
 
-/** "12 นาที" จากเวลาเริ่ม */
-function elapsed(t) {
+/** pill "กำลังเล่น · 12 นาที" — นานผิดปกติ (≥ 3 ชม.) เปลี่ยนเป็นเตือน "ลืมจบเกม?" */
+function playingClock(t) {
   const ms = Date.now() - toMillis(t);
-  if (!Number.isFinite(ms) || ms < 0) return '0 นาที';
-  return `${Math.floor(ms / 60000)} นาที`;
+  return isStaleGame(ms)
+    ? h('span', { class: 'pill warn' }, [icon('clock'), `กำลังเล่น · ${formatElapsed(ms)} · ลืมจบเกม?`])
+    : h('span', { class: 'pill ok' }, [icon('clock'), `กำลังเล่น · ${formatElapsed(ms)}`]);
 }
 
 export function adminQueueView(outlet, { sid }) {
@@ -87,7 +88,7 @@ export function adminQueueView(outlet, { sid }) {
     return h('div', { class: 'card court-card stack' },
       h('div', { class: 'row between' },
         h('strong', {}, `คอร์ท ${game.court}`),
-        h('span', { class: 'pill ok' }, [icon('clock'), `กำลังเล่น · ${elapsed(game.startedAt)}`])),
+        playingClock(game.startedAt)),
       courtDiagram({ teamA: game.teamA, teamB: game.teamB, nameOf: (id) => nameOf(q, id) }),
       session.queueMode === 'teams' ? playingHolderNote(game, session.teams || [], games, (id) => nameOf(q, id)) : null,
       // จบเกม (ซ้าย) กับ ยกเลิกเกม (ชิดขวา) แยกห่างกัน — กันกดผิด

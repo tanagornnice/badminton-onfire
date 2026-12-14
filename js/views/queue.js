@@ -8,7 +8,7 @@ import { watchSession, watchEntries, watchGames } from '../data.js';
 import { buildQueue, freeCourts } from '../queue-state.js';
 import { suggestNextGame } from '../pairing.js';
 import { endGame, gameErrorMessage } from '../games.js';
-import { toMillis } from '../roster.js';
+import { toMillis, formatElapsed, isStaleGame } from '../roster.js';
 import { LEVELS } from '../validate.js';
 import { getMyMemberId } from '../me.js';
 import { createShuttleCard } from './shuttle.js';
@@ -24,9 +24,14 @@ const AWAY_TEXT = { resting: 'พักอยู่ — ไม่ถูกจั
 // คำสั้นบอกว่าใครในทีมไม่พร้อม
 const AWAY_WORD = { resting: 'พัก', left: 'กลับแล้ว', signed: 'ยังไม่มา' };
 
-function minutesSince(t) {
-  const ms = Date.now() - toMillis(t);
-  return Number.isFinite(ms) && ms > 0 ? Math.floor(ms / 60000) : 0;
+const since = (t) => Date.now() - toMillis(t);
+
+/** pill เวลาเกม — นานผิดปกติ (≥ 3 ชม.) เปลี่ยนเป็นเตือน "ลืมจบเกม?" */
+function gameClock(t) {
+  const ms = since(t);
+  return isStaleGame(ms)
+    ? h('span', { class: 'pill warn' }, [icon('clock'), `${formatElapsed(ms)} · ลืมจบเกม?`])
+    : h('span', { class: 'pill ok' }, [icon('clock'), formatElapsed(ms)]);
 }
 
 export function queueView(outlet, { sid }) {
@@ -185,7 +190,7 @@ export function queueView(outlet, { sid }) {
       return h('div', { class: `card court-card${inGame ? ' my-game' : ''}` },
         h('div', { class: 'row between' },
           h('strong', {}, `คอร์ท ${c.id}`),
-          h('span', { class: 'pill ok' }, [icon('clock'), `${minutesSince(g.startedAt)} นาที`])),
+          gameClock(g.startedAt)),
         courtDiagram({ teamA: g.teamA, teamB: g.teamB, nameOf: name, myId }),
         teamsMode ? playingHolderNote(g, teams, games, name) : null,
         inGame || isAdmin
@@ -219,7 +224,7 @@ export function queueView(outlet, { sid }) {
         ? h('ol', { class: 'list roster-list' }, q.available.map((p, i) => h('li', { class: `roster-row${p.id === myId ? ' me' : ''}` },
             h('span', { class: 'idx' }, `${i + 1}.`),
             h('span', { class: 'grow' }, h('span', { class: 'name' }, p.name), ' ', h('span', { class: 'pill small' }, LEVELS[p.level] || '-')),
-            h('span', { class: 'muted small' }, `${p.gamesPlayed} เกม · รอ ${minutesSince(p.waitSince)} นาที`))))
+            h('span', { class: 'muted small' }, `${p.gamesPlayed} เกม · รอ ${formatElapsed(since(p.waitSince))}`))))
         : h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'ไม่มีคนรอ'),
       q.available.length
         ? levelLegend()

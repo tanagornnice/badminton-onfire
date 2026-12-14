@@ -9,7 +9,7 @@ import { afterSignIn, setCurrentGroup } from '../state.js';
 import { groupIdOf, inGroup } from '../groups.js';
 import { h, render, toast } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
-import { playerStats, statsRows, sessionsInRange } from '../stats.js';
+import { playerStats, statsRows, sessionsInRange, shuttleUsageLine } from '../stats.js';
 import { getMyMemberId } from '../me.js';
 import { sessionSummary } from './roster.js';
 import { icon } from '../icons.js';
@@ -99,9 +99,11 @@ export function statsView(outlet, { range = 'month', gid }) {
     if (cancelled) return;
     const rows = statsRows(playerStats(games, { excludeGuests: true }), names);
     const done = games.filter((g) => g.status === 'done').length;
+    const shuttles = shuttleUsageLine(sessions);
     render(el,
       h('p', { class: 'muted', style: 'margin-top:-4px' },
         `${range === 'all' ? 'ทั้งหมด' : 'เดือนนี้'} · ${sessions.length} รอบ · ${done} เกม · ไม่รวมแขก`),
+      shuttles && h('p', { class: 'row shuttle-usage' }, [icon('shuttle'), shuttles]),
       statsBody(rows, myId),
       footnote());
   }
@@ -133,6 +135,7 @@ export function sessionStatsView(outlet, { sid }) {
     const names = new Map(entries.map((e) => [e.id, e.isGuest ? `${e.name} (แขก)` : e.name]));
     const rows = statsRows(playerStats(games), names);
     const done = games.filter((g) => g.status === 'done').length;
+    const shuttles = shuttleUsageLine(sessions);
     render(el,
       h('p', { class: 'muted', style: 'margin-top:-4px' }, `${sessionSummary(session)} · ${done} เกม`),
       statsBody(rows, myId),

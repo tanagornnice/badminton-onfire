@@ -28,11 +28,12 @@ export function closeSection(sid, getData, opts = {}) {
   let editing = false;   // ปิดแล้ว → กำลังแก้ยอด
   let filledFor = null;  // เติมค่าเริ่มต้นให้รอบไหนแล้ว (กันเขียนทับที่ admin พิมพ์)
   let busy = false;
-  let autoCount = null;  // ค่าที่เติมจากตัวนับลูกล่าสุด — ถ้า admin พิมพ์ทับแล้วจะไม่เติมอีก
+  let touchedFor = null; // รอบที่ admin แตะช่อง "จำนวนลูก" เองแล้ว → หยุดเติมจากตัวนับ
 
   const form = () => ({ courtFee: courtFee.value, shuttleCount: shuttleCount.value, shuttlePrice: shuttlePrice.value });
   const asNumbers = (f) => ({ courtFee: Number(f.courtFee), shuttleCount: Number(f.shuttleCount), shuttlePrice: Number(f.shuttlePrice) });
   for (const input of [courtFee, shuttleCount, shuttlePrice]) input.addEventListener('input', () => drawPreview());
+  shuttleCount.addEventListener('input', () => { touchedFor = filledFor; });
 
   // ค่าเริ่มต้น: รอบนี้ (ถ้าเคยกรอก) → ไม่งั้นราคาลูก/ค่าคอร์ทจากรอบล่าสุดที่ปิดแล้ว (Q5)
   async function fillDefaults(session) {
@@ -118,13 +119,16 @@ export function closeSection(sid, getData, opts = {}) {
     );
   }
 
-  // ช่อง "จำนวนลูก": ว่าง (หรือยังเป็นค่าที่เราเติมเอง) → ใช้ยอดจากตัวนับลูกขนไก่ (อัปเดตตามสด)
+  // ช่อง "จำนวนลูก": จนกว่า admin จะแตะช่องเอง → ตามยอดตัวนับลูกขนไก่ (อัปเดตสด)
+  // (ค่าที่บันทึกไว้แล้วของรอบที่ปิด ไม่ถูกเปลี่ยน — prefill คงค่าที่ไม่ว่าง)
+  let autoValue = null;
   function syncShuttleCount(session) {
-    const mine = shuttleCount.value === autoCount ? '' : shuttleCount.value;
+    if (touchedFor === session.id || document.activeElement === shuttleCount) return;
+    const mine = shuttleCount.value === autoValue ? '' : shuttleCount.value;
     const next = prefillShuttleCount(mine, session);
-    if (next !== shuttleCount.value && document.activeElement !== shuttleCount) {
+    if (next !== shuttleCount.value) {
       shuttleCount.value = next;
-      autoCount = next;
+      autoValue = next;
       drawPreview();
     }
   }
