@@ -21,14 +21,31 @@ export async function lineKeyOf(userId) {
 
 /**
  * ตัวจำลอง LIFF สำหรับทดสอบกับ emulator: ?liffmock=U… ใน URL (จำไว้ใน sessionStorage)
- * หรือ ?liffmock=off เพื่อเลิกจำลอง
+ * หรือ ?liffmock=guest:U… = คนนั้นที่ยังไม่ได้เข้าสู่ระบบ LINE, ?liffmock=off เพื่อเลิกจำลอง
  * @returns {string|null|undefined} userId ที่จำลอง / null = เลิกจำลอง / undefined = ไม่ได้ระบุ
  */
 export function mockUserIdFrom(search) {
   const v = new URLSearchParams(search).get('liffmock');
   if (v == null) return undefined;
   if (v === 'off') return null;
-  return isLineUserId(v) ? v : undefined;
+  return parseMock(v) ? v : undefined;
+}
+
+/** ค่าของ ?liffmock= → คนที่จำลอง + เข้าสู่ระบบอยู่ไหม (null = ไม่ได้จำลอง / ผิดรูปแบบ) */
+export function parseMock(value) {
+  if (typeof value !== 'string') return null;
+  const guest = value.startsWith('guest:');
+  const userId = guest ? value.slice('guest:'.length) : value;
+  return isLineUserId(userId) ? { userId, loggedIn: !guest } : null;
+}
+
+/**
+ * รู้สถานะ LINE แล้วทำอะไรต่อ
+ *  - login   = ไปต่อได้เลย (เข้าสู่ระบบอยู่แล้ว หรือเครื่องนี้จำชื่อในก๊วนไว้ → ไม่ให้สมาชิกประจำต้องกดเพิ่ม)
+ *  - welcome = เปิดครั้งแรก → แสดงการ์ดต้อนรับ รอกดปุ่มก่อน
+ */
+export function lineStep({ loggedIn, storedId }) {
+  return loggedIn || storedId ? 'login' : 'welcome';
 }
 
 /**

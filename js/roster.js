@@ -32,6 +32,18 @@ export function splitRoster(entries, capacity) {
   };
 }
 
+/**
+ * บรรทัดแรกของการ์ดต้อนรับ
+ * @param {{status:string, capacity:number}} session
+ * @param {Array|null} entries null = รายชื่อยังไม่โหลด → คืน null (ไม่โชว์ "ลงแล้ว 0" ผิด ๆ)
+ */
+export function welcomeHeadline(session, entries) {
+  if (session.status !== 'open') return 'รอบนี้ปิดแล้ว';
+  if (!entries) return null;
+  const { confirmed, free, full } = splitRoster(entries, session.capacity);
+  return full ? 'เต็มแล้ว · ลงชื่อเข้ารายชื่อสำรองได้' : `ว่าง ${free} ที่ · ลงแล้ว ${confirmed.length}/${session.capacity}`;
+}
+
 /** เกมที่เล่นนานเกินนี้ถือว่าน่าจะลืมกด "จบเกม" */
 export const STALE_GAME_MS = 3 * 60 * 60 * 1000;
 

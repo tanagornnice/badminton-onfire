@@ -1,7 +1,7 @@
 // Unit tests: js/roster.js (เวลาเกม/เวลารอ) — รันผ่าน: npm run test:unit
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatElapsed, isStaleGame } from '../js/roster.js';
+import { formatElapsed, isStaleGame, welcomeHeadline } from '../js/roster.js';
 
 const MIN = 60000;
 
@@ -34,5 +34,20 @@ describe('isStaleGame (เกมนานผิดปกติ ≥ 3 ชม.)', 
   it('ค่าที่ไม่ใช่ตัวเลข → false', () => {
     assert.equal(isStaleGame(NaN), false);
     assert.equal(isStaleGame(Infinity), false);
+  });
+});
+
+describe('welcomeHeadline (การ์ดต้อนรับก่อนเข้าสู่ระบบ LINE)', () => {
+  const signed = (n) => Array.from({ length: n }, (_, i) => ({ id: `e${i}`, status: 'signed', signedAt: i }));
+  const open = { status: 'open', capacity: 16 };
+  it('ว่าง / เต็ม / ปิด / ยังไม่โหลด', () => {
+    assert.equal(welcomeHeadline(open, signed(12)), 'ว่าง 4 ที่ · ลงแล้ว 12/16');
+    assert.equal(welcomeHeadline(open, signed(16)), 'เต็มแล้ว · ลงชื่อเข้ารายชื่อสำรองได้');
+    assert.equal(welcomeHeadline({ ...open, status: 'closed' }, signed(12)), 'รอบนี้ปิดแล้ว');
+    assert.equal(welcomeHeadline({ ...open, status: 'closed' }, null), 'รอบนี้ปิดแล้ว');
+    assert.equal(welcomeHeadline(open, null), null);
+  });
+  it('คนที่ยกเลิกไม่นับ', () => {
+    assert.equal(welcomeHeadline(open, [...signed(3), { id: 'x', status: 'cancelled', signedAt: 9 }]), 'ว่าง 13 ที่ · ลงแล้ว 3/16');
   });
 });

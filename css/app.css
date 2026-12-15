@@ -590,3 +590,14 @@ body.has-tabbar #toasts { bottom: calc(108px + env(safe-area-inset-bottom)); }
 .owed-grand { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; }
 a.owed-row:active { background: var(--court-soft); }
 a.owed-row .ico { color: var(--muted); }
+/* การ์ดต้อนรับก่อนเข้าสู่ระบบ LINE */
+.welcome-headline { display: block; font-size: 1.15rem; color: var(--court-ink); }
+.welcome-steps { list-style: none; margin: 14px 0 16px; padding: 0; counter-reset: step; }
+.welcome-steps li { display: flex; align-items: flex-start; gap: 12px; counter-increment: step; }
+.welcome-steps li + li { margin-top: 12px; }
+.welcome-steps li::before {
+  content: counter(step); flex: none; width: 32px; height: 32px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--court-soft); color: var(--court-deep); font-weight: 700;
+}
+.welcome-steps strong { display: block; line-height: 32px; }
+.welcome-steps .muted { display: block; }

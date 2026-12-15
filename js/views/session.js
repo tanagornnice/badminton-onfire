@@ -15,9 +15,10 @@ import { splitRoster } from '../roster.js';
 import { validateNote } from '../validate.js';
 import { getMyMemberId, setMyMemberId } from '../me.js';
 import { askConfirm, askText } from '../dialogs.js';
-import { liffEnabled, initLiff } from '../liff.js';
-import { resolveMe } from '../line-key.js';
+import { liffEnabled, checkLine, initLiff } from '../liff.js';
+import { resolveMe, lineStep } from '../line-key.js';
 import { rosterView, sessionSummary } from './roster.js';
+import { welcomeView } from './welcome.js';
 import { copyAnnouncementButton, shareAnnouncementButton } from './announce.js';
 import { icon } from '../icons.js';
 
@@ -26,6 +27,7 @@ const byThaiName = (a, b) => a.name.localeCompare(b.name, 'th');
 export function sessionView(outlet, { sid }) {
   let session;           // undefined = กำลังโหลด, null = ไม่พบ
   let entries = [];
+  let entriesReady = false;
   let games = [];
   let members = null;    // null = กำลังโหลด (สมาชิกทุกก๊วน — ใช้ผ่าน groupMembers())
   let gid = null;        // ก๊วนของรอบนี้ (รู้หลังโหลด session)
@@ -33,8 +35,10 @@ export function sessionView(outlet, { sid }) {
   let picking = false;   // แสดงหน้าเลือกชื่อ
   const groupMembers = () => members?.filter(inGroup(gid)) ?? null;
   let busy = false;
-  // LIFF: 'off' = ไม่ใช้ (เลือกชื่อแบบเดิม) / 'pending' / 'redirect' / 'error' / 'ready'
+  // LIFF: 'off' = ไม่ใช้ (เลือกชื่อแบบเดิม) / 'pending' = กำลังเช็ค / 'welcome' = การ์ดต้อนรับ รอกดปุ่ม /
+  //   'login' = กำลังเข้าสู่ระบบ / 'redirect' / 'error' / 'ready'
   let line = liffEnabled() ? 'pending' : 'off';
+  let loggedIn = null;   // null = ยังไม่รู้
   let lineKey = null;
   let lineError = null;
   let binding = false;   // กำลังเขียน lineKey
@@ -110,14 +114,40 @@ export function sessionView(outlet, { sid }) {
   }
 
   function startLine() {
-    line = 'pending'; lineError = null; drawMe();
+    line = 'pending'; lineError = null; loggedIn = null; drawAll();
+    checkLine().then((r) => {
+      if (!r) { line = 'off'; return drawAll(); }
+      loggedIn = r.loggedIn;
+      decideLine();
+    }, lineFailed);
+  }
+
+  /** เข้าสู่ระบบเลย หรือแสดงการ์ดต้อนรับก่อน — ยังไม่ได้เข้าสู่ระบบต้องรู้ก๊วนก่อน (ชื่อที่จำไว้แยกต่อก๊วน) */
+  function decideLine() {
+    if (line !== 'pending' || loggedIn === null || (!loggedIn && !gid)) return;
+    if (lineStep({ loggedIn, storedId: gid && getMyMemberId(gid) }) === 'login') return loginLine();
+    line = 'welcome';
+    drawAll();
+  }
+
+  function loginLine() {
+    line = 'login'; drawAll();
     initLiff().then((r) => {
       if (!r) line = 'off';
       else if (r.redirecting) line = 'redirect';
       else { line = 'ready'; lineKey = r.lineKey; }
       drawMe();
       reconcile();
-    }, (err) => { line = 'error'; lineError = err.message; drawMe(); });
+    }, lineFailed);
+  }
+
+  function lineFailed(err) { line = 'error'; lineError = err.message; drawAll(); }
+
+  // กดย้อนกลับจากหน้าเข้าสู่ระบบ LINE แล้วเบราว์เซอร์คืนหน้าเดิมทั้งหน้า → ไม่ค้างที่ "กำลังไป…"
+  function onPageShow(event) {
+    if (!event.persisted || line !== 'redirect') return;
+    line = 'welcome';
+    drawAll();
   }
 
   function lineStatusView() {
@@ -327,7 +357,8 @@ export function sessionView(outlet, { sid }) {
     render(headerEl, h('section', { class: 'hero' },
       h('h1', {}, [icon('shuttle'), 'ลงชื่อตีแบด']),
       h('p', { class: 'hero-sub' }, sessionSummary(session)),
-      h('div', { class: 'row' },
+      // การ์ดต้อนรับ: เหลือปุ่มเข้าสู่ระบบปุ่มเดียว
+      line === 'welcome' ? null : h('div', { class: 'row' },
         // คิวสด / สถิติ อยู่ในแถบเมนูล่างแล้ว (ขั้น 6)
         copyAnnouncementButton(() => ({ session, entries })),
         shareAnnouncementButton(() => ({ session, entries }))),
@@ -339,8 +370,9 @@ export function sessionView(outlet, { sid }) {
     const focused = document.activeElement;
     const keep = (focused === search || focused === noteInput) ? focused : null;
     const sel = keep ? [keep.selectionStart, keep.selectionEnd] : null;
-    const lineBusy = line === 'pending' || line === 'redirect' || line === 'error';
+    const lineBusy = line === 'pending' || line === 'login' || line === 'redirect' || line === 'error';
     render(meEl, lineBusy ? lineStatusView()
+      : line === 'welcome' ? welcomeView({ session, entries: entriesReady ? entries : null, onLogin: loginLine })
       : binding && !myId ? h('p', { class: 'muted' }, 'กำลังผูกชื่อกับ LINE…')
       : picking ? pickerView() : myStatusView());
     if (keep?.isConnected) {
@@ -371,13 +403,16 @@ export function sessionView(outlet, { sid }) {
           }
         }
         drawAll();
+        decideLine();
         reconcile();
       }, onError),
-      watchEntries(sid, (list) => { entries = list; drawMe(); drawRoster(); }, onError),
+      watchEntries(sid, (list) => { entries = list; entriesReady = true; drawMe(); drawRoster(); }, onError),
       watchGames(sid, (list) => { games = list; drawMe(); }, onError),
       onSnapshot(collection(db, 'members'),
         (snap) => { members = snap.docs.map((d) => ({ id: d.id, ...d.data() })); drawMe(); reconcile(); }, onError),
     ];
+    window.addEventListener('pageshow', onPageShow);
+    stops.push(() => window.removeEventListener('pageshow', onPageShow));
     if (line === 'pending') startLine();
     return () => stops.forEach((stop) => stop());
   });

@@ -1,17 +1,17 @@
 // LINE LIFF (phase 2 ข้อ 1, แบบ A ไม่มี server) — รู้ว่าใครเปิดแอปจากบัญชี LINE
 //  - LIFF_ID ว่าง → ไม่ใช้ LIFF (แอปทำงานแบบเดิม)
-//  - ยังไม่ login (เปิดใน Chrome/Safari) → พาไป login LINE ก่อน (Q1)
+//  - ยังไม่ login (เปิดใน Chrome/Safari) → พาไป login LINE ก่อน (Q1); เครื่องที่ยังไม่รู้จักเห็นการ์ดต้อนรับก่อน (checkLine)
 //  - ใช้กับ emulator: ?liffmock=U<hex 32 ตัว> จำลองว่าเป็นคนนั้น (ไม่โหลด SDK จริง)
 //    emulator ไม่ใช้ LIFF จริงเลย (localhost ไม่ตรงกับ Endpoint URL ของ LIFF app) — ไม่จำลอง = เลือกชื่อแบบเดิม
 import { USE_EMULATOR } from './firebase.js';
 import { LIFF_ID } from './liff-config.js';
-import { lineKeyOf, mockUserIdFrom } from './line-key.js';
+import { lineKeyOf, mockUserIdFrom, parseMock } from './line-key.js';
 
 const SDK_URL = 'https://static.line-scdn.net/liff/edge/2/sdk.js';
 const MOCK_KEY = 'badminton.liffMock';
 
-/** userId ที่จำลองอยู่ (เฉพาะ emulator) */
-function mockUserId() {
+/** ค่า ?liffmock= ที่จำลองอยู่ (เฉพาะ emulator) — แปลงด้วย parseMock */
+function mockValue() {
   if (!USE_EMULATOR) return null;
   try {
     const fromUrl = mockUserIdFrom(location.search);
@@ -23,7 +23,7 @@ function mockUserId() {
 
 /** แอปนี้ใช้ LIFF ไหม (มี LIFF ID หรือกำลังจำลอง) */
 export function liffEnabled() {
-  if (USE_EMULATOR) return Boolean(mockUserId());
+  if (USE_EMULATOR) return Boolean(mockValue());
   return Boolean(LIFF_ID);
 }
 
@@ -54,6 +54,18 @@ export function readyLiff() {
   return ready;
 }
 
+/**
+ * เข้าสู่ระบบ LINE อยู่ไหม — ไม่สั่งเข้าสู่ระบบ
+ * @returns {Promise<{ loggedIn: boolean } | null>} null = ไม่ใช้ LIFF
+ * @throws Error ถ้าเริ่ม LIFF ไม่สำเร็จ
+ */
+export async function checkLine() {
+  const mock = parseMock(mockValue());
+  if (mock) return { loggedIn: mock.loggedIn };
+  const liff = await readyLiff();
+  return liff && { loggedIn: liff.isLoggedIn() };
+}
+
 let pending = null;
 
 /**
@@ -63,13 +75,18 @@ let pending = null;
  * @throws Error ถ้าเริ่ม LIFF ไม่สำเร็จ
  */
 export function initLiff() {
-  if (!pending) pending = start().catch((err) => { pending = null; throw err; });
+  if (!pending) {
+    pending = start().then((r) => {
+      if (r?.redirecting) pending = null;   // กดย้อนกลับมาจากหน้า LINE → กดเข้าสู่ระบบใหม่ได้
+      return r;
+    }, (err) => { pending = null; throw err; });
+  }
   return pending;
 }
 
 async function start() {
-  const mock = mockUserId();
-  if (mock) return { lineKey: await lineKeyOf(mock), inClient: false, mock: true };
+  const mock = parseMock(mockValue());   // guest ที่เรียกมาถึงตรงนี้ = เข้าสู่ระบบสำเร็จ
+  if (mock) return { lineKey: await lineKeyOf(mock.userId), inClient: false, mock: true };
   if (USE_EMULATOR || !LIFF_ID) return null;
 
   const liff = await readyLiff();

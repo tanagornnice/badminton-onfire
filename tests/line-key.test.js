@@ -1,7 +1,7 @@
 // Unit test: js/line-key.js — LIFF แบบ A (hash ของ LINE userId)
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { isLineUserId, lineKeyOf, mockUserIdFrom, toHex, resolveMe } from '../js/line-key.js';
+import { isLineUserId, lineKeyOf, mockUserIdFrom, parseMock, lineStep, toHex, resolveMe } from '../js/line-key.js';
 
 const U1 = 'U' + '0123456789abcdef'.repeat(2);
 const U2 = 'U' + 'fedcba9876543210'.repeat(2);
@@ -31,6 +31,19 @@ describe('line-key', () => {
     assert.equal(mockUserIdFrom('?liffmock=off'), null);
     assert.equal(mockUserIdFrom('?liffmock=bad'), undefined);
     assert.equal(mockUserIdFrom('?prod'), undefined);
+  });
+  it('ตัวจำลองคนที่ยังไม่ได้เข้าสู่ระบบ ?liffmock=guest:U…', () => {
+    assert.equal(mockUserIdFrom(`?liffmock=guest:${U1}`), `guest:${U1}`);
+    assert.equal(mockUserIdFrom('?liffmock=guest:bad'), undefined);
+    assert.deepEqual(parseMock(`guest:${U1}`), { userId: U1, loggedIn: false });
+    assert.deepEqual(parseMock(U1), { userId: U1, loggedIn: true });
+    assert.equal(parseMock(null), null);
+  });
+  it('lineStep: เฉพาะคนที่ไม่ได้เข้าสู่ระบบและเครื่องไม่รู้จัก → การ์ดต้อนรับ', () => {
+    assert.equal(lineStep({ loggedIn: true, storedId: null }), 'login');
+    assert.equal(lineStep({ loggedIn: true, storedId: 'm01' }), 'login');
+    assert.equal(lineStep({ loggedIn: false, storedId: 'm01' }), 'login');
+    assert.equal(lineStep({ loggedIn: false, storedId: null }), 'welcome');
   });
   it('resolveMe: ผูกแล้ว / ผูกอัตโนมัติจากชื่อที่เคยเลือก (ครั้งเดียว) / ให้เลือก', () => {
     const K = 'k'.repeat(64);
