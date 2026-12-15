@@ -7,6 +7,7 @@ import { deleteSession, DeleteBlocked } from './session-delete.js';
 import { formatThaiDate } from './line-text.js';
 
 const BATCH_LIMIT = 450;
+const PHOTO_BATCH = 5;   // rules อ่าน doc สมาชิกต่อรูป — batch หนึ่งอ่านได้รวมไม่เกิน 20 ครั้ง
 
 /** นับของในก๊วน (ไว้บอกในกล่องยืนยัน) */
 export async function countGroupData(gid) {
@@ -36,7 +37,15 @@ export async function deleteGroup(gid) {
   }
   for (const s of mySessions) await deleteSession(s.id);
 
-  const refs = members.docs.filter((d) => inGroup(gid)(d.data())).map((d) => d.ref);
+  const myMembers = members.docs.filter((d) => inGroup(gid)(d.data()));
+  // รูปโปรไฟล์ต้องลบก่อนตัวสมาชิก (rules เช็คสิทธิ์จาก doc สมาชิก)
+  const photos = myMembers.map((d) => doc(db, 'memberPhotos', d.id));
+  for (let i = 0; i < photos.length; i += PHOTO_BATCH) {
+    const b = writeBatch(db);
+    photos.slice(i, i + PHOTO_BATCH).forEach((r) => b.delete(r));
+    await b.commit();
+  }
+  const refs = myMembers.map((d) => d.ref);
   const adminUpdates = adminsAfterGroupDelete(admins.docs.map((d) => ({ id: d.id, ...d.data() })), gid);
   const ops = [
     ...refs.map((r) => (b) => b.delete(r)),

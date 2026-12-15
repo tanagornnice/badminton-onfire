@@ -12,7 +12,7 @@ import {
   serverTimestamp, Timestamp, increment,
 } from 'firebase/firestore';
 
-const PROJECT_ID = 'demo-badminton';
+const PROJECT_ID = process.env.RULES_PROJECT || 'demo-badminton';
 let testEnv;
 
 const PAST = Timestamp.fromDate(new Date('2026-12-01T10:00:00Z'));
@@ -844,6 +844,79 @@ describe('ผูกชื่อกับ LINE (phase 2 ข้อ 1, LIFF แบ�
     const coB = testEnv.authenticatedContext('coB').firestore();
     await assertFails(updateDoc(doc(coB, 'members/mL'), { lineKey: deleteField() }));
     await assertSucceeds(updateDoc(doc(coadmin(), 'members/mL'), { lineKey: deleteField() }));
+  });
+});
+
+describe('โปรไฟล์สมาชิก (2026-12-15)', () => {
+  const KEY = 'b'.repeat(64);
+  const PHOTO = 'data:image/jpeg;base64,AAAA';
+  const profile = (over = {}) => ({
+    photo: PHOTO, bio: 'สวัสดี', hand: 'right', spot: 'front', updatedAt: serverTimestamp(), ...over,
+  });
+  const photo = (data, over = {}) => ({ data, updatedAt: serverTimestamp(), ...over });
+  beforeEach(() => seed(async (db) => {
+    const bound = { name: 'ผูกแล้ว', level: 2, active: true, createdAt: PAST, lineKey: KEY };
+    await setDoc(doc(db, 'members/mL'), bound);
+    await setDoc(doc(db, 'members/mOff'), { ...bound, active: false });
+    await setDoc(doc(db, 'admins/coB'), { name: 'Co B', role: 'coadmin', groups: ['gB'] });
+  }));
+
+  it('ชื่อที่ผูกแล้ว แก้ profile ได้ / ล้างรูปได้', async () => {
+    await assertSucceeds(updateDoc(doc(anon(), 'members/mL'), { profile: profile() }));
+    await assertSucceeds(updateDoc(doc(anon(), 'members/mL'), { profile: profile({ photo: null, bio: '', hand: '', spot: '' }) }));
+  });
+  it('รูปเต็มขนาดที่กำหนดพอดี บันทึกพร้อมกันใน batch ได้', async () => {
+    const head = 'data:image/jpeg;base64,';
+    const db = anon();
+    const b = writeBatch(db);
+    b.update(doc(db, 'members/mL'), { profile: profile({ photo: head.padEnd(6000, 'A'), bio: 'ก'.repeat(80) }) });
+    b.set(doc(db, 'memberPhotos/mL'), photo(head.padEnd(60000, 'A')));
+    await assertSucceeds(b.commit());
+  });
+  it('ยังไม่ผูก / ปิดใช้งาน / ไม่ sign-in / พ่วง field อื่น / ลบ profile เอง ไม่ได้', async () => {
+    const { deleteField } = await import('firebase/firestore');
+    await assertFails(updateDoc(doc(anon(), 'members/m1'), { profile: profile() }));
+    await assertFails(updateDoc(doc(anon(), 'members/mOff'), { profile: profile() }));
+    await assertFails(updateDoc(doc(noAuth(), 'members/mL'), { profile: profile() }));
+    await assertFails(updateDoc(doc(anon(), 'members/mL'), { profile: profile(), level: 3 }));
+    await assertFails(updateDoc(doc(anon(), 'members/mL'), { profile: deleteField() }));
+  });
+  it('รูปแบบ profile ผิด ไม่ได้', async () => {
+    for (const bad of [{ bio: 'ก'.repeat(81) }, { bio: 1 }, { hand: 'foot' }, { spot: 'x' }, { photo: 'https://x.test/a.jpg' },
+      { photo: PHOTO + 'A'.repeat(6000) }, { phone: '0800000000' }, { updatedAt: PAST }]) {
+      await assertFails(updateDoc(doc(anon(), 'members/mL'), { profile: profile(bad) }));
+    }
+    const missing = profile();
+    delete missing.hand;
+    await assertFails(updateDoc(doc(anon(), 'members/mL'), { profile: missing }));
+  });
+  it('memberPhotos: เฉพาะชื่อที่ผูกแล้ว และไม่เกินขนาด', async () => {
+    const ref = (db, id = 'mL') => doc(db, 'memberPhotos', id);
+    await assertSucceeds(setDoc(ref(anon()), photo(PHOTO)));
+    await assertSucceeds(setDoc(ref(anon()), photo(`${PHOTO}BBBB`)));
+    await assertSucceeds(getDoc(ref(anon())));
+    await assertSucceeds(deleteDoc(ref(anon())));
+    for (const id of ['m1', 'mOff', 'nobody']) await assertFails(setDoc(ref(anon(), id), photo(PHOTO)));
+    await assertFails(setDoc(ref(anon()), photo(PHOTO + 'A'.repeat(60000))));
+    await assertFails(setDoc(ref(anon()), photo('https://x.test/a.jpg')));
+    await assertFails(setDoc(ref(anon()), photo(PHOTO, { extra: 1 })));
+    await assertFails(setDoc(ref(noAuth()), photo(PHOTO)));
+    await assertFails(getDoc(ref(noAuth())));
+  });
+  it('admin ของก๊วนล้าง profile และรูปได้ / admin ก๊วนอื่นลบรูปไม่ได้', async () => {
+    const { deleteField } = await import('firebase/firestore');
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'memberPhotos/m1'), { data: PHOTO, updatedAt: PAST });
+      await setDoc(doc(ctx.firestore(), 'memberPhotos/mL'), { data: PHOTO, updatedAt: PAST });
+    });
+    const coB = testEnv.authenticatedContext('coB').firestore();
+    await assertFails(deleteDoc(doc(coB, 'memberPhotos/m1')));
+    const db = coadmin();
+    await assertSucceeds(deleteDoc(doc(db, 'memberPhotos/m1')));
+    const b = writeBatch(db);
+    b.delete(doc(db, 'memberPhotos/mL'));
+    b.update(doc(db, 'members/mL'), { profile: deleteField() });
+    await assertSucceeds(b.commit());
   });
 });
 

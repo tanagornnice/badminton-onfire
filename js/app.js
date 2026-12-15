@@ -12,6 +12,7 @@ import { sessionView } from './views/session.js';
 import { queueView } from './views/queue.js';
 import { billView } from './views/bill.js';
 import { statsView, sessionStatsView } from './views/stats.js';
+import { profileView } from './views/profile.js';
 import { adminOnly, groupAdminOnly } from './views/guard.js';
 import { adminHomeView, adminGroupView } from './views/admin.js';
 import { adminMembersView, adminAdminsView } from './views/admin-members.js';
@@ -96,6 +97,7 @@ route('/s/:sid', sessionView);
 route('/s/:sid/queue', queueView);
 route('/s/:sid/bill', billView);
 route('/s/:sid/stats', sessionStatsView);
+route('/p/:mid', profileView);
 // ลิงก์เดิมก่อนมีหลายก๊วน → พาไปก๊วนปัจจุบัน (ก๊วนแรก ถ้ายังไม่เคยเลือก)
 const redirect = (to) => () => { location.replace(`#${to(getState().groupId)}`); };
 route('/stats', redirect((g) => `/g/${g}/stats`));

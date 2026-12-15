@@ -24,6 +24,9 @@ rules_version = '2';
 //  - ใครที่ signed in ผูกชื่อที่ยัง active และยังไม่มีใครผูกได้ (แก้ได้เฉพาะ lineKey)
 //  - ผูกแล้วเปลี่ยน/ลบเองไม่ได้ — ยกเลิกการผูกได้เฉพาะ admin ของก๊วน (กฎ update ของ admin เดิม)
 //  - rules ตรวจตัวตน LINE จริงไม่ได้ (ไม่มี server) → กันได้ที่ระดับแอป ตามที่ผู้ใช้รับทราบ
+// โปรไฟล์สมาชิก (อนุมัติ 2026-12-15): members.profile + รูปใหญ่ที่ memberPhotos/{id}
+//  - ใครที่ signed in แก้ได้เฉพาะชื่อที่ active และผูก LINE แล้ว — คุมได้แค่รูปแบบ/ขนาด (ตัวตนเช็คที่ระดับแอป เหมือน lineKey)
+//  - admin ของก๊วนล้างได้
 service cloud.firestore {
   match /databases/{db}/documents {
 
@@ -83,6 +86,13 @@ service cloud.firestore {
                 || (d.winner == 'B' && bWonBoth(d))
                 || (d.winner == 'draw' && !aWonBoth(d) && !bWonBoth(d))));
     }
+    // ---- โปรไฟล์ ---- (ค่า/ขนาดต้องตรงกับ js/profile.js)
+    function isPhoto(v, max) {
+      return v is string && v.size() <= max && v.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$');
+    }
+    function canEditProfile(m) {
+      return signedIn() && m.get('active', true) == true && 'lineKey' in m;
+    }
     function validNote() {
       return request.resource.data.note is string && request.resource.data.note.size() <= 30;
     }
@@ -111,8 +121,23 @@ service cloud.firestore {
       // ย้ายสมาชิกข้ามก๊วนได้เฉพาะ owner
       allow update: if (isGroupAdmin(groupOfData(resource.data))
         && (groupOfData(request.resource.data) == groupOfData(resource.data) || isOwner()))
-        || bindLine();
+        || bindLine() || editProfile();
       allow delete: if isGroupAdmin(groupOfData(resource.data));
+
+      function editProfile() {
+        return canEditProfile(resource.data) && changedOnly(['profile'])
+          && 'profile' in request.resource.data && profileOk(request.resource.data.profile);
+      }
+      function profileOk(p) {
+        return p is map
+          && p.keys().hasAll(['photo', 'bio', 'hand', 'spot', 'updatedAt'])
+          && p.keys().hasOnly(['photo', 'bio', 'hand', 'spot', 'updatedAt'])
+          && (p.photo == null || isPhoto(p.photo, 6000))
+          && p.bio is string && p.bio.size() <= 80
+          && p.hand in ['', 'right', 'left']
+          && p.spot in ['', 'front', 'back', 'both']
+          && p.updatedAt == request.time;
+      }
 
       // สมาชิกผูกชื่อตัวเองกับ LINE: เฉพาะชื่อที่ active และยังไม่ถูกผูก, เพิ่มได้แค่ lineKey
       function bindLine() {
@@ -123,6 +148,19 @@ service cloud.firestore {
           && request.resource.data.lineKey is string
           && request.resource.data.lineKey.matches('^[0-9a-f]{64}$');
       }
+    }
+
+    // รูปใหญ่ของโปรไฟล์ — แยก doc เพื่อไม่ให้รายชื่อสมาชิกหนัก
+    match /memberPhotos/{id} {
+      function member() { return get(memberPath(id)).data; }
+      allow read: if signedIn();
+      allow create, update: if signedIn() && exists(memberPath(id)) && canEditProfile(member())
+        && request.resource.data.keys().hasAll(['data', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['data', 'updatedAt'])
+        && isPhoto(request.resource.data.data, 60000)
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if signedIn() && exists(memberPath(id))
+        && (canEditProfile(member()) || isGroupAdmin(groupOfData(member())));
     }
 
     match /sessions/{sid} {

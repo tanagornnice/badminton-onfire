@@ -4,6 +4,7 @@ import { splitRoster } from '../roster.js';
 import { LEVELS, LEVEL_NAMES } from '../validate.js';
 import { formatThaiDate, formatTime, courtCount } from '../line-text.js';
 import { icon } from '../icons.js';
+import { personTag } from './avatar.js';
 
 // สถานะหน้างาน (Week 2) แสดงต่อท้ายชื่อ
 // [ไอคอน, ข้อความ] — สร้าง icon() ตอนวาดทุกครั้ง (DOM node เดียวใช้ซ้ำหลายแถวไม่ได้)
@@ -23,8 +24,9 @@ export function levelLegend() {
 /**
  * @param {Array} entries entries ทั้งหมดของรอบ
  * @param {number} capacity
- * @param {{ actions?: (entry) => Node|null, highlightId?: string }} [opts]
+ * @param {{ actions?: (entry) => Node|null, highlightId?: string, members?: Map<string, object> }} [opts]
  *   actions = ปุ่มท้ายแต่ละแถว, highlightId = entry ของ "ฉัน" (ไฮไลต์)
+ *   members = สมาชิกตาม id → แสดงรูปโปรไฟล์ แตะเปิดโปรไฟล์ได้ (ไม่ส่ง = แสดงแค่ชื่อ)
  */
 export function rosterView(entries, capacity, opts = {}) {
   const { confirmed, waitlist, free, full } = splitRoster(entries, capacity);
@@ -32,7 +34,7 @@ export function rosterView(entries, capacity, opts = {}) {
   const row = (e, i) => h('li', { class: `roster-row${e.id === opts.highlightId ? ' me' : ''}` },
     h('span', { class: 'idx' }, `${i + 1}.`),
     h('span', { class: 'grow' },
-      h('span', { class: 'name' }, e.name),
+      opts.members ? personTag(e.name, opts.members.get(e.id)) : h('span', { class: 'name' }, e.name),
       e.note ? h('span', { class: 'muted' }, ` (${e.note})`) : null,
       ' ',
       h('span', { class: 'pill small' }, LEVELS[e.level] || '-'),

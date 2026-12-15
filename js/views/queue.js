@@ -4,7 +4,7 @@
 import { afterSignIn, getState, subscribe, setCurrentGroup } from '../state.js';
 import { groupIdOf, canAdminGroup } from '../groups.js';
 import { h, render, toast } from '../dom.js';
-import { watchSession, watchEntries, watchGames } from '../data.js';
+import { watchSession, watchEntries, watchGames, watchMembers } from '../data.js';
 import { buildQueue, freeCourts } from '../queue-state.js';
 import { suggestNextGame } from '../pairing.js';
 import { endGame, gameErrorMessage } from '../games.js';
@@ -15,6 +15,7 @@ import { createShuttleCard } from './shuttle.js';
 import { sessionSummary, levelLegend } from './roster.js';
 import { askScore, gameHistory } from './score.js';
 import { courtDiagram } from './court.js';
+import { personTag } from './avatar.js';
 import { icon } from '../icons.js';
 import { teamQueue, teamOf, teamState } from '../team-queue.js';
 import { holderText, teamStatePill, teamGamesText, playingHolderNote } from './teams.js';
@@ -42,6 +43,8 @@ export function queueView(outlet, { sid }) {
   let historyOpen = false;
   let gid = null;   // ก๊วนของรอบนี้ (รู้หลังโหลด session)
   let myId = null;  // "ฉันคือใคร" ของก๊วนนี้
+  let members = new Map();   // รูปโปรไฟล์ — โหลดไม่สำเร็จ คิวยังใช้ได้ (เห็นตัวอักษรแทนรูป)
+  let stopMembers = null;
   // ตัวนับลูก: ชื่อคนกด = ชื่อที่ผูกเครื่องนี้ไว้ (ไม่รู้ = "ใครสักคน")
   const shuttleCard = createShuttleCard(sid, () => ({
     uid: getState().user.uid,
@@ -162,7 +165,7 @@ export function queueView(outlet, { sid }) {
         tq.waiting.length
           ? h('ol', { class: 'list roster-list' }, tq.waiting.map((t, i) => h('li', { class: `roster-row${t.id === myTeamId ? ' me' : ''}` },
               h('span', { class: 'idx' }, `${i + 1}.`),
-              h('span', { class: 'grow' }, team(t.players)),
+              h('span', { class: 'grow team-people' }, t.players.map((id) => personTag(name(id), members.get(id), { me: id === myId }))),
               h('span', { class: 'muted small' }, teamGamesText(t, games)))))
           : h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'ไม่มีทีมรอ'),
         tq.unpaired.length
@@ -223,7 +226,7 @@ export function queueView(outlet, { sid }) {
       q.available.length
         ? h('ol', { class: 'list roster-list' }, q.available.map((p, i) => h('li', { class: `roster-row${p.id === myId ? ' me' : ''}` },
             h('span', { class: 'idx' }, `${i + 1}.`),
-            h('span', { class: 'grow' }, h('span', { class: 'name' }, p.name), ' ', h('span', { class: 'pill small' }, LEVELS[p.level] || '-')),
+            h('span', { class: 'grow' }, personTag(p.name, members.get(p.id)), ' ', h('span', { class: 'pill small' }, LEVELS[p.level] || '-')),
             h('span', { class: 'muted small' }, `${p.gamesPlayed} เกม · รอ ${formatElapsed(since(p.waitSince))}`))))
         : h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'ไม่มีคนรอ'),
       q.available.length
@@ -256,7 +259,11 @@ export function queueView(outlet, { sid }) {
     const stops = [
       watchSession(sid, (s) => {
         session = s;
-        if (s) { gid = groupIdOf(s); myId = getMyMemberId(gid); setCurrentGroup(gid); }
+        if (s) {
+          gid = groupIdOf(s); myId = getMyMemberId(gid); setCurrentGroup(gid);
+          stopMembers ??= watchMembers(gid, (list) => { members = new Map(list.map((m) => [m.id, m])); draw(); },
+            (err) => console.warn('โหลดรูปโปรไฟล์ไม่สำเร็จ:', err));
+        }
         draw();
       }, onError),
       watchEntries(sid, (list) => { entries = list; draw(); }, onError),
@@ -264,6 +271,6 @@ export function queueView(outlet, { sid }) {
     ];
     const timer = setInterval(draw, 30000); // อัปเดตเวลา
     const stopState = subscribe(() => draw()); // สิทธิ์ admin มาทีหลังได้
-    return () => { stops.forEach((s) => s()); clearInterval(timer); stopState(); };
+    return () => { stops.forEach((s) => s()); stopMembers?.(); clearInterval(timer); stopState(); };
   });
 }

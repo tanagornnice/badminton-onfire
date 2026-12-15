@@ -19,6 +19,7 @@ import { liffEnabled, checkLine, initLiff } from '../liff.js';
 import { resolveMe, lineStep } from '../line-key.js';
 import { rosterView, sessionSummary } from './roster.js';
 import { welcomeView } from './welcome.js';
+import { personTag, profileHref } from './avatar.js';
 import { copyAnnouncementButton, shareAnnouncementButton } from './announce.js';
 import { icon } from '../icons.js';
 
@@ -323,7 +324,8 @@ export function sessionView(outlet, { sid }) {
     }
 
     return h('div', { class: 'card stack' },
-      h('div', { class: 'row between' }, h('span', {}, 'ฉันคือ ', h('strong', {}, me.name)), changeBtn),
+      h('div', { class: 'row between' }, h('span', { class: 'row' }, 'ฉันคือ', personTag(me.name, me),
+        h('a', { class: 'profile-link small', href: profileHref(me.id) }, 'โปรไฟล์ ›')), changeBtn),
       h('div', {}, statusLine, active && entry.note ? h('span', { class: 'muted' }, ` · ${entry.note}`) : null),
       !open
         ? h('div', { class: 'stack' },
@@ -383,7 +385,9 @@ export function sessionView(outlet, { sid }) {
   function drawRoster() {
     rosterEl.hidden = !session;
     if (!session) return render(rosterEl);
-    render(rosterEl, rosterView(entries, session.capacity, { highlightId: myId }));
+    render(rosterEl, rosterView(entries, session.capacity, {
+      highlightId: myId, members: new Map((members ?? []).map((m) => [m.id, m])),
+    }));
   }
   function drawAll() { drawHeader(); drawMe(); drawRoster(); }
   drawAll();
@@ -409,7 +413,7 @@ export function sessionView(outlet, { sid }) {
       watchEntries(sid, (list) => { entries = list; entriesReady = true; drawMe(); drawRoster(); }, onError),
       watchGames(sid, (list) => { games = list; drawMe(); }, onError),
       onSnapshot(collection(db, 'members'),
-        (snap) => { members = snap.docs.map((d) => ({ id: d.id, ...d.data() })); drawMe(); reconcile(); }, onError),
+        (snap) => { members = snap.docs.map((d) => ({ id: d.id, ...d.data() })); drawMe(); drawRoster(); reconcile(); }, onError),
     ];
     window.addEventListener('pageshow', onPageShow);
     stops.push(() => window.removeEventListener('pageshow', onPageShow));

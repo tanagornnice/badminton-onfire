@@ -11,6 +11,7 @@ import { noGroupAccess } from './admin.js';
 import { h, render, toast, attempt } from '../dom.js';
 import { LEVELS, NAME_MAX, validateMemberName, validateUid } from '../validate.js';
 import { askConfirm, askText } from '../dialogs.js';
+import { clearProfile } from '../profile-data.js';
 
 const byThaiName = (a, b) => a.name.localeCompare(b.name, 'th');
 
@@ -79,6 +80,14 @@ function membersPage(outlet, gid, group) {
     attempt(() => updateDoc(doc(db, 'members', m.id), { lineKey: deleteField() }), `ยกเลิกการผูก LINE ของ ${m.name} แล้ว`);
   }
 
+  async function resetProfile(m) {
+    if (!(await askConfirm({
+      title: `ล้างโปรไฟล์ของ "${m.name}"?`,
+      body: 'รูปและข้อมูลที่สมาชิกใส่ไว้จะถูกลบถาวร', ok: 'ล้างโปรไฟล์', danger: true,
+    }))) return;
+    attempt(() => clearProfile(m.id), `ล้างโปรไฟล์ของ ${m.name} แล้ว`);
+  }
+
   function drawList() {
     const sorted = [...members].sort((a, b) => (b.active - a.active) || byThaiName(a, b));
     const active = members.filter((m) => m.active).length;
@@ -111,6 +120,9 @@ function membersPage(outlet, gid, group) {
             }, m.active ? 'ปิดใช้งาน' : 'เปิดใช้งาน'),
             m.lineKey
               ? h('button', { class: 'btn small secondary', type: 'button', onclick: () => unbindLine(m) }, 'ยกเลิกการผูก LINE')
+              : null,
+            m.profile
+              ? h('button', { class: 'btn small danger', type: 'button', onclick: () => resetProfile(m) }, 'ล้างโปรไฟล์')
               : null,
           ),
         )),
