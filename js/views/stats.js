@@ -135,9 +135,10 @@ export function sessionStatsView(outlet, { sid }) {
     const names = new Map(entries.map((e) => [e.id, e.isGuest ? `${e.name} (แขก)` : e.name]));
     const rows = statsRows(playerStats(games), names);
     const done = games.filter((g) => g.status === 'done').length;
-    const shuttles = shuttleUsageLine(sessions);
+    const shuttles = shuttleUsageLine([session]);
     render(el,
       h('p', { class: 'muted', style: 'margin-top:-4px' }, `${sessionSummary(session)} · ${done} เกม`),
+      shuttles && h('p', { class: 'row shuttle-usage' }, [icon('shuttle'), shuttles]),
       statsBody(rows, myId),
       footnote());
   }
