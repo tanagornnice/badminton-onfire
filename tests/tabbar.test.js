@@ -40,6 +40,19 @@ describe('tabState', () => {
     assert.equal(href(home, 'stats'), '#/g/gB/stats');
     assert.equal(active(tabState('/g/gB/stats/all', 'old')), 'stats');
   });
+  it('โปรไฟล์แทนช่องก๊วน: 5 ช่อง คิวสดอยู่กลาง', () => {
+    const t = tabState('/s/abc');
+    assert.deepEqual(t.items.map((i) => i.key), ['signup', 'stats', 'queue', 'pay', 'profile']);
+    assert.equal(href(t, 'profile'), '#/me');
+  });
+  it('โปรไฟล์: active เฉพาะของตัวเอง, แท็บอื่นยังชี้รอบล่าสุด', () => {
+    const t = tabState('/me', 'abc');
+    assert.equal(active(t), 'profile');
+    assert.equal(href(t, 'queue'), '#/s/abc/queue');
+    assert.equal(active(tabState('/p/m01', 'abc', 'm01')), 'profile');
+    assert.equal(active(tabState('/p/m02', 'abc', 'm01')), null);
+    assert.equal(active(tabState('/p/m02', 'abc', null)), null);
+  });
   it('หน้าสถานะระบบ: ไม่มีแท็บ active', () => {
     assert.equal(active(tabState('/status', 'abc')), null);
   });

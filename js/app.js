@@ -2,6 +2,7 @@
 import { USE_EMULATOR, signInAdmin, signOutAdmin } from './firebase.js';
 import { startAppState, subscribe, getState } from './state.js';
 import { groupTitle } from './groups.js';
+import { getMyMemberId } from './me.js';
 import { route, setNotFound, startRouter, currentPath } from './router.js';
 import { tabState, LAST_SID_KEY } from './tabbar.js';
 import { icon } from './icons.js';
@@ -12,7 +13,7 @@ import { sessionView } from './views/session.js';
 import { queueView } from './views/queue.js';
 import { billView } from './views/bill.js';
 import { statsView, sessionStatsView } from './views/stats.js';
-import { profileView } from './views/profile.js';
+import { profileView, myProfileView } from './views/profile.js';
 import { adminOnly, groupAdminOnly } from './views/guard.js';
 import { adminHomeView, adminGroupView } from './views/admin.js';
 import { adminMembersView, adminAdminsView } from './views/admin-members.js';
@@ -73,7 +74,7 @@ const tabbar = document.getElementById('tabbar');
 function drawTabbar() {
   let lastSid = null;
   try { lastSid = localStorage.getItem(LAST_SID_KEY); } catch { /* โหมดส่วนตัวบางเบราว์เซอร์ */ }
-  const t = tabState(currentPath(), lastSid);
+  const t = tabState(currentPath(), lastSid, getMyMemberId(getState().groupId));
   if (t.sid && t.sid !== lastSid) {
     try { localStorage.setItem(LAST_SID_KEY, t.sid); } catch { /* ไม่เป็นไร */ }
   }
@@ -98,6 +99,7 @@ route('/s/:sid/queue', queueView);
 route('/s/:sid/bill', billView);
 route('/s/:sid/stats', sessionStatsView);
 route('/p/:mid', profileView);
+route('/me', myProfileView);
 // ลิงก์เดิมก่อนมีหลายก๊วน → พาไปก๊วนปัจจุบัน (ก๊วนแรก ถ้ายังไม่เคยเลือก)
 const redirect = (to) => () => { location.replace(`#${to(getState().groupId)}`); };
 route('/stats', redirect((g) => `/g/${g}/stats`));

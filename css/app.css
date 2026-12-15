@@ -250,7 +250,6 @@ select.compact { width: auto; min-height: 44px; padding: 4px 10px; }
 .person .name { min-width: 0; overflow-wrap: anywhere; }
 a.person:hover .name { text-decoration: underline; }
 .person ~ .pill { vertical-align: middle; }
-.profile-link { display: inline-flex; align-items: center; min-height: 44px; }
 .team-people { display: flex; flex-wrap: wrap; column-gap: 14px; }
 .profile-card { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 24px 18px; }
 .profile-card h1, .profile-card p { margin: 0; overflow-wrap: anywhere; }

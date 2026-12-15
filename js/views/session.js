@@ -19,7 +19,7 @@ import { liffEnabled, checkLine, initLiff } from '../liff.js';
 import { resolveMe, lineStep } from '../line-key.js';
 import { rosterView, sessionSummary } from './roster.js';
 import { welcomeView } from './welcome.js';
-import { personTag, profileHref } from './avatar.js';
+import { personTag } from './avatar.js';
 import { copyAnnouncementButton, shareAnnouncementButton } from './announce.js';
 import { icon } from '../icons.js';
 
@@ -324,8 +324,7 @@ export function sessionView(outlet, { sid }) {
     }
 
     return h('div', { class: 'card stack' },
-      h('div', { class: 'row between' }, h('span', { class: 'row' }, 'ฉันคือ', personTag(me.name, me),
-        h('a', { class: 'profile-link small', href: profileHref(me.id) }, 'โปรไฟล์ ›')), changeBtn),
+      h('div', { class: 'row between' }, h('span', { class: 'row' }, 'ฉันคือ', personTag(me.name, me)), changeBtn),
       h('div', {}, statusLine, active && entry.note ? h('span', { class: 'muted' }, ` · ${entry.note}`) : null),
       !open
         ? h('div', { class: 'stack' },

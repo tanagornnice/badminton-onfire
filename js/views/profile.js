@@ -1,6 +1,7 @@
 // หน้าโปรไฟล์สมาชิก (#/p/:mid) — ทุกคนดูได้, แก้ได้เฉพาะเจ้าของชื่อที่ผูก LINE แล้ว
+// #/me = โปรไฟล์ของฉันในก๊วนปัจจุบัน (แท็บ "โปรไฟล์" ในเมนูล่าง)
 // path ไม่มีรหัสรอบ/ก๊วน → แถบเมนูล่างยังชี้รอบล่าสุดที่เปิดดู
-import { afterSignIn, setCurrentGroup } from '../state.js';
+import { afterSignIn, getState, subscribe, setCurrentGroup } from '../state.js';
 import { groupIdOf } from '../groups.js';
 import { h, render, toast, attempt } from '../dom.js';
 import { LEVELS, LEVEL_NAMES } from '../validate.js';
@@ -14,7 +15,22 @@ import { icon } from '../icons.js';
 
 const SAVE_WAIT_MS = 8000;   // เน็ตหลุด: Firestore รอจนกว่าจะส่งได้ — ไม่ให้ฟอร์มค้างตาม
 
-export function profileView(outlet, { mid }) {
+const changeGroupBtn = () => ((getState().groups?.length ?? 0) > 1
+  ? h('a', { class: 'btn secondary', href: '#/groups' }, [icon('users'), 'เปลี่ยนก๊วน']) : null);
+
+/** ยังไม่รู้ว่าฉันคือใครในก๊วนนี้ → พาไปเลือกชื่อ */
+const unknownMe = () => h('div', { class: 'card center stack' },
+  h('p', {}, 'ยังไม่รู้ว่าคุณคือใครในก๊วนนี้ เปิดรอบแล้วเลือกชื่อที่หน้าลงชื่อก่อน'),
+  h('div', { class: 'row profile-actions' }, h('a', { class: 'btn', href: '#/' }, 'ไปหน้าลงชื่อ'), changeGroupBtn()));
+
+export function myProfileView(outlet) {
+  const mid = getMyMemberId(getState().groupId);
+  if (mid) return profileView(outlet, { mid, mine: true });
+  return subscribe(() => render(outlet, h('h1', {}, [icon('user'), 'โปรไฟล์']), unknownMe()));
+}
+
+/** mine = เปิดจากเมนูล่าง (ไม่มีปุ่มกลับ) */
+export function profileView(outlet, { mid, mine = false }) {
   let member;            // undefined = กำลังโหลด, null = ไม่พบ
   let large = null;      // รูปใหญ่ของ largeFor
   let largeFor = null;   // รูปเล็กที่รูปใหญ่ชุดนี้คู่กัน (เปลี่ยนรูป → โหลดใหม่)
@@ -24,10 +40,10 @@ export function profileView(outlet, { mid }) {
   const el = h('div');
   render(outlet, el);
 
-  const back = () => h('p', {}, h('a', {
+  const back = () => (mine ? null : h('p', {}, h('a', {
     href: '#/', class: 'back',
     onclick: (e) => { if (history.length > 1) { e.preventDefault(); history.back(); } },
-  }, '‹ กลับ'));
+  }, '‹ กลับ')));
 
   function loadLarge() {
     const thumb = member?.profile?.photo ?? null;
@@ -48,6 +64,7 @@ export function profileView(outlet, { mid }) {
   function draw() {
     if (editing || gone) return;
     if (member === undefined) return render(el, h('p', { class: 'muted center' }, 'กำลังโหลด…'));
+    if (member === null && mine) return render(el, unknownMe());
     if (member === null) return render(el, back(), h('div', { class: 'card center' }, h('p', {}, 'ไม่พบสมาชิกคนนี้')));
     const p = member.profile;
     const gid = groupIdOf(member);
@@ -63,7 +80,8 @@ export function profileView(outlet, { mid }) {
         !p?.bio && !line ? h('p', { class: 'muted' }, canEdit ? 'ใส่รูปและแนะนำตัวให้เพื่อนในก๊วนรู้จัก' : 'ยังไม่ได้แนะนำตัว') : null,
         h('div', { class: 'row profile-actions' },
           canEdit ? h('button', { class: 'btn', type: 'button', disabled: opening, onclick: openForm }, [icon('edit'), 'แก้โปรไฟล์']) : null,
-          h('a', { class: 'btn secondary', href: `#/g/${encodeURIComponent(gid)}/stats` }, [icon('chart'), 'ดูสถิติ']))));
+          h('a', { class: 'btn secondary', href: `#/g/${encodeURIComponent(gid)}/stats` }, [icon('chart'), 'ดูสถิติ']),
+          getMyMemberId(gid) === mid ? changeGroupBtn() : null)));
   }
 
   /** ชื่อที่เครื่องจำไว้อาจไม่ใช่บัญชี LINE ที่เข้าอยู่ → เช็คกับ lineKey ก่อนเปิดฟอร์ม */
@@ -160,6 +178,7 @@ export function profileView(outlet, { mid }) {
   }
 
   draw();
+  const stopState = subscribe(() => draw());   // จำนวนก๊วนมาทีหลังได้
   const stop = afterSignIn(() => watchMember(mid, (m) => {
     const first = member === undefined;
     member = m;
@@ -167,5 +186,5 @@ export function profileView(outlet, { mid }) {
     if (!editing) loadLarge();
     draw();
   }, (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error')));
-  return () => { gone = true; stop(); };
+  return () => { gone = true; stopState(); stop(); };
 }
