@@ -412,6 +412,22 @@ describe('ปิดรอบ / คิดเงิน (Week 3)', () => {
     await assertFails(updateDoc(doc(anon(), 'sessions/s2'), { perHead: 1 }));
     await assertFails(updateDoc(doc(anon(), 'sessions/s2'), { status: 'open' }));
   });
+  it('ผลย่อของรอบ (tally): admin ของก๊วนเขียนได้ สมาชิกแก้ไม่ได้ทั้งรอบเปิดและปิด', async () => {
+    const tally = { v: 1, people: { p1: { r: 'WWL', d: 3 } }, pairs: { 'p1|p2': 2 } };
+    await assertSucceeds(updateDoc(doc(coadmin(), 'sessions/s1'), { ...close, tally }));
+    await assertSucceeds(updateDoc(doc(owner(), 'sessions/s2'), { tally }));
+    await assertFails(updateDoc(doc(anon(), 'sessions/s2'), { tally }));
+    await assertSucceeds(updateDoc(doc(owner(), 'sessions/s1'), { status: 'open' }));
+    await assertFails(updateDoc(doc(anon(), 'sessions/s1'), { tally: { v: 1, people: {}, pairs: {} } }));
+  });
+  it('admin แก้สกอร์ + tally ของรอบที่ปิดแล้วใน batch เดียว', async () => {
+    await assertSucceeds(updateDoc(doc(owner(), 'sessions/s1'), close));
+    const db = owner();
+    const b = writeBatch(db);
+    b.update(doc(db, 'sessions/s1/games/g2'), { scoreA: 21, scoreB: 15, scoreA2: null, scoreB2: null, winner: null });
+    b.update(doc(db, 'sessions/s1'), { tally: { v: 1, people: {}, pairs: {} } });
+    await assertSucceeds(b.commit());
+  });
   it('anon อ่านรอบที่ปิดแล้ว + entries ได้ (หน้า bill)', async () => {
     await assertSucceeds(getDoc(doc(anon(), 'sessions/s2')));
     await assertSucceeds(getDoc(doc(anon(), 'sessions/s2/entries/m2')));

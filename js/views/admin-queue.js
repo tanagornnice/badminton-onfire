@@ -10,7 +10,7 @@ import { h, render, toast, attempt } from '../dom.js';
 import { watchSession, watchEntries, watchGames, watchMembers } from '../data.js';
 import { buildQueue, freeCourts, pairHistory, addableMembers } from '../queue-state.js';
 import { rankGames, scoreSplit } from '../pairing.js';
-import { createGame, endGame, cancelGame, setScore, gameErrorMessage } from '../games.js';
+import { createGame, endGame, cancelGame, setScore, setClosedScore, gameErrorMessage } from '../games.js';
 import { checkIn, rest, resume, leave, addArrived, newGuestId } from '../onsite.js';
 import { askPerson } from './add-person.js';
 import { createWake } from '../wake.js';
@@ -282,7 +282,8 @@ export function adminQueueView(outlet, { sid }) {
       requireWinner: game.winner === 'A' || game.winner === 'B' || (game.winner === 'draw' && Boolean(game.teamAId)),
     });
     // เขียน winner ทุกครั้ง: ลบเซ็ต 2 ของเกมเสมอ → winner ต้องกลับเป็น null (rules ไม่ยอม 'draw' เซ็ตเดียว)
-    if (ans) run(() => setScore(sid, game.id, ans.score, ans.winner), ans.score ? 'บันทึกสกอร์แล้ว' : 'ลบสกอร์แล้ว');
+    if (ans) run(() => (session.status === 'open' ? setScore(sid, game.id, ans.score, ans.winner)
+      : setClosedScore(sid, game.id, ans.score, ans.winner, { entries, games })), ans.score ? 'บันทึกสกอร์แล้ว' : 'ลบสกอร์แล้ว');
   }
 
   // ---------- วาด ----------

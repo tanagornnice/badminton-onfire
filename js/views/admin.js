@@ -18,6 +18,7 @@ import { shareLineButton } from './announce.js';
 import { repeatButton } from './repeat.js';
 import { monthSummaryRow } from './month-summary.js';
 import { seasonsRow } from './seasons.js';
+import { tallyRow } from './tally-row.js';
 import { icon } from '../icons.js';
 import { deleteGroup, countGroupData } from '../group-delete.js';
 import { DeleteBlocked } from '../session-delete.js';
@@ -48,7 +49,7 @@ export function adminHomeView(outlet) {
     let ref = null;
     const ok = await attempt(async () => {
       ref = await addDoc(collection(db, 'groups'), {
-        groupName: nameInput.value.trim(), promptpayPhone: '', defaultCapacity: 12,
+        groupName: nameInput.value.trim(), promptpayPhone: '', defaultCapacity: 12, talliesReady: true,
         createdBy: getState().user.uid, createdAt: serverTimestamp(),
       });
     }, `สร้างก๊วน "${nameInput.value.trim()}" แล้ว`);
@@ -176,6 +177,7 @@ export function adminGroupView(outlet, { gid }) {
   const owedEl = foldRow('wallet', 'ยอดค้างจ่าย', '10 รอบล่าสุด', owedBody);
   owedEl.details.addEventListener('toggle', () => { if (owedEl.details.open && owedRows == null) loadOwed(); });
   const seasonRow = seasonsRow(() => groupRef(gid));
+  const talliesRow = tallyRow(gid, () => groupRef(gid));
   const page = h('div', {},
     pageBand(['#/admin', 'ก๊วนทั้งหมด'], 'จัดการก๊วน', null,
       h('a', { class: 'btn block', href: `#/admin/g/${gid}/session/new` }, '+ เปิดรอบใหม่'),
@@ -190,6 +192,7 @@ export function adminGroupView(outlet, { gid }) {
         monthSummaryRow(gid, groupNameOf),
         linkRow('chart', 'สถิติของก๊วน', `#/g/${gid}/stats`),
         seasonRow,
+        talliesRow,
         foldRow('edit', 'ตั้งค่าก๊วน', 'ชื่อ วิธีเก็บเงิน PromptPay จำนวนคนต่อรอบ', h('form', { class: 'stack', onsubmit: save },
           h('label', { class: 'field' }, h('span', {}, 'ชื่อก๊วน'), groupName),
           h('label', { class: 'field' }, h('span', {}, 'เก็บเงินผ่าน'), payVia),
@@ -218,6 +221,7 @@ export function adminGroupView(outlet, { gid }) {
            deleteBtn)]
       : null);
     seasonRow.sync(group);
+    talliesRow.sync(group);
     if (filledFor !== gid) {
       filledFor = gid;
       groupName.value = group.groupName || '';

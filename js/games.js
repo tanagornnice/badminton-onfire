@@ -7,6 +7,7 @@ import {
   Timestamp, getDocFromCache, getDocsFromCache,
 } from './firebase.js';
 import { outbox } from './outbox.js';
+import { roundTally, withScore } from './tally.js';
 import { gameProblem } from './queue-state.js';
 
 const TX_WAIT_MS = 5000;   // เกินนี้ถือว่าไม่มีเน็ต
@@ -135,6 +136,14 @@ export function setScore(sid, gameId, score, winner = undefined) {
     ...scoreFields(score),
     ...(winner !== undefined ? { winner } : {}),
   });
+}
+
+/** admin แก้สกอร์ของรอบที่ปิดแล้ว: เขียนสกอร์ + ผลย่อของรอบพร้อมกัน (เหรียญไม่เพี้ยนจากสกอร์จริง) */
+export function setClosedScore(sid, gameId, score, winner, { entries, games }) {
+  const b = writeBatch(db);
+  b.update(gameRef(sid, gameId), { ...scoreFields(score), winner });
+  b.update(doc(db, 'sessions', sid), { tally: roundTally(entries, withScore(games, gameId, score, winner)) });
+  return b.commit();
 }
 
 /** ข้อความ error สำหรับ toast */

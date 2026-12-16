@@ -8,6 +8,7 @@ import { computeBill, validateCost, formatBaht } from '../cost.js';
 import { icon } from '../icons.js';
 import { groupIdOf, inGroup } from '../groups.js';
 import { shuttleCount as counted, prefillShuttleCount } from '../shuttle.js';
+import { roundTally } from '../tally.js';
 import { askConfirm } from '../dialogs.js';
 
 const field = (label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
@@ -94,6 +95,7 @@ export function closeSection(sid, getData, opts = {}) {
     const ok = await attempt(() => updateDoc(doc(db, 'sessions', sid), {
       ...asNumbers(f),
       perHead: b.perHead,
+      tally: roundTally(entries, games),   // ผลย่อของรอบ (ใช้คิดเหรียญ)
       ...(close ? { status: 'closed' } : {}),
     }), close ? 'ปิดรอบแล้ว' : 'บันทึกยอดใหม่แล้ว');
     busy = false;
