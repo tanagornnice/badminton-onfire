@@ -18,22 +18,26 @@ export const monthLabel = (month) => {
 
 const isGuest = (id) => String(id).startsWith('guest_');
 
-/** คนที่ได้ค่ามากสุด → "ชื่อ, ชื่อ และอีก N คน (ค่า หน่วย)" หรือ null */
-function topLine(label, counts, names, unit) {
+/** คนที่ได้ค่ามากสุด → { names (สูงสุด 3), more, value } หรือ null */
+function topOf(counts, names) {
   const top = Math.max(0, ...counts.values());
   if (!top) return null;
   const best = [...counts].filter(([, n]) => n === top).map(([id]) => names.get(id) || id)
     .sort((a, b) => a.localeCompare(b, 'th'));
-  const shown = best.length > 3 ? `${best.slice(0, 3).join(', ')} และอีก ${best.length - 3} คน` : best.join(', ');
-  return `${label}: ${shown} (${top} ${unit})`;
+  return { names: best.slice(0, 3), more: Math.max(0, best.length - 3), value: top };
 }
 
+/** "มาบ่อยสุด: ชื่อ, ชื่อ และอีก N คน (ค่า หน่วย)" */
+const topLine = (label, top, unit) => (top
+  ? `${label}: ${top.names.join(', ')}${top.more ? ` และอีก ${top.more} คน` : ''} (${top.value} ${unit})` : null);
+
 /**
+ * ตัวเลขของเดือน ใช้ร่วมกันทั้งข้อความและรูป
  * @param {{groupName:string, month:string, rounds:Array<{session, entries:Array, games:Array}>, names:Map<string,string>}} opts
  *   rounds = รอบที่ปิดแล้วของเดือนนั้น, names = ชื่อปัจจุบันของสมาชิก (ไม่มี → ใช้ชื่อในรอบ)
- * @returns {string|null} null = ไม่มีรอบ
+ * @returns {object|null} null = ไม่มีรอบ
  */
-export function formatMonthSummary({ groupName, month, rounds, names }) {
+export function monthFacts({ groupName, month, rounds, names }) {
   if (!rounds.length) return null;
   const n = rounds.length;
   const allNames = new Map();
@@ -60,17 +64,31 @@ export function formatMonthSummary({ groupName, month, rounds, names }) {
   const round2 = (x) => Math.round(x * 100) / 100;
   const avg = (x) => Math.round(x * 10) / 10;
 
+  return {
+    groupName, month, rounds: n, games: done, people: people.size,
+    avgPeople: avg(heads / n), shuttles,
+    visits: topOf(visits, allNames),
+    wins: topOf(wins, allNames),
+    cost: { court: round2(court), shuttle: round2(shuttleCost), total: round2(court + shuttleCost) },
+    avgPerHead: perHead.length ? Math.round(perHead.reduce((a, b) => a + b, 0) / perHead.length) : null,
+  };
+}
+
+/** ข้อความส่ง LINE; รับ opts เดียวกับ monthFacts — null = ไม่มีรอบ */
+export function formatMonthSummary(opts) {
+  const f = monthFacts(opts);
+  if (!f) return null;
   return [
-    `📊 สรุปเดือน ${monthLabel(month)} — ก๊วน${groupName ? ` ${groupName}` : ''}`,
-    [`เล่น ${n} รอบ`, done ? `${done} เกม` : null].filter(Boolean).join(' · '),
-    people.size ? [`มาเล่น ${people.size} คน`, n > 1 ? `เฉลี่ย ${avg(heads / n)} คน/รอบ` : null].filter(Boolean).join(' · ') : null,
-    topLine('มาบ่อยสุด', visits, allNames, 'รอบ'),
-    topLine('ชนะเยอะสุด', wins, allNames, 'เกม'),
-    court + shuttleCost > 0
-      ? `ค่าใช้จ่าย ${formatBaht(round2(court + shuttleCost))} บาท (คอร์ท ${formatBaht(round2(court))} + ลูก ${formatBaht(round2(shuttleCost))})` : null,
+    `📊 สรุปเดือน ${monthLabel(f.month)} — ก๊วน${f.groupName ? ` ${f.groupName}` : ''}`,
+    [`เล่น ${f.rounds} รอบ`, f.games ? `${f.games} เกม` : null].filter(Boolean).join(' · '),
+    f.people ? [`มาเล่น ${f.people} คน`, f.rounds > 1 ? `เฉลี่ย ${f.avgPeople} คน/รอบ` : null].filter(Boolean).join(' · ') : null,
+    topLine('มาบ่อยสุด', f.visits, 'รอบ'),
+    topLine('ชนะเยอะสุด', f.wins, 'เกม'),
+    f.cost.total > 0
+      ? `ค่าใช้จ่าย ${formatBaht(f.cost.total)} บาท (คอร์ท ${formatBaht(f.cost.court)} + ลูก ${formatBaht(f.cost.shuttle)})` : null,
     [
-      shuttles ? `ใช้ลูก ${shuttles} ลูก` : null,
-      perHead.length ? `เฉลี่ยคนละ ${formatBaht(Math.round(perHead.reduce((a, b) => a + b, 0) / perHead.length))} บาท/รอบ` : null,
+      f.shuttles ? `ใช้ลูก ${f.shuttles} ลูก` : null,
+      f.avgPerHead ? `เฉลี่ยคนละ ${formatBaht(f.avgPerHead)} บาท/รอบ` : null,
     ].filter(Boolean).join(' · ') || null,
   ].filter(Boolean).join('\n');
 }

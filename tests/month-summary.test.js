@@ -1,7 +1,7 @@
 // Unit test: js/month-summary.js — สรุปประจำเดือนส่งเข้า LINE
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { monthKey, formatMonthSummary } from '../js/month-summary.js';
+import { monthKey, monthFacts, formatMonthSummary } from '../js/month-summary.js';
 
 const P = (id, over = {}) => ({ id, name: `ผู้เล่น${id.slice(1)}`, status: 'left', arrivedAt: 1, signedAt: 1, ...over });
 const S = (date, over = {}) => ({ status: 'closed', date, courtFee: 600, shuttleCount: 6, shuttlePrice: 90, perHead: 114, ...over });
@@ -34,6 +34,13 @@ describe('formatMonthSummary', () => {
       'ค่าใช้จ่าย 2,180 บาท (คอร์ท 1,100 + ลูก 1,080)',
       'ใช้ลูก 12 ลูก · เฉลี่ยคนละ 132 บาท/รอบ',
     ].join('\n'));
+  });
+  it('monthFacts (ข้อมูลของรูปสรุป): ไม่มีเรื่องเงินหลุดไปในรูป', () => {
+    const f = monthFacts({ groupName: 'ตัวอย่าง', month: '2026-12', rounds, names });
+    assert.deepEqual(f.visits, { names: ['ผู้เล่น1', 'ผู้เล่น2'], more: 0, value: 2 });
+    assert.deepEqual(f.wins, { names: ['ผู้เล่น1', 'ผู้เล่น2'], more: 0, value: 2 });
+    assert.deepEqual([f.rounds, f.games, f.people, f.shuttles], [2, 3, 6, 12]);
+    assert.equal(monthFacts({ groupName: '', month: '2026-12', rounds: [], names }), null);
   });
   it('ไม่มีรอบ → null', () => {
     assert.equal(formatMonthSummary({ groupName: 'ก', month: '2026-12', rounds: [], names }), null);

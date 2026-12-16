@@ -22,6 +22,7 @@ export const ICONS = {
   coffee: [['path', 'M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10.5h1.5a2 2 0 0 1 0 4H16M8 3.5v2.5M12 3.5v2.5']],
   home: [['path', 'M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-5h4v5']],
   chart: [['path', 'M4 20v-8M10 20V5M16 20v-6M2 20h20']],
+  image: [['rect', 3, 5, 18, 14, 2], ['circle', 8.5, 10, 1.5], ['path', 'm4 17 5-4 3 2.5L16 11l5 5']],
   send: [['path', 'M21 3 10 14M21 3l-7 18-4-7-7-4z']],
   clock: [['circle', 12, 12, 9], ['path', 'M12 7v5l3 2']],
   user: [['circle', 12, 8, 4], ['path', 'M4.5 20.5a7.5 7.5 0 0 1 15 0']],
