@@ -11,6 +11,9 @@ describe('tabState', () => {
     assert.equal(tabState('/admin').visible, false);
     assert.equal(tabState('/admin/s/x/queue', 'x').visible, false);
   });
+  it('ซ่อนในจอข้างสนาม', () => {
+    assert.equal(tabState('/s/x/board', 'y').visible, false);
+  });
   it('หน้าในรอบ: active ตาม path และใช้ sid จาก path', () => {
     assert.equal(active(tabState('/s/abc')), 'signup');
     assert.equal(active(tabState('/s/abc/queue')), 'queue');

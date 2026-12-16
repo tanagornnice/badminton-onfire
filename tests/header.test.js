@@ -31,6 +31,7 @@ describe('manageHref', () => {
 describe('pageTitle', () => {
   it('แต่ละหน้าชื่อไม่ซ้ำกัน', () => {
     assert.equal(pageTitle('/s/a/queue', 'ก๊วน ก'), 'คิวสด · ก๊วน ก · ตบกัน');
+    assert.equal(pageTitle('/s/a/board', 'ก๊วน ก'), 'จอข้างสนาม · ก๊วน ก · ตบกัน');
     assert.equal(pageTitle('/admin/s/a/queue', 'ก๊วน ก'), 'จัดคิว · ก๊วน ก · ตบกัน');
     assert.equal(pageTitle('/g/main/stats/all', 'ตบกัน'), 'สถิติ · ตบกัน');
     assert.equal(pageTitle('/', 'ตบกัน'), 'ตบกัน');

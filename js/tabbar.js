@@ -1,7 +1,7 @@
 // แถบเมนูล่างสำหรับสมาชิก: ลงชื่อ / สถิติ / คิวสด / จ่ายเงิน / โปรไฟล์ (ของฉัน)
 // - เปลี่ยนก๊วน: แตะชื่อก๊วนบนหัว หรือปุ่มในหน้าโปรไฟล์ของฉัน
 // - ผูกกับ "รอบล่าสุดที่เปิดดู" (จำใน localStorage) เพราะ 3 แท็บต้องรู้ว่าเป็นรอบไหน
-// - ซ่อนในหน้า admin (#/admin…) — admin ใช้ปุ่ม "จัดการ" ด้านบนเหมือนเดิม
+// - ซ่อนในจอข้างสนาม (#/s/:sid/board) และหน้า admin (#/admin…) — admin ใช้ปุ่ม "จัดการ" ด้านบนเหมือนเดิม
 // - ยังไม่รู้รอบ → แท็บที่ต้องใช้รอบพาไปหน้าแรก (หน้าแรกพาเข้ารอบที่เปิดอยู่เอง)
 // - หลายก๊วน: หน้าก๊วน #/g/:gid… ไม่ผูกกับรอบล่าสุด (อาจเป็นรอบของก๊วนอื่น) → ลิงก์ไปหน้าก๊วนนั้นแทน
 import { MAIN } from './groups.js';
@@ -20,7 +20,7 @@ export const lastSidKey = (gid) => (gid === MAIN ? LAST_SID_KEY : `${LAST_SID_KE
  * @returns {{visible:boolean, sid:string|null, items:Array<{key:string,label:string,icon:string,href:string,active:boolean}>}}
  */
 export function tabState(path, lastSid = null, myId = null, rounds = null) {
-  if (path === '/admin' || path.startsWith('/admin/')) return { visible: false, sid: null, items: [] };
+  if (path === '/admin' || path.startsWith('/admin/') || /^\/s\/[^/]+\/board$/.test(path)) return { visible: false, sid: null, items: [] };
   const m = path.match(/^\/s\/([^/]+)(?:\/([^/]+))?\/?$/);
   const g = path.match(/^\/g\/([^/]+)(\/.*)?$/);
   const gid = g ? decodeURIComponent(g[1]) : null;

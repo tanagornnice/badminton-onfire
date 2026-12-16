@@ -17,6 +17,7 @@ import { homeView, groupsView, groupHomeView } from './views/home.js';
 import { statusView } from './views/status.js';
 import { sessionView } from './views/session.js';
 import { queueView } from './views/queue.js';
+import { boardView } from './views/board.js';
 import { billView } from './views/bill.js';
 import { statsView, sessionStatsView } from './views/stats.js';
 import { profileView, myProfileView } from './views/profile.js';
@@ -128,6 +129,7 @@ route('/g/:gid/stats/all', (o, p) => statsView(o, { range: 'all', gid: p.gid }))
 route('/status', statusView);
 route('/s/:sid', sessionView);
 route('/s/:sid/queue', queueView);
+route('/s/:sid/board', boardView);
 route('/s/:sid/bill', billView);
 route('/s/:sid/stats', sessionStatsView);
 route('/p/:mid', profileView);
