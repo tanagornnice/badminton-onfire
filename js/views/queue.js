@@ -25,9 +25,12 @@ import { askScore, askMidScore, liveScoreText, midScoreLabel, gameHistory, canAd
 import { courtField } from './court.js';
 import { personTag } from './avatar.js';
 import { icon } from '../icons.js';
+import { createStories } from '../stories.js';
+import { pastGames } from '../story-data.js';
 import { teamQueue, teamOf, MAX_STREAK } from '../team-queue.js';
 import { teamGamesText, playingHolder } from './teams.js';
 
+const STORY_ICON = { revenge: 'flame', hot: 'users', badge: 'medal', new: 'users' };
 const since = (t) => Date.now() - toMillis(t);
 
 export function queueView(outlet, { sid }) {
@@ -44,6 +47,14 @@ export function queueView(outlet, { sid }) {
   let myId = null;  // "ฉันคือใคร" ของก๊วนนี้
   let members = new Map();   // รูปโปรไฟล์ — โหลดไม่สำเร็จ คิวยังใช้ได้ (เห็นตัวอักษรแทนรูป)
   let stopMembers = null;
+  let past = null;   // เกมของรอบก่อน ๆ ใช้แต่งเรื่องเล่า (null = ยังไม่มี/โหลดไม่ได้ → ไม่มีเรื่องเล่า คิวใช้ได้ปกติ)
+  let askedPast = false;
+  let told = { games: null, past: null, stories: null };   // คิดใหม่เฉพาะเมื่อเกมเปลี่ยน ไม่ใช่ทุกครั้งที่วาด
+  function storiesNow() {
+    if (!past || !session) return null;
+    if (told.games !== games || told.past !== past) told = { games, past, stories: createStories(past, session, games) };
+    return told.stories;
+  }
   const wake = createWake();
   const syncWake = () => wake.want(session?.status === 'open' && keepAwake.get());
   const awakeSwitch = () => (wake.supported && session.status === 'open' ? h('label', { class: 'awake', 'data-flip': 's-awake' },
@@ -147,6 +158,15 @@ export function queueView(outlet, { sid }) {
     const q = buildQueue(entries.filter((e) => e.status !== 'cancelled'), games);
     const name = (id) => q.people.get(id)?.name || '(?)';
     const teamText = (ids) => ids.map(name).join(' + ');
+    const stories = storiesNow();
+    const storyLine = (teamA, teamB) => {
+      const s = stories?.storyOf(teamA, teamB, name);
+      return s ? h('p', { class: 'story' }, [icon(STORY_ICON[s.kind]), ...s.parts.flatMap((p) => [h('span', {}, p), ' '])]) : null;
+    };
+    const revengeBadge = (g) => {
+      const ids = stories?.revenged.get(g.id);
+      return ids ? h('p', { class: 'history-story' }, h('span', { class: 'pill small ok' }, [icon('flame'), `${ids.map(name).join(', ')} ล้างตาสำเร็จ`])) : null;
+    };
     const isAdmin = canAdminGroup(getState(), gid);
     const isOpen = session.status === 'open';
     const teamsMode = session.queueMode === 'teams';
@@ -174,6 +194,7 @@ export function queueView(outlet, { sid }) {
       return h('section', { class: `ct${inGame ? ' mine' : ''}`, 'data-court': c.id },
         head(c.id, formatElapsed(ms)),
         courtField({ teamA: g.teamA, teamB: g.teamB, nameOf: name, myId }),
+        storyLine(g.teamA, g.teamB),
         hd ? holdLine(hd.team, hd.streak) : null,
         liveScoreText(g) ? h('p', { class: 'ct-note' }, h('b', {}, liveScoreText(g))) : null,
         isStaleGame(ms) ? h('p', { class: 'ct-note' }, h('span', { class: 'pill warn' }, [icon('clock'), 'ลืมจบเกม?'])) : null,
@@ -197,6 +218,7 @@ export function queueView(outlet, { sid }) {
         h('div', { class: 'row between' }, h('h2', {}, 'คู่ถัดไป'), next ? h('span', { class: 'muted small' }, 'คาดการณ์ แอดมินอาจสลับคน') : null),
         next
           ? [h('div', { class: 'next-pair' }, pair(next.teamA), h('span', { class: 'muted small' }, 'พบ'), pair(next.teamB)),
+              storyLine(next.teamA.map((p) => p.id), next.teamB.map((p) => p.id)),
               skips ? h('p', { class: 'muted small center', style: 'margin:4px 0 0' }, 'จับคู่ตามระดับมือให้สูสี จึงอาจไม่ตรงลำดับคิว') : null]
           : h('p', { class: 'muted', style: 'margin:0' }, `รอคนเพิ่ม (ว่าง ${q.available.length} คน ต้องมี 4)`));
     }
@@ -254,7 +276,7 @@ export function queueView(outlet, { sid }) {
         !isOpen ? null : teamsMode ? teamWaiting() : [nextSection(), waiting()],
         h('div', { 'data-flip': 's-shuttle' }, shuttleCard(session)),
         awakeSwitch(),
-        gameHistory(games, name, { myId, onAdd: isOpen ? (g) => addLateScore(g, teamText) : null, open: historyOpen, onToggle: (v) => { historyOpen = v; } })),
+        gameHistory(games, name, { myId, onAdd: isOpen ? (g) => addLateScore(g, teamText) : null, badgeOf: revengeBadge, open: historyOpen, onToggle: (v) => { historyOpen = v; } })),
       barEl,
     );
     const ready = gotEntries && gotGames;
@@ -271,6 +293,10 @@ export function queueView(outlet, { sid }) {
         session = s;
         syncWake();
         if (s) {
+          if (!askedPast) {
+            askedPast = true;
+            pastGames(groupIdOf(s)).then((list) => { past = list; if (past) draw(); }, (err) => console.warn('โหลดเกมรอบก่อนไม่สำเร็จ:', err));
+          }
           gid = groupIdOf(s); myId = getMyMemberId(gid); setCurrentGroup(gid);
           stopMembers ??= watchMembers(gid, (list) => { members = new Map(list.map((m) => [m.id, m])); draw(); },
             (err) => console.warn('โหลดรูปโปรไฟล์ไม่สำเร็จ:', err));

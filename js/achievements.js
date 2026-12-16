@@ -11,7 +11,10 @@ const TIERED = {
   pair: { name: 'คู่ซี้', goals: [10, 25], unit: 'เกม' },
 };
 
-const byDate = (x, y) => `${x.date} ${x.startTime || ''}`.localeCompare(`${y.date} ${y.startTime || ''}`)
+export const STREAK_GOALS = TIERED.streak.goals;
+
+/** รอบเก่า → ใหม่ */
+export const byDate = (x, y) => `${x.date} ${x.startTime || ''}`.localeCompare(`${y.date} ${y.startTime || ''}`)
   || String(x.id ?? '').localeCompare(String(y.id ?? ''));
 const count = (r, mark) => r.split(mark).length - 1;
 const dayBefore = (ymd) => new Date(Date.parse(`${ymd}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);

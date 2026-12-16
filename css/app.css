@@ -450,6 +450,14 @@ button.court-pick:hover { background: var(--court-soft); }
 .ct-head h2 { margin: 0; font-size: 1rem; color: inherit; white-space: nowrap; }
 .ct-head span { font-size: 0.9rem; text-align: right; }
 .ct-note { margin: 8px 0 0; font-size: 0.9rem; text-align: center; overflow-wrap: anywhere; }
+/* เรื่องเล่าของเกม (js/stories.js) */
+.story { margin: 8px 0 0; font-size: 0.95rem; font-weight: 700; line-height: 1.45; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+.story span { display: inline-block; }
+.band .story { margin-top: 8px; }
+.sheet .story { color: var(--court-deep); }
+.story .ico, .history-story .ico { margin-right: 0.3em; }
+.history-story { margin: 4px 0 0; }
+.history-story .pill { white-space: normal; }
 .court-field {
   --ln: linear-gradient(var(--court-line), var(--court-line));
   position: relative; height: 272px; border: 3px solid var(--court-line);

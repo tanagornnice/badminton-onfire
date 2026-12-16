@@ -228,9 +228,9 @@ export const canAddScore = (game, myId) => game?.status === 'done' && game.score
  * @param {(id:string) => string} nameOf
  *   onAdd = คนในเกมเติมสกอร์เกมที่ยังไม่มีสกอร์ (ปุ่มขึ้นเฉพาะเกมของ myId)
  * @param {{myId?:string|null, onEdit?:(game)=>void, onAdd?:(game)=>void, open?:boolean, onToggle?:(open:boolean)=>void}} [opts]
- *   onEdit = admin แก้สกอร์ได้; open/onToggle = จำสถานะพับ/กาง (หน้าวาดใหม่ทุกครั้งที่ข้อมูลเปลี่ยน)
+ *   badgeOf = ป้ายใต้เกม เช่น ล้างตาสำเร็จ (null = ไม่มี);  onEdit = admin แก้สกอร์ได้; open/onToggle = จำสถานะพับ/กาง (หน้าวาดใหม่ทุกครั้งที่ข้อมูลเปลี่ยน)
  */
-export function gameHistory(games, nameOf, { myId = null, onEdit = null, onAdd = null, open = false, onToggle = null } = {}) {
+export function gameHistory(games, nameOf, { myId = null, onEdit = null, onAdd = null, badgeOf = null, open = false, onToggle = null } = {}) {
   const done = games.filter((g) => g.status === 'done')
     .sort((x, y) => toMillis(y.endedAt) - toMillis(x.endedAt));
   const team = (ids, won) => h('span', { class: won ? 'win' : '' },
@@ -246,7 +246,8 @@ export function gameHistory(games, nameOf, { myId = null, onEdit = null, onAdd =
           h('span', { class: `pill small${res ? ' info' : ''}` }, res === 'draw' ? `${scoreText(g)} · เสมอ` : (scoreText(g) || (w ? 'ชนะ (ไม่มีสกอร์)' : 'ไม่มีสกอร์'))),
           onEdit ? h('button', { class: 'btn small secondary', type: 'button', onclick: () => onEdit(g) }, res ? 'แก้สกอร์' : 'ใส่สกอร์')
             : onAdd && canAddScore(g, myId) ? h('button', { class: 'btn small secondary', type: 'button', onclick: () => onAdd(g) }, 'ใส่สกอร์') : null)),
-      h('div', {}, team(g.teamA || [], w === 'A'), h('span', { class: 'muted' }, ' vs '), team(g.teamB || [], w === 'B')));
+      h('div', {}, team(g.teamA || [], w === 'A'), h('span', { class: 'muted' }, ' vs '), team(g.teamB || [], w === 'B')),
+      badgeOf?.(g) ?? null);
   });
   return h('details', { class: 'card', open, ontoggle: onToggle ? (e) => onToggle(e.target.open) : null },
     h('summary', {}, h('strong', {}, `เกมที่จบแล้ว ${done.length} เกม`)),
