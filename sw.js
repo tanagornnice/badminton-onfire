@@ -4,7 +4,7 @@
 // มีเน็ต → โหลดใหม่จาก network เสมอ (deploy แล้วเห็นของใหม่ทันที) แล้วเก็บสำเนาลง cache
 // ไม่มีเน็ต/ช้าเกิน → ใช้สำเนาใน cache
 // เพิ่มไฟล์ใหม่ในแอป → ต้องเพิ่มใน SHELL ด้วย (tests/sw.test.js เช็คให้)
-const CACHE = 'badminton-shell-v29';
+const CACHE = 'badminton-shell-v30';
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const NETWORK_TIMEOUT_MS = 6000;
 
@@ -19,12 +19,6 @@ const SHELL = [
   'fonts/k2d-thai-700-normal.woff2',
   'fonts/k2d-latin-800-normal.woff2',
   'fonts/k2d-thai-800-normal.woff2',
-  'fonts/kanit-latin-400-normal.woff2',
-  'fonts/kanit-thai-400-normal.woff2',
-  'fonts/kanit-latin-500-normal.woff2',
-  'fonts/kanit-thai-500-normal.woff2',
-  'fonts/kanit-latin-700-normal.woff2',
-  'fonts/kanit-thai-700-normal.woff2',
   'icons/icon-180.png',
   'icons/icon-192.png',
   'icons/icon-512.png',
