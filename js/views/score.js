@@ -10,12 +10,13 @@ import { rollInput, openModal, closeModal } from '../motion.js';
  * 0–0 = ไม่บันทึกสกอร์ (กติกาเดิม: เว้นว่างทั้งคู่ = ไม่มีสกอร์ — ตรวจด้วย parseSets)
  * 2 เซ็ต (2026-12-14): ปุ่ม "+ เซ็ตที่ 2" เพิ่มป้ายคะแนนชุดที่ 2 — ผลนับเซ็ต (1–1 = เสมอ)
  * nextSet: มีเซ็ต 1 อยู่แล้ว → กางเซ็ต 2 ให้เลย (จบเกมหลังบันทึกเซ็ต 1 ไว้ระหว่างเกม)
+ * fixedWinner: ผู้ชนะที่เลือกไว้ตอนจบเกม (ยังไม่มีสกอร์) — สกอร์ต้องตรงกัน
  * requireWinner (โหมดทีมคงที่): มีปุ่มเลือกทีมที่ชนะ ต้องเลือกก่อนยืนยัน — กรอกสกอร์แล้วเลือกให้อัตโนมัติ;
  *   2 เซ็ตแล้วผลคิดจากเซ็ตเท่านั้น (ปุ่มเลือกปิดใช้)
  * @param {{title:string, teamA:string, teamB:string, initial?:{scoreA?:number|null, scoreB?:number|null, scoreA2?:number|null, scoreB2?:number|null, winner?:'A'|'B'|'draw'|null}, okLabel:any, requireWinner?:boolean}} opts
  * @returns {Promise<{score: {scoreA:number, scoreB:number, scoreA2?:number, scoreB2?:number}|null, winner: 'A'|'B'|'draw'|null} | null>} null = กดยกเลิก
  */
-export function askScore({ title, teamA, teamB, initial = {}, okLabel, blankLabel = null, blankHint = '0–0 = จบเกมโดยไม่บันทึกสกอร์', nextSet = false, requireWinner = false }) {
+export function askScore({ title, teamA, teamB, initial = {}, okLabel, blankLabel = null, blankHint = '0–0 = จบเกมโดยไม่บันทึกสกอร์', nextSet = false, requireWinner = false, fixedWinner = null }) {
   return new Promise((resolve) => {
     let result = null;
     let winner = requireWinner && (initial.winner === 'A' || initial.winner === 'B') ? initial.winner : null;
@@ -141,6 +142,11 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, blankLabe
         return;
       }
       const res = r.score ? gameResult(r.score) : null;
+      if (fixedWinner && r.score && res !== fixedWinner) {
+        err.textContent = `สกอร์ต้องให้ ${label(fixedWinner)} ชนะ ตามที่เลือกไว้ตอนจบเกม`;
+        err.hidden = false;
+        return;
+      }
       if (requireWinner) {
         if (!winner) { err.textContent = 'เลือกทีมที่ชนะ'; err.hidden = false; return; }
         // สกอร์ที่ถูกต้อง (ไม่ใช่ 0–0) ต้องสอดคล้องกับทีมที่เลือก
@@ -209,14 +215,19 @@ export const askMidScore = (game, teamA, teamB) => askScore({
   okLabel: 'บันทึก เล่นต่อ', blankLabel: liveScoreText(game) ? 'ลบสกอร์' : 'บันทึก เล่นต่อ', blankHint: '0–0 = ไม่มีสกอร์',
 });
 
+/** คนในเกมเติมสกอร์หลังจบเกมได้ไหม (ครั้งเดียว ตอนยังไม่มีสกอร์) — rules ตรวจรอบเปิด/ยังว่างซ้ำ */
+export const canAddScore = (game, myId) => game?.status === 'done' && game.scoreA == null && game.scoreB == null
+  && Boolean(myId) && [...(game.teamA || []), ...(game.teamB || [])].includes(myId);
+
 /**
  * รายการเกมที่จบแล้ว (ล่าสุดก่อน) แบบพับได้
  * @param {Array} games
  * @param {(id:string) => string} nameOf
- * @param {{myId?:string|null, onEdit?:(game)=>void, open?:boolean, onToggle?:(open:boolean)=>void}} [opts]
+ *   onAdd = คนในเกมเติมสกอร์เกมที่ยังไม่มีสกอร์ (ปุ่มขึ้นเฉพาะเกมของ myId)
+ * @param {{myId?:string|null, onEdit?:(game)=>void, onAdd?:(game)=>void, open?:boolean, onToggle?:(open:boolean)=>void}} [opts]
  *   onEdit = admin แก้สกอร์ได้; open/onToggle = จำสถานะพับ/กาง (หน้าวาดใหม่ทุกครั้งที่ข้อมูลเปลี่ยน)
  */
-export function gameHistory(games, nameOf, { myId = null, onEdit = null, open = false, onToggle = null } = {}) {
+export function gameHistory(games, nameOf, { myId = null, onEdit = null, onAdd = null, open = false, onToggle = null } = {}) {
   const done = games.filter((g) => g.status === 'done')
     .sort((x, y) => toMillis(y.endedAt) - toMillis(x.endedAt));
   const team = (ids, won) => h('span', { class: won ? 'win' : '' },
@@ -230,7 +241,8 @@ export function gameHistory(games, nameOf, { myId = null, onEdit = null, open = 
         h('span', { class: 'muted small' }, `คอร์ท ${g.court}${hhmm(g.endedAt) ? ` · ${hhmm(g.endedAt)}` : ''}`),
         h('span', { class: 'row', style: 'gap:6px' },
           h('span', { class: `pill small${res ? ' info' : ''}` }, res === 'draw' ? `${scoreText(g)} · เสมอ` : (scoreText(g) || (w ? 'ชนะ (ไม่มีสกอร์)' : 'ไม่มีสกอร์'))),
-          onEdit ? h('button', { class: 'btn small secondary', type: 'button', onclick: () => onEdit(g) }, res ? 'แก้สกอร์' : 'ใส่สกอร์') : null)),
+          onEdit ? h('button', { class: 'btn small secondary', type: 'button', onclick: () => onEdit(g) }, res ? 'แก้สกอร์' : 'ใส่สกอร์')
+            : onAdd && canAddScore(g, myId) ? h('button', { class: 'btn small secondary', type: 'button', onclick: () => onAdd(g) }, 'ใส่สกอร์') : null)),
       h('div', {}, team(g.teamA || [], w === 'A'), h('span', { class: 'muted' }, ' vs '), team(g.teamB || [], w === 'B')));
   });
   return h('details', { class: 'card', open, ontoggle: onToggle ? (e) => onToggle(e.target.open) : null },

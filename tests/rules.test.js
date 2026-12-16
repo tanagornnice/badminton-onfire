@@ -562,8 +562,31 @@ describe('สกอร์ (phase 2)', () => {
     await assertFails(updateDoc(doc(anon(), g1), { scoreA: 21, scoreB: 11, status: 'done' }));
     await assertSucceeds(updateDoc(doc(anon(), g1), { scoreA: null, scoreB: null, scoreA2: null, scoreB2: null }));
   });
-  it('anon แก้/เติมสกอร์เกมที่จบแล้วไม่ได้', async () => {
-    await assertFails(updateDoc(doc(anon(), g2), { scoreA: 21, scoreB: 10 }));
+  it('anon เติมสกอร์เกมที่จบแล้วได้ครั้งเดียว เฉพาะเกมที่ยังไม่มีสกอร์ (2026-12-16)', async () => {
+    const full = { scoreA: 21, scoreB: 10, scoreA2: null, scoreB2: null };
+    await assertFails(updateDoc(doc(anon(), g2), { scoreA: 21, scoreB: 21 }));
+    await assertFails(updateDoc(doc(anon(), g2), { scoreA: null, scoreB: null }));   // ต้องมีสกอร์จริง
+    await assertFails(updateDoc(doc(anon(), g2), { ...full, winner: 'A' }));          // ตั้งผู้ชนะเองไม่ได้
+    await assertFails(updateDoc(doc(anon(), g2), { ...full, endedBy: 'anon1' }));
+    await assertFails(updateDoc(doc(anon(), g2), { ...full, status: 'playing' }));
+    await assertSucceeds(updateDoc(doc(anon(), g2), full));
+    await assertFails(updateDoc(doc(anon(), g2), { scoreA: 21, scoreB: 11 }));        // มีสกอร์แล้ว = admin เท่านั้น
+    await assertFails(updateDoc(doc(anon(), g2), { scoreA: null, scoreB: null }));
+  });
+  it('anon เติม 2 เซ็ตเสมอ (winner draw) ได้', async () => {
+    await assertFails(updateDoc(doc(anon(), g2), { scoreA: 21, scoreB: 10, scoreA2: 21, scoreB2: 10, winner: 'draw' }));
+    await assertSucceeds(updateDoc(doc(anon(), g2), { scoreA: 21, scoreB: 10, scoreA2: 10, scoreB2: 21, winner: 'draw' }));
+  });
+  it('anon เติมสกอร์เกมทีมที่มีผู้ชนะแล้ว ต้องตรงผู้ชนะเดิม', async () => {
+    await testEnv.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), g2), { winner: 'A' }));
+    await assertFails(updateDoc(doc(anon(), g2), { scoreA: 10, scoreB: 21 }));
+    await assertFails(updateDoc(doc(anon(), g2), { scoreA: 10, scoreB: 21, winner: 'B' }));
+    await assertFails(updateDoc(doc(anon(), g2), { scoreA: 21, scoreB: 10, scoreA2: 10, scoreB2: 21, winner: 'draw' }));
+    await assertSucceeds(updateDoc(doc(anon(), g2), { scoreA: 21, scoreB: 10 }));
+  });
+  it('รอบปิดแล้ว anon เติมสกอร์ไม่ได้', async () => {
+    await seedClosedDoneGame();
+    await assertFails(updateDoc(doc(anon(), 'sessions/s2/games/g1'), { scoreA: 21, scoreB: 15 }));
   });
   it('co-admin เติม / แก้ / ลบสกอร์เกมที่จบแล้วได้', async () => {
     const db = coadmin();
@@ -772,6 +795,8 @@ describe('หลายก๊วน (phase 2 ข้อ 4)', () => {
     await assertFails(setDoc(doc(db, 'sessions/s9'), { status: 'open', capacity: 12 }));
     await assertFails(updateDoc(doc(db, 'sessions/s1'), { capacity: 10 }));
     await assertFails(updateDoc(doc(db, 'sessions/s1/entries/m2'), { paid: true }));
+    // เกมที่มีสกอร์แล้ว แก้ได้เฉพาะ admin ของก๊วนนั้น (เกมที่ยังไม่มีสกอร์ ใครก็เติมได้ 1 ครั้ง)
+    await testEnv.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'sessions/s1/games/g2'), { scoreA: 21, scoreB: 10 }));
     await assertFails(updateDoc(doc(db, 'sessions/s1/games/g2'), { scoreA: 21, scoreB: 15 }));
     await assertFails(deleteDoc(doc(db, 'sessions/s1')));
   });

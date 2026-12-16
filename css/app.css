@@ -423,6 +423,7 @@ button.court-pick:hover { background: var(--court-soft); }
 .pick-row:hover { background: var(--court-soft); }
 .pick-row .name { min-width: 0; overflow-wrap: anywhere; }
 .pick-row .small { flex: none; }
+.summary-text { margin: 12px 0 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); white-space: pre-line; overflow-wrap: anywhere; }
 .roster-row > .btn { flex: none; white-space: nowrap; }
 .person-list { max-height: 38dvh; }
 .guest-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -509,6 +510,7 @@ body.has-tabbar:has(.mebar) #toasts { bottom: calc(150px + env(safe-area-inset-b
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; background: var(--court-soft); border-radius: 999px; padding: 4px; margin-bottom: 16px; }
 .seg-item { display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 999px;
   color: var(--muted); font-weight: 500; text-decoration: none; }
+button.seg-item { border: 0; background: none; font: inherit; cursor: pointer; }
 .seg-item:hover { color: var(--court-deep); }
 .seg-item.on { background: var(--court); color: #fff; font-weight: 700; }
 .band .seg { background: var(--court-deep); margin: 8px 0 14px; }

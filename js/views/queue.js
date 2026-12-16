@@ -21,7 +21,7 @@ import { getMyMemberId } from '../me.js';
 import { createWake, keepAwake } from '../wake.js';
 import { createShuttleCard } from './shuttle.js';
 import { levelLegend } from './roster.js';
-import { askScore, askMidScore, liveScoreText, midScoreLabel, gameHistory } from './score.js';
+import { askScore, askMidScore, liveScoreText, midScoreLabel, gameHistory, canAddScore } from './score.js';
 import { courtField } from './court.js';
 import { personTag } from './avatar.js';
 import { icon } from '../icons.js';
@@ -98,6 +98,29 @@ export function queueView(outlet, { sid }) {
     busy = true;
     draw();
     await attempt(() => setScore(sid, game.id, ans.score), ans.score ? 'บันทึกสกอร์แล้ว เล่นต่อได้เลย' : 'ลบสกอร์แล้ว', { queue: asAdmin });
+    busy = false;
+    draw();
+  }
+
+  /** เติมสกอร์เกมของฉันที่จบไปโดยไม่มีสกอร์ (ครั้งเดียว — แก้ทีหลังเป็นของ admin) */
+  async function addLateScore(game, teamText) {
+    if (busy || needNet()) return;
+    const ans = await askScore({
+      title: `สกอร์คอร์ท ${game.court}`, teamA: teamText(game.teamA), teamB: teamText(game.teamB),
+      okLabel: 'บันทึก', blankHint: 'บันทึกได้ครั้งเดียว ถ้ากรอกผิดให้แอดมินแก้', fixedWinner: game.winner ?? null,
+    });
+    if (!ans?.score || busy) return;
+    if (!canAddScore(games.find((g) => g.id === game.id), myId)) return toast('มีคนใส่สกอร์เกมนี้แล้ว', 'error');
+    if (needNet()) return;
+    busy = true;
+    draw();
+    try {
+      await setScore(sid, game.id, ans.score, ans.winner ?? undefined);
+      toast('บันทึกสกอร์แล้ว');
+    } catch (err) {
+      console.error(err);
+      toast(err?.code === 'permission-denied' ? 'ใส่ไม่ได้ อาจมีคนใส่ไปแล้วหรือรอบปิดแล้ว' : 'ไม่สำเร็จ: ' + errorText(err), 'error');
+    }
     busy = false;
     draw();
   }
@@ -231,7 +254,7 @@ export function queueView(outlet, { sid }) {
         !isOpen ? null : teamsMode ? teamWaiting() : [nextSection(), waiting()],
         h('div', { 'data-flip': 's-shuttle' }, shuttleCard(session)),
         awakeSwitch(),
-        gameHistory(games, name, { myId, open: historyOpen, onToggle: (v) => { historyOpen = v; } })),
+        gameHistory(games, name, { myId, onAdd: isOpen ? (g) => addLateScore(g, teamText) : null, open: historyOpen, onToggle: (v) => { historyOpen = v; } })),
       barEl,
     );
     const ready = gotEntries && gotGames;

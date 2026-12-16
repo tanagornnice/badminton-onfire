@@ -12,7 +12,7 @@ rules_version = '2';
 // Week 4 (อนุมัติ 2026-12-13): ข้อยกเว้นเดียวหลังปิดรอบ — "ฉันโอนแล้ว" (paidClaimedAt)
 //  - แก้ได้เฉพาะ paidClaimedAt = เวลา server (แจ้ง) หรือ null (ยกเลิก), เฉพาะคนที่ต้องจ่าย และ admin ยังไม่ติ๊กจ่าย
 // Phase 2 ข้อ 2 (อนุมัติ 2026-12-13): สกอร์ games.scoreA / scoreB (int 0–99, ห้ามเสมอ, หรือ null ทั้งคู่ = ไม่กรอก)
-//  - สมาชิกกรอกได้ระหว่างเกม (2026-12-16, ทีละเซ็ต) และตอนจบเกม (batch เดิม) / หลังจบแล้วแก้ได้เฉพาะ admin (รวมรอบที่ปิดแล้ว)
+//  - สมาชิกกรอกได้ระหว่างเกม (2026-12-16, ทีละเซ็ต) และตอนจบเกม (batch เดิม) / หลังจบแล้ว: เติมได้ครั้งเดียวถ้ายังไม่มีสกอร์และรอบยังเปิด; แก้ได้เฉพาะ admin (รวมรอบที่ปิดแล้ว)
 //  - (2026-12-14) เซ็ต 2: scoreA2 / scoreB2 กฎเดียวกัน ต้องมีเซ็ต 1; winner 'draw' = 2 เซ็ตชนะกันคนละเซ็ต
 // Phase 2 ข้อ 4 (2026-12-13, ผู้ใช้ให้ทำ auto): หลายก๊วน
 //  - members / sessions มี field groupId; doc เดิมที่ไม่มี groupId = ก๊วนแรก 'main' (ไม่ต้องย้ายข้อมูล)
@@ -297,6 +297,15 @@ service cloud.firestore {
           signedIn() && sessionOpen(sid)
           && resource.data.status == 'playing'
           && changedOnly(['scoreA','scoreB','scoreA2','scoreB2'])
+        ) || (
+          // เติมสกอร์หลังจบเกม: ครั้งเดียว เฉพาะเกมที่ยังไม่มีสกอร์; ผู้ชนะเดิมเปลี่ยนไม่ได้ (ว่าง → 'draw' เมื่อ 1–1)
+          signedIn() && sessionOpen(sid)
+          && resource.data.status == 'done'
+          && resource.data.get('scoreA', null) == null && resource.data.get('scoreB', null) == null
+          && hasSet1(request.resource.data)
+          && changedOnly(['scoreA','scoreB','scoreA2','scoreB2','winner'])
+          && (request.resource.data.get('winner', null) == resource.data.get('winner', null)
+              || (resource.data.get('winner', null) == null && request.resource.data.winner == 'draw'))
         ));
       }
 

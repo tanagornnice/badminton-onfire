@@ -16,6 +16,7 @@ import { formatOwedSummary } from '../owed.js';
 import { formatBaht, payViaOf } from '../cost.js';
 import { shareLineButton } from './announce.js';
 import { repeatButton } from './repeat.js';
+import { monthSummaryRow } from './month-summary.js';
 import { icon } from '../icons.js';
 import { deleteGroup, countGroupData } from '../group-delete.js';
 import { DeleteBlocked } from '../session-delete.js';
@@ -184,6 +185,7 @@ export function adminGroupView(outlet, { gid }) {
       h('ul', { class: 'list link-list' },
         linkRow('users', 'สมาชิก', `#/admin/g/${gid}/members`, 'เพิ่ม ระดับมือ ปิดใช้งาน'),
         owedEl,
+        monthSummaryRow(gid, groupNameOf),
         linkRow('chart', 'สถิติของก๊วน', `#/g/${gid}/stats`),
         foldRow('edit', 'ตั้งค่าก๊วน', 'ชื่อ วิธีเก็บเงิน PromptPay จำนวนคนต่อรอบ', h('form', { class: 'stack', onsubmit: save },
           h('label', { class: 'field' }, h('span', {}, 'ชื่อก๊วน'), groupName),
