@@ -6,7 +6,7 @@ import { h, render, toast, copyText } from '../dom.js';
 import { icon } from '../icons.js';
 import { monthKey, monthLabel, monthFacts, formatMonthSummary } from '../month-summary.js';
 import { drawMonthImage } from '../month-image.js';
-import { canShareImage, shareImage, saveImage } from '../save-image.js';
+import { imageMaker } from './image-maker.js';
 import { foldRow } from './page.js';
 import { shareLineButton, showTextDialog } from './announce.js';
 
@@ -24,32 +24,6 @@ async function loadMonth(gid, month, groupName) {
   const names = new Map(docsOf(members).map((m) => [m.id, m.name]));
   const opts = { groupName, month, rounds, names };
   return { text: formatMonthSummary(opts), facts: monthFacts(opts) };
-}
-
-/** ปุ่ม "ทำเป็นรูป" + ที่แสดงรูป */
-function imageMaker(facts, text) {
-  const out = h('div', { class: 'stack' });
-  const btn = h('button', { class: 'btn small secondary', type: 'button', onclick: make }, [icon('image'), 'ทำเป็นรูป']);
-  const save = (img) => saveImage(img, { alt: text, savedMsg: 'บันทึกรูปแล้ว' });
-  async function make() {
-    btn.disabled = true;
-    try {
-      const img = await drawMonthImage(facts);
-      const share = async () => { if (!await shareImage(img)) save(img); };
-      render(out,
-        h('img', { class: 'month-img', src: img.url, alt: text, width: 1080, height: 1350 }),
-        h('div', { class: 'row' },
-          canShareImage(img) ? h('button', { class: 'btn small', type: 'button', onclick: share }, [icon('send'), 'แชร์รูป']) : null,
-          h('button', { class: 'btn small secondary', type: 'button', onclick: () => save(img) }, 'บันทึกรูป')),
-        h('p', { class: 'muted small', style: 'margin:0' }, 'กดแชร์แล้วเลือก LINE หรือบันทึกรูปไปส่งในกลุ่ม · ในรูปไม่มีค่าใช้จ่าย'));
-      btn.hidden = true;
-    } catch (err) {
-      console.error(err);
-      toast('ทำรูปไม่สำเร็จ: ' + errorText(err), 'error');
-    }
-    btn.disabled = false;
-  }
-  return { btn, out };
 }
 
 /** @param {() => string} groupNameOf ชื่อก๊วนล่าสุด */
@@ -78,7 +52,7 @@ export function monthSummaryRow(gid, groupNameOf) {
     }
     if (mine !== turn) return;
     if (!text) return show(h('p', { class: 'muted' }, `ยังไม่มีรอบที่ปิดแล้วในเดือน ${monthLabel(month)}`));
-    const image = imageMaker(facts, text);
+    const image = imageMaker({ label: 'ทำเป็นรูป', make: async () => ({ img: await drawMonthImage(facts), alt: text }) });
     show(
       h('p', { class: 'summary-text' }, text),
       h('div', { class: 'row' },

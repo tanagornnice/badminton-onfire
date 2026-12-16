@@ -27,6 +27,11 @@ import { newBadgeLine } from '../achievements.js';
 import { loadMyOwed } from '../owed-data.js';
 import { askConfirm, askOwing } from '../dialogs.js';
 import { foldRow } from './page.js';
+import { nightFacts } from '../highlights.js';
+import { drawNightImage, nightAlt } from '../night-image.js';
+import { createStories } from '../stories.js';
+import { pastGames } from '../story-data.js';
+import { imageMaker } from './image-maker.js';
 
 /** ลิงก์หน้า bill (ตัด query string เช่น ?prod) */
 export const billUrl = (sid) => `${location.origin}${location.pathname}#/s/${sid}/bill`;
@@ -92,6 +97,15 @@ export function billView(outlet, { sid }) {
         : null,
       h('p', { class: 'muted small', style: 'margin:6px 0 0' }, viaKhunthong() ? 'แตะรอบเพื่อดูรายละเอียด' : 'แตะรอบเพื่อสแกนจ่าย / กด "ฉันโอนแล้ว"'));
   }
+
+  /** การ์ดไฮไลต์ของคืน (สร้างครั้งเดียว — หน้าวาดใหม่ทุก snapshot แต่รูปที่ทำไว้ต้องไม่หาย) */
+  const night = (revenged) => nightFacts({ groupName: getState().config?.groupName, session, entries, games, revenged });
+  const nightCard = imageMaker({ label: 'ทำรูปไฮไลต์', btnClass: 'btn small secondary block', make: async () => {
+    // โหลดเกมรอบก่อนไม่ได้ → รูปไม่มีช่องล้างตา ช่องอื่นใช้ได้ปกติ
+    const before = await pastGames(gid).catch((err) => { console.warn('โหลดเกมรอบก่อนไม่สำเร็จ:', err); return null; });
+    const facts = night(before ? createStories(before, session, games).revenged : undefined);
+    return { img: await drawNightImage(facts), alt: nightAlt(facts) };
+  } });
 
   const el = h('div');
   const barMotion = createBarMotion();
@@ -299,6 +313,7 @@ export function billView(outlet, { sid }) {
         h('div', { class: 'grid-2 sheet-actions' },
           shareLineButton(summaryText, { disabled: !past }),
           h('button', { class: 'btn small secondary', type: 'button', disabled: !past, onclick: copySummary }, [icon('copy'), 'คัดลอกสรุป'])),
+        night() ? h('div', { class: 'stack' }, nightCard.btn, nightCard.out) : null,
         isAdmin ? h('a', { class: 'btn small secondary block', href: `#/admin/s/${sid}` }, 'จัดการรอบ') : null),
       mebar(bar, { disabled: claimBusy, onAct: (action) => setClaim(me, action === 'claim') }));
     barMotion(el, bar, entriesReady);
@@ -314,7 +329,7 @@ export function billView(outlet, { sid }) {
         draw();
       }, onError),
       watchEntries(sid, (list) => { entries = list; entriesReady = true; draw(); }, onError),
-      watchGames(sid, (list) => { games = list; }, onError), // ไม่ต้องวาดใหม่ — ใช้ตอนกดส่ง/คัดลอก
+      watchGames(sid, (list) => { games = list; nightCard.reset(); draw(); }, onError),
       subscribe(() => draw()), // config (เบอร์/ชื่อก๊วน) + สิทธิ์ admin มาทีหลังได้
     ];
     const onShow = () => { if (!document.hidden) draw(); };   // กลับมาเปิดจอ → เล่นสิ่งที่เปลี่ยนไประหว่างนั้น
