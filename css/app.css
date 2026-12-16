@@ -413,6 +413,12 @@ button.court-pick:hover { background: var(--court-soft); }
 .pick-row .name { min-width: 0; overflow-wrap: anywhere; }
 .pick-row .small { flex: none; }
 .roster-row > .btn { flex: none; white-space: nowrap; }
+.person-list { max-height: 38dvh; }
+.guest-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.guest-add select { width: auto; }
+.guest-add .btn { grid-column: 1 / -1; }
+.awake { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 20px; cursor: pointer; }
+.awake input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--court); }
 .sheet { margin: -18px -16px 0; padding: 18px 16px 0; background: var(--card); border-radius: var(--radius) var(--radius) 0 0; }
 .sheet[hidden], .sheet-actions[hidden] { display: none; }
 .sheet > .card, .sheet > div > .card, .sheet > div > div > .card { border: 0; border-radius: 0; padding: 0; margin: 0 0 26px; }
@@ -610,7 +616,7 @@ a.owed-row .ico { color: var(--muted); }
   .live .pair { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
   .live .ct:last-child:nth-child(odd) { grid-column: auto; }
   .live .ct:last-child:nth-child(odd) .court-field.empty { height: 272px; }
-  .live > .sheet { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: 0 28px; }
+  .live > .sheet { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; gap: 0 28px; }
   .live > .sheet > * { grid-column: 1; }
-  .live > .sheet > [data-flip="s-queue"] { grid-column: 2; grid-row: 1 / span 3; }
+  .live > .sheet > [data-flip="s-queue"] { grid-column: 2; grid-row: 1 / span 4; }
 }

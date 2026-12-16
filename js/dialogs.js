@@ -5,7 +5,7 @@ import { h } from './dom.js';
 import { openModal, closeModal } from './motion.js';
 
 /** เปิด <dialog> แล้วคืน Promise ของผลตอนปิด */
-function openDialog(build) {
+export function openDialog(build) {
   return new Promise((resolve) => {
     let result;
     const close = () => closeModal(dialog);

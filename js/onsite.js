@@ -1,7 +1,7 @@
 // เปลี่ยนสถานะหน้างาน: check-in / พัก / กลับมาเล่น / กลับแล้ว (ใช้ทั้งหน้าสมาชิกและหน้า admin)
 // rules บังคับ: arrivedAt + gameOffset ตั้งได้ครั้งเดียวตอน check-in ครั้งแรก, waitSince = เวลา server
 // at: admin ส่งเวลาเครื่องตอนออฟไลน์ได้ (stamp() ใน offline.js)
-import { db, doc, updateDoc, serverTimestamp } from './firebase.js';
+import { db, doc, setDoc, updateDoc, serverTimestamp } from './firebase.js';
 import { checkInOffset } from './queue-state.js';
 
 const ref = (sid, id) => doc(db, 'sessions', sid, 'entries', id);
@@ -17,6 +17,19 @@ export function checkIn(sid, entry, entries, games, at = serverTimestamp()) {
     });
   }
   return updateDoc(ref(sid, entry.id), { status: 'arrived', waitSince: at });
+}
+
+export const newGuestId = () => `guest_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+
+/**
+ * admin เพิ่มคนที่มาถึงสนามแล้วแต่ยังไม่ได้ลงชื่อ → เข้าคิวทันที (กติกาคนมาสายเดียวกับ checkIn)
+ * @param {{id:string, name:string, level:number, isGuest:boolean}} person
+ */
+export function addArrived(sid, person, entries, games, at = serverTimestamp()) {
+  return setDoc(ref(sid, person.id), {
+    name: person.name, level: person.level, isGuest: person.isGuest, status: 'arrived', note: '',
+    signedAt: at, arrivedAt: at, waitSince: at, gameOffset: checkInOffset(entries, games, person.id), paid: false,
+  });
 }
 
 /** พัก (ออกจากคิวชั่วคราว) */

@@ -96,6 +96,12 @@ export function checkInOffset(entries, games, selfId) {
   return min === Infinity ? 0 : min;
 }
 
+/** สมาชิกที่ admin เพิ่มหน้างานได้: ใช้งานอยู่ และยังไม่ได้ลงชื่อ (หรือยกเลิกไปแล้ว) เรียงตามชื่อ */
+export function addableMembers(members, entries) {
+  const joined = new Set(entries.filter((e) => e.status !== 'cancelled').map((e) => e.id));
+  return members.filter((m) => m.active && !joined.has(m.id)).sort((a, b) => a.name.localeCompare(b.name, 'th'));
+}
+
 /**
  * เหตุผลที่เริ่มเกมไม่ได้; null = เริ่มได้ (ใช้ทั้งใน transaction และตอนออฟไลน์)
  * @param {{session:object|undefined, court:number, courtBusy:boolean, players:Array<object|undefined>}} p  players = entries ของ 4 คน

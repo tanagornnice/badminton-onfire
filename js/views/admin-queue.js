@@ -6,11 +6,13 @@ import { db, doc, updateDoc } from '../firebase.js';
 import { getState, setCurrentGroup } from '../state.js';
 import { groupIdOf } from '../groups.js';
 import { h, render, toast, attempt } from '../dom.js';
-import { watchSession, watchEntries, watchGames } from '../data.js';
-import { buildQueue, freeCourts, pairHistory } from '../queue-state.js';
+import { watchSession, watchEntries, watchGames, watchMembers } from '../data.js';
+import { buildQueue, freeCourts, pairHistory, addableMembers } from '../queue-state.js';
 import { rankGames, scoreSplit } from '../pairing.js';
 import { createGame, endGame, cancelGame, setScore, gameErrorMessage } from '../games.js';
-import { checkIn, rest, resume, leave } from '../onsite.js';
+import { checkIn, rest, resume, leave, addArrived, newGuestId } from '../onsite.js';
+import { askPerson } from './add-person.js';
+import { createWake } from '../wake.js';
 import { outbox } from '../outbox.js';
 import { stamp } from '../offline.js';
 import { splitRoster, toMillis, formatElapsed, isStaleGame } from '../roster.js';
@@ -37,6 +39,9 @@ export function adminQueueView(outlet, { sid }) {
   let session;        // undefined = กำลังโหลด, null = ไม่พบ
   let entries = [];
   let games = [];
+  let members = null;     // สมาชิกของก๊วน (ปุ่ม "เพิ่มคน"); null = ยังไม่มา
+  let stopMembers = null;
+  const wake = createWake();
   let rank = 0;         // อันดับที่เสนอ (เสนอใหม่ = +1)
   let override = null;  // { teamA:[id,id], teamB:[id,id] } หลัง admin สลับคน
   let busy = false;
@@ -205,6 +210,21 @@ export function adminQueueView(outlet, { sid }) {
   }
 
   // ---------- คนในสนาม ----------
+  /** คนที่มาถึงแล้วแต่ยังไม่ได้ลงชื่อ: สมาชิกหรือแขก → เข้าคิวทันที */
+  async function addPerson() {
+    const picked = await askPerson(members && addableMembers(members, entries));
+    if (!picked) return;
+    const person = picked.member
+      ? { id: picked.member.id, name: picked.member.name, level: picked.member.level, isGuest: false }
+      : { id: newGuestId(), ...picked.guest, isGuest: true };
+    if (splitRoster(entries, session.capacity).full && !(await askConfirm({
+      title: `คนเต็ม ${session.capacity} คนแล้ว`, body: `เพิ่ม ${person.name} เข้าคิวเลยไหม?`, ok: 'เพิ่มเข้าคิว',
+    }))) return;
+    // ลงชื่อเองจากมือถือระหว่างเปิดกล่องอยู่ → ไม่เขียนทับ
+    if (entries.some((e) => e.id === person.id && e.status !== 'cancelled')) return toast(`${person.name} อยู่ในรายชื่อแล้ว`, 'error');
+    run(() => addArrived(sid, person, entries, games, stamp()), `${person.name} เข้าคิว`);
+  }
+
   function peopleSection(q, teamsMode) {
     const { confirmed } = splitRoster(entries, session.capacity);
     const confirmedIds = new Set(confirmed.map((e) => e.id));
@@ -229,12 +249,12 @@ export function adminQueueView(outlet, { sid }) {
     const left = q.left.map((p) => row(p, null,
       btn([icon('pin'), 'กลับมา'], () => run(() => checkIn(sid, p, entries, games, stamp()), `${p.name} เข้าคิว`))));
 
-    const block = (title, items, empty) => h('section', { class: 'card' },
-      h('h2', {}, `${title} ${items.length} คน`),
+    const block = (title, items, empty, action = null) => h('section', { class: 'card' },
+      h('div', { class: 'row between' }, h('h2', {}, `${title} ${items.length} คน`), action),
       items.length ? h('ul', { class: 'list roster-list' }, items) : h('p', { class: 'muted small', style: 'margin:4px 0 0' }, empty));
 
     return h('div', {},
-      block('รอคิว', waiting, 'ไม่มีคนรอ'),
+      block('รอคิว', waiting, 'ไม่มีคนรอ', session.status === 'open' ? btn('+ เพิ่มคน', addPerson) : null),
       q.resting.length ? block('พักอยู่', resting) : null,
       block('ยังไม่มา', notArrived, 'มาครบแล้ว'),
       q.left.length ? block('กลับแล้ว', left) : null,
@@ -284,10 +304,18 @@ export function adminQueueView(outlet, { sid }) {
 
   const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error');
   const stops = [
-    watchSession(sid, (s) => { session = s; if (s) setCurrentGroup(groupIdOf(s)); draw(); }, onError),
+    watchSession(sid, (s) => {
+      session = s;
+      wake.want(s?.status === 'open');
+      if (s) {
+        setCurrentGroup(groupIdOf(s));
+        stopMembers ??= watchMembers(groupIdOf(s), (list) => { members = list; }, (err) => console.warn('โหลดสมาชิกไม่สำเร็จ:', err));
+      }
+      draw();
+    }, onError),
     watchEntries(sid, (list) => { entries = list; draw(); }, onError),
     watchGames(sid, (list) => { games = list; draw(); }, onError),
   ];
   const timer = setInterval(draw, 30000);   // อัปเดตเวลาที่เล่นไป
-  return () => { stops.forEach((s) => s()); clearInterval(timer); };
+  return () => { stops.forEach((s) => s()); stopMembers?.(); wake.stop(); clearInterval(timer); };
 }

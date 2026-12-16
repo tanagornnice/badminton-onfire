@@ -17,6 +17,7 @@ import { createQueueMotion, createBarMotion } from '../motion.js';
 import { mebar, askRest } from './mebar.js';
 import { LEVELS } from '../validate.js';
 import { getMyMemberId } from '../me.js';
+import { createWake, keepAwake } from '../wake.js';
 import { createShuttleCard } from './shuttle.js';
 import { levelLegend } from './roster.js';
 import { askScore, gameHistory } from './score.js';
@@ -40,6 +41,11 @@ export function queueView(outlet, { sid }) {
   let myId = null;  // "ฉันคือใคร" ของก๊วนนี้
   let members = new Map();   // รูปโปรไฟล์ — โหลดไม่สำเร็จ คิวยังใช้ได้ (เห็นตัวอักษรแทนรูป)
   let stopMembers = null;
+  const wake = createWake();
+  const syncWake = () => wake.want(session?.status === 'open' && keepAwake.get());
+  const awakeSwitch = () => (wake.supported && session.status === 'open' ? h('label', { class: 'awake', 'data-flip': 's-awake' },
+    h('input', { type: 'checkbox', checked: keepAwake.get(), onchange: (e) => { keepAwake.set(e.target.checked); syncWake(); } }),
+    'เปิดจอค้างไว้ในหน้านี้') : null);
   // ตัวนับลูก: ชื่อคนกด = ชื่อที่ผูกเครื่องนี้ไว้ (ไม่รู้ = "ใครสักคน")
   const shuttleCard = createShuttleCard(sid, () => ({
     uid: getState().user.uid,
@@ -193,6 +199,7 @@ export function queueView(outlet, { sid }) {
       h('div', { class: 'sheet' },
         teamsMode ? teamWaiting() : [nextSection(), waiting()],
         h('div', { 'data-flip': 's-shuttle' }, shuttleCard(session)),
+        awakeSwitch(),
         gameHistory(games, name, { myId, open: historyOpen, onToggle: (v) => { historyOpen = v; } })),
       barEl,
     );
@@ -207,6 +214,7 @@ export function queueView(outlet, { sid }) {
     const stops = [
       watchSession(sid, (s) => {
         session = s;
+        syncWake();
         if (s) {
           gid = groupIdOf(s); myId = getMyMemberId(gid); setCurrentGroup(gid);
           stopMembers ??= watchMembers(gid, (list) => { members = new Map(list.map((m) => [m.id, m])); draw(); },
@@ -221,6 +229,6 @@ export function queueView(outlet, { sid }) {
     const stopState = subscribe(() => draw()); // สิทธิ์ admin มาทีหลังได้
     const onShow = () => { if (!document.hidden) draw(); };   // กลับมาเปิดจอ → เล่นสิ่งที่เปลี่ยนไประหว่างนั้น
     document.addEventListener('visibilitychange', onShow);
-    return () => { document.removeEventListener('visibilitychange', onShow); stops.forEach((s) => s()); stopMembers?.(); clearInterval(timer); stopState(); };
+    return () => { document.removeEventListener('visibilitychange', onShow); stops.forEach((s) => s()); stopMembers?.(); wake.stop(); clearInterval(timer); stopState(); };
   });
 }

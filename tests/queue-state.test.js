@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  gamesPlayedMap, playingMap, buildQueue, checkInOffset, freeCourts, pairHistory, canSelfCheckIn, gameProblem,
+  gamesPlayedMap, playingMap, buildQueue, checkInOffset, freeCourts, pairHistory, canSelfCheckIn, gameProblem, addableMembers,
 } from '../js/queue-state.js';
 
 const T = (min) => 1_700_000_000_000 + min * 60_000; // เวลา ms (นาที)
@@ -168,5 +168,13 @@ describe('gameProblem (เริ่มเกม ทั้งมีเน็ต�
     assert.match(gameProblem({ ...base, players: [undefined, ...four.slice(1)] }), /ไม่พบ/);
     assert.match(gameProblem({ ...base, players: [{ ...four[0], status: 'resting' }, ...four.slice(1)] }), /ไม่ได้อยู่ในคิว/);
     assert.match(gameProblem({ ...base, players: [{ ...four[0], currentGame: 'g9' }, ...four.slice(1)] }), /กำลังเล่นอยู่/);
+  });
+});
+
+describe('addableMembers (เพิ่มคนหน้างาน)', () => {
+  it('เฉพาะคนที่ใช้งานอยู่และยังไม่ได้ลงชื่อ รวมคนที่ยกเลิกแล้ว', () => {
+    const M = (id, active = true) => ({ id, name: id, active });
+    const entries = [E('a'), E('b', { status: 'signed' }), E('c', { status: 'cancelled' }), E('d', { status: 'left' })];
+    assert.deepEqual(addableMembers([M('e'), M('a'), M('b'), M('c'), M('d'), M('x', false)], entries).map((m) => m.id), ['c', 'e']);
   });
 });

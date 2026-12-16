@@ -7,6 +7,8 @@ import { getState, setCurrentGroup } from '../state.js';
 import { groupIdOf, inGroup, canAdminGroup } from '../groups.js';
 import { navigate } from '../router.js';
 import { h, render, toast, attempt, needNet } from '../dom.js';
+import { newGuestId } from '../onsite.js';
+import { stamp } from '../offline.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
 import { closeSection } from './admin-close.js';
 import { deleteSession, DeleteBlocked } from '../session-delete.js';
@@ -154,7 +156,7 @@ export function adminSessionView(outlet, { sid }) {
     e.preventDefault();
     const error = validateGuestName(guestName.value) || validateNote(guestNote.value);
     if (error) return toast(error, 'error');
-    const id = `guest_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    const id = newGuestId();
     guestBtn.disabled = true;
     const ok = await attempt(() => setDoc(doc(db, 'sessions', sid, 'entries', id), {
       name: guestName.value.trim(),
@@ -162,12 +164,12 @@ export function adminSessionView(outlet, { sid }) {
       isGuest: true,
       status: 'signed',
       note: guestNote.value.trim(),
-      signedAt: serverTimestamp(),
+      signedAt: stamp(),
       arrivedAt: null,
       gameOffset: 0,
       waitSince: null,
       paid: false,
-    }), `เพิ่มแขก "${guestName.value.trim()}" แล้ว`);
+    }), `เพิ่มแขก "${guestName.value.trim()}" แล้ว`, { queue: true });
     guestBtn.disabled = false;
     if (ok) { guestName.value = ''; guestNote.value = ''; guestName.focus(); }
   }
