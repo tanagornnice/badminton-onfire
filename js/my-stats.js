@@ -4,7 +4,7 @@ import { db, collection, getDocs } from './firebase.js';
 import { inGroup } from './groups.js';
 import { playerStats, statsRows, sessionsInRange } from './stats.js';
 import { partnerStats, partnersOf } from './partners.js';
-import { roundTally, hasTally } from './tally.js';
+import { roundTally, hasTally, tallyGames } from './tally.js';
 import { achievementsOf } from './achievements.js';
 
 const KEEP_MS = 5 * 60 * 1000;
@@ -32,7 +32,7 @@ const memberNames = async () => new Map((await read('members')).map((m) => [m.id
 export async function monthStatsOf(gid, mid, today, from = null) {
   const { rows, pairs, names } = await keep(`month|${gid}|${today}|${from}`, async () => {
     const [sessions, names] = await Promise.all([groupSessions(gid), memberNames()]);
-    const games = (await Promise.all(sessionsInRange(sessions, 'month', today, from).map((s) => read('sessions', s.id, 'games')))).flat();
+    const games = (await Promise.all(sessionsInRange(sessions, 'month', today, from).map((s) => tallyGames(s) ?? read('sessions', s.id, 'games')))).flat();
     return { rows: statsRows(playerStats(games, { excludeGuests: true }), names), pairs: partnerStats(games), names };
   });
   const i = rows.findIndex((r) => r.id === mid);

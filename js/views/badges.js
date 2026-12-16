@@ -49,7 +49,7 @@ function badgeRow(b, nameOf) {
 export function badgesView({ badges, names, waiting }) {
   if (waiting) {
     return [h('h2', {}, 'เหรียญ'),
-      h('p', { class: 'muted' }, `รอแอดมินเตรียมข้อมูลรอบเก่า ${waiting} รอบ (หน้าจัดการก๊วน → เตรียมข้อมูลเหรียญ)`)];
+      h('p', { class: 'muted' }, `รอแอดมินเตรียมข้อมูลรอบเก่า ${waiting} รอบ (หน้าจัดการก๊วน → เตรียมข้อมูลรอบเก่า)`)];
   }
   const got = badges.filter((b) => b.level);
   return [

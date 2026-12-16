@@ -1,6 +1,7 @@
 // หน้าสถิติ (phase 2 ข้อ 2) — สมาชิกทุกคนเห็น (Q6)
 //   #/g/:gid/stats     = เดือนนี้ของก๊วน (ค่าเริ่มต้น — อ่านน้อย)
-//   #/g/:gid/stats/all = ซีซัน (เลือกซีซันเก่า/ทุกซีซันได้) — ก๊วนที่ไม่ตั้งซีซัน = ทั้งหมดของก๊วน (อ่าน games ทุกรอบของก๊วน — เปลือง read ตามจำนวนเกม)
+//   #/g/:gid/stats/all = ซีซัน (เลือกซีซันเก่า/ทุกซีซันได้) — ก๊วนที่ไม่ตั้งซีซัน = ทั้งหมดของก๊วน
+//   รอบที่ปิดแล้วใช้รายการเกมย่อที่ตัวรอบ (tallyGames); ไม่มี = อ่าน games ของรอบนั้น
 //   #/s/:sid/stats     = รอบนี้ (realtime, รวมแขก)
 //   (#/stats, #/stats/all เดิม → พาไปก๊วนปัจจุบัน — ดู app.js)
 // สถิติรวม (เดือนนี้/ทั้งหมด) ไม่รวมแขก (Q5) และอ่านแบบครั้งเดียว (getDocs) ไม่ฟัง realtime เพื่อประหยัด read
@@ -16,6 +17,7 @@ import { seasonsOf, seasonPeriods, currentSeason, periodText } from '../seasons.
 import { thaiDateYear } from '../line-text.js';
 import { getMyMemberId } from '../me.js';
 import { closedRounds } from '../my-stats.js';
+import { tallyGames } from '../tally.js';
 import { achievementsOf, featuredBadge } from '../achievements.js';
 import { badgeImg } from './badges.js';
 import { profileHref } from './avatar.js';
@@ -149,8 +151,8 @@ export function statsView(outlet, { range = 'month', gid }) {
     // ใช้รายการรอบที่เพิ่งอ่าน — คิดระหว่างรออ่านเกม ตารางขึ้นแล้วเหรียญตามทันที; โหลดไม่ได้ไม่กระทบตาราง
     const badgeRounds = closedRounds(gid, async () => all).then((r) => r.rounds, (err) => { console.warn('โหลดเหรียญไม่สำเร็จ:', err); return []; });
     const names = new Map(memSnap.docs.map((d) => [d.id, d.data().name]));
-    const gameSnaps = await Promise.all(sessions.map((s) => read(s.id, 'sessions', s.id, 'games')));
-    const games = gameSnaps.flatMap((snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    const games = (await Promise.all(sessions.map(async (s) => tallyGames(s)
+      ?? (await read(s.id, 'sessions', s.id, 'games')).docs.map((d) => ({ id: d.id, ...d.data() }))))).flat();
     if (mine !== turn) return;
     const rows = statsRows(playerStats(games, { excludeGuests: true }), names);
     const done = games.filter((g) => g.status === 'done').length;

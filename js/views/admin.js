@@ -19,6 +19,7 @@ import { repeatButton } from './repeat.js';
 import { monthSummaryRow } from './month-summary.js';
 import { seasonsRow } from './seasons.js';
 import { tallyRow } from './tally-row.js';
+import { TALLIES_READY } from '../tally.js';
 import { icon } from '../icons.js';
 import { deleteGroup, countGroupData } from '../group-delete.js';
 import { DeleteBlocked } from '../session-delete.js';
@@ -49,7 +50,7 @@ export function adminHomeView(outlet) {
     let ref = null;
     const ok = await attempt(async () => {
       ref = await addDoc(collection(db, 'groups'), {
-        groupName: nameInput.value.trim(), promptpayPhone: '', defaultCapacity: 12, talliesReady: true,
+        groupName: nameInput.value.trim(), promptpayPhone: '', defaultCapacity: 12, talliesReady: TALLIES_READY,
         createdBy: getState().user.uid, createdAt: serverTimestamp(),
       });
     }, `สร้างก๊วน "${nameInput.value.trim()}" แล้ว`);
