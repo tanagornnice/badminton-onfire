@@ -162,7 +162,7 @@ export function rankLead(rows, myId) {
     [`ชนะ ${r.wins}`, r.draws ? `เสมอ ${r.draws}` : null, `แพ้ ${r.losses}`].filter(Boolean).join(' · '), `${r.winRate}%`);
 }
 
-/** วันเริ่มนับสถิติของก๊วน (แอดมินกดรีเซ็ต) 'YYYY-MM-DD' หรือ null = นับทั้งหมด */
+/** วันเริ่มนับสถิติของก๊วน (ปุ่มรีเซ็ตเดิม — ตอนนี้ใช้ผ่าน seasons.js) 'YYYY-MM-DD' หรือ null = นับทั้งหมด */
 export const statsFromOf = (config) => (/^\d{4}-\d{2}-\d{2}$/.test(config?.statsFrom || '') ? config.statsFrom : null);
 
 /**
@@ -171,13 +171,14 @@ export const statsFromOf = (config) => (/^\d{4}-\d{2}-\d{2}$/.test(config?.stats
  * @param {'month'|'all'} range  month = เดือนเดียวกับ today
  * @param {string} today YYYY-MM-DD (เวลาไทย)
  * @param {string|null} [from] วันเริ่มนับ (รวมวันนั้น)
+ * @param {string|null} [to] วันเริ่มของซีซันถัดไป (ไม่รวมวันนั้น)
  */
-export function sessionsInRange(sessions, range, today, from = null) {
+export function sessionsInRange(sessions, range, today, from = null, to = null) {
   const month = String(today).slice(0, 7);
   return sessions
     .filter((s) => typeof s.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.date))
     .filter((s) => range === 'all' || s.date.slice(0, 7) === month)
-    .filter((s) => !from || s.date >= from)
+    .filter((s) => (!from || s.date >= from) && (!to || s.date < to))
     .sort((a, b) => `${b.date} ${b.startTime || ''}`.localeCompare(`${a.date} ${a.startTime || ''}`));
 }
 

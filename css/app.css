@@ -540,6 +540,10 @@ button.seg-item { border: 0; background: none; font: inherit; cursor: pointer; }
 .srow.me .bar i { background: #d96a00; }
 .partners { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0 0; }
 .partners dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.season-row { display: flex; align-items: center; gap: 8px; }
+.season-row .grow { min-width: 0; overflow-wrap: anywhere; }
+.season-row .btn { flex: none; }
+.season-pick { margin-bottom: 12px; }
 .best-pairs { margin: 20px 0 14px; }
 .best-pairs .srank { width: 24px; flex: none; }
 .best-pairs .grow { min-width: 0; overflow-wrap: anywhere; }

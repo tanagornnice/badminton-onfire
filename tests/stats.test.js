@@ -206,6 +206,10 @@ describe('sessionsInRange', () => {
     assert.deepEqual(sessionsInRange(S, 'month', '2026-12-13', '2026-12-14'), []);
     assert.equal(sessionsInRange(S, 'all', '2026-12-13', null).length, 5);
   });
+  it('ซีซันเก่า (to) → ไม่รวมวันเริ่มของซีซันถัดไป', () => {
+    assert.deepEqual(sessionsInRange(S, 'all', '2026-12-13', '2026-12-01', '2026-12-13').map((s) => s.id), ['d1']);
+    assert.deepEqual(sessionsInRange(S, 'all', '2026-12-13', null, '2026-12-06').map((s) => s.id), ['nov']);
+  });
   it('statsFromOf: ไม่มี/ผิดรูปแบบ → null (นับทั้งหมด)', () => {
     assert.equal(statsFromOf({ statsFrom: '2026-12-16' }), '2026-12-16');
     for (const c of [null, {}, { statsFrom: null }, { statsFrom: '' }, { statsFrom: '16/12/2026' }]) assert.equal(statsFromOf(c), null);

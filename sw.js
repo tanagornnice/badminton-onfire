@@ -4,7 +4,7 @@
 // มีเน็ต → โหลดใหม่จาก network เสมอ (deploy แล้วเห็นของใหม่ทันที) แล้วเก็บสำเนาลง cache
 // ไม่มีเน็ต/ช้าเกิน → ใช้สำเนาใน cache
 // เพิ่มไฟล์ใหม่ในแอป → ต้องเพิ่มใน SHELL ด้วย (tests/sw.test.js เช็คให้)
-const CACHE = 'badminton-shell-v39';
+const CACHE = 'badminton-shell-v40';
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const NETWORK_TIMEOUT_MS = 6000;
 // Wi-Fi ติดแต่เน็ตไม่มี: ไฟล์แรกรอครบเวลาแล้ว ไฟล์ต่อ ๆ ไปไม่ต้องรออีก (ไม่งั้นเปิดแอปช้าหลายสิบวินาที)
@@ -99,7 +99,8 @@ const SHELL = [
   'js/views/roster.js',
   'js/views/score.js',
   'js/views/session.js',
-  'js/views/stats-reset.js',
+  'js/seasons.js',
+  'js/views/seasons.js',
   'js/views/stats.js',
   'js/views/shuttle.js',
   'js/views/teams.js',

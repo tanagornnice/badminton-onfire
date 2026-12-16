@@ -1,22 +1,25 @@
 // หน้าสถิติ (phase 2 ข้อ 2) — สมาชิกทุกคนเห็น (Q6)
 //   #/g/:gid/stats     = เดือนนี้ของก๊วน (ค่าเริ่มต้น — อ่านน้อย)
-//   #/g/:gid/stats/all = ทั้งหมดของก๊วน (อ่าน games ทุกรอบของก๊วน — เปลือง read ตามจำนวนเกม)
+//   #/g/:gid/stats/all = ซีซัน (เลือกซีซันเก่า/ทุกซีซันได้) — ก๊วนที่ไม่ตั้งซีซัน = ทั้งหมดของก๊วน (อ่าน games ทุกรอบของก๊วน — เปลือง read ตามจำนวนเกม)
 //   #/s/:sid/stats     = รอบนี้ (realtime, รวมแขก)
 //   (#/stats, #/stats/all เดิม → พาไปก๊วนปัจจุบัน — ดู app.js)
 // สถิติรวม (เดือนนี้/ทั้งหมด) ไม่รวมแขก (Q5) และอ่านแบบครั้งเดียว (getDocs) ไม่ฟัง realtime เพื่อประหยัด read
 import { errorText } from '../error-text.js';
 import { db, collection, getDocs } from '../firebase.js';
-import { afterSignIn, setCurrentGroup, subscribe } from '../state.js';
+import { afterSignIn, getState, setCurrentGroup, subscribe } from '../state.js';
 import { groupIdOf, inGroup } from '../groups.js';
 import { h, render, toast } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
-import { playerStats, statsRows, rankLead, sessionsInRange, shuttleUsageLine, statsFromOf } from '../stats.js';
+import { playerStats, statsRows, rankLead, sessionsInRange, shuttleUsageLine } from '../stats.js';
 import { partnerStats, partnersOf, bestPairs, MIN_PAIR_GAMES } from '../partners.js';
+import { seasonsOf, seasonPeriods, currentSeason, periodText } from '../seasons.js';
 import { thaiDateYear } from '../line-text.js';
 import { getMyMemberId } from '../me.js';
 import { icon } from '../icons.js';
 
 const todayBangkok = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+
+const groupSeasons = (gid) => seasonsOf(getState().groups?.find((g) => g.id === gid));
 
 /** แท็บแบบปุ่มแบ่งส่วน (segmented) — ลิงก์ธรรมดา, แท็บปัจจุบันมี aria-current */
 function tabs(active, { sid = null, gid }) {
@@ -26,7 +29,7 @@ function tabs(active, { sid = null, gid }) {
   return h('nav', { class: 'seg', 'aria-label': 'ช่วงเวลาของสถิติ' },
     sid ? tab('session', 'รอบนี้', `#/s/${sid}/stats`) : null,
     tab('month', 'เดือนนี้', `#/g/${gid}/stats`),
-    tab('all', 'ทั้งหมด', `#/g/${gid}/stats/all`));
+    tab('all', currentSeason(groupSeasons(gid), todayBangkok()) ? 'ซีซัน' : 'ทั้งหมด', `#/g/${gid}/stats/all`));
 }
 
 const fmtDiff = (d) => (d > 0 ? `+${d}` : String(d));
@@ -87,8 +90,9 @@ function band(tabsEl, lead) {
 }
 
 /** แผ่นขาว: สรุปของช่วงนี้ + อันดับทุกคน */
-function statsSheet(rows, myId, meta, shuttles, pairs = null) {
+function statsSheet(rows, myId, meta, shuttles, pairs = null, picker = null) {
   return h('div', { class: 'sheet' },
+    picker,
     h('p', { class: 'muted stat-meta' }, meta),
     shuttles ? h('p', { class: 'row shuttle-usage' }, [icon('shuttle'), shuttles]) : null,
     rows.length ? [statsList(rows, myId, pairs), pairs?.top.length ? pairsCard(pairs.top) : null, footnote()] : null);
@@ -97,25 +101,39 @@ function statsSheet(rows, myId, meta, shuttles, pairs = null) {
 const footnote = () => h('p', { class: 'muted small' },
   'เกมละ 1–2 เซ็ต (ชนะคนละเซ็ต = เสมอ) · เกมที่ไม่มีทั้งสกอร์และผู้ชนะ นับใน "เกม" แต่ไม่นับชนะ/เสมอ/แพ้ · แต้ม +/− รวมทุกเซ็ตของเกมที่กรอกสกอร์ · เรียงตาม %ชนะ → ชนะ → จำนวนเกม');
 
-/** สถิติรวม: เดือนนี้ / ทั้งหมด (ไม่รวมแขก) */
+/** สถิติรวม: เดือนนี้ / ซีซัน หรือทั้งหมด (ไม่รวมแขก) */
 export function statsView(outlet, { range = 'month', gid }) {
   const myId = getMyMemberId(gid);
   setCurrentGroup(gid);
   const show = (lead, sheet) => render(outlet, band(tabs(range, { gid }), lead), sheet);
   const note = (cls, text) => h('div', { class: 'sheet' }, h('p', { class: cls }, text));
   show(null, note('muted center', 'กำลังโหลด…'));
-  let turn = 0;   // วันเริ่มนับเปลี่ยนระหว่างโหลด / ออกจากหน้า → ทิ้งผลเก่า
+  let turn = 0;        // ซีซันเปลี่ยนระหว่างโหลด / ออกจากหน้า → ทิ้งผลเก่า
+  let picked = null;   // key ของซีซันที่เลือกดู; null = ซีซันปัจจุบัน
+  // สลับซีซันไปมา → ใช้ข้อมูลที่อ่านมาแล้ว ไม่อ่านซ้ำ
+  const once = new Map();
+  const read = (key, ...path) => {
+    if (!once.has(key)) once.set(key, getDocs(collection(db, ...path)).catch((err) => { once.delete(key); throw err; }));
+    return once.get(key);
+  };
 
-  async function load(from) {
+  /** ช่องเลือกซีซัน (แท็บซีซันเท่านั้น) */
+  function seasonPicker(periods, period) {
+    const select = h('select', { onchange: () => { picked = select.value; start(); } },
+      periods.map((p) => h('option', { value: p.key, selected: p.key === period.key }, p.name)));
+    return h('label', { class: 'field season-pick' }, h('span', { class: 'sr-only' }, 'เลือกซีซัน'), select,
+      h('span', { class: 'muted small' }, periodText(period)));
+  }
+
+  async function load() {
     const mine = ++turn;
-    const [sessSnap, memSnap] = await Promise.all([
-      getDocs(collection(db, 'sessions')),
-      getDocs(collection(db, 'members')),
-    ]);
+    const periods = seasonPeriods(groupSeasons(gid), todayBangkok());
+    const period = (range === 'all' && periods.find((p) => p.key === picked)) || periods[0] || { from: null, to: null };
+    const [sessSnap, memSnap] = await Promise.all([read('sessions', 'sessions'), read('members', 'members')]);
     const all = sessSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter(inGroup(gid));
-    const sessions = sessionsInRange(all, range, todayBangkok(), from);
+    const sessions = sessionsInRange(all, range, todayBangkok(), period.from, period.to);
     const names = new Map(memSnap.docs.map((d) => [d.id, d.data().name]));
-    const gameSnaps = await Promise.all(sessions.map((s) => getDocs(collection(db, 'sessions', s.id, 'games'))));
+    const gameSnaps = await Promise.all(sessions.map((s) => read(s.id, 'sessions', s.id, 'games')));
     const games = gameSnaps.flatMap((snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() })));
     if (mine !== turn) return;
     const rows = statsRows(playerStats(games, { excludeGuests: true }), names);
@@ -123,24 +141,30 @@ export function statsView(outlet, { range = 'month', gid }) {
     const shuttles = shuttleUsageLine(sessions);
     const st = partnerStats(games);
     const pairs = { of: (id) => partnersOf(st, id, names), top: bestPairs(st, names) };
-    // แท็บเดือนนี้: บอกวันเริ่มนับเฉพาะเดือนที่รีเซ็ต (เดือนถัดไปนับครบเดือนอยู่แล้ว)
-    const since = from && (range === 'all' || from.slice(0, 7) >= todayBangkok().slice(0, 7)) ? ` · นับตั้งแต่ ${thaiDateYear(from)}` : '';
-    show(rankLead(rows, myId), statsSheet(rows, myId, `${sessions.length} รอบ · ${done} เกม · ไม่รวมแขก${since}`, shuttles, pairs));
+    // แท็บเดือนนี้: บอกวันเริ่มนับเฉพาะเดือนที่เริ่มซีซันใหม่ (เดือนถัดไปนับครบเดือนอยู่แล้ว)
+    const since = range === 'month' && period.from?.slice(0, 7) === todayBangkok().slice(0, 7) ? ` · นับตั้งแต่ ${thaiDateYear(period.from)}` : '';
+    const picker = range === 'all' && periods.length ? seasonPicker(periods, period) : null;
+    show(rankLead(rows, myId), statsSheet(rows, myId, `${sessions.length} รอบ · ${done} เกม · ไม่รวมแขก${since}`, shuttles, pairs, picker));
+    if (picker && picked) outlet.querySelector('.season-pick select')?.focus({ preventScroll: true });
+  }
+  function start() {
+    const mine = turn + 1;
+    load().catch((err) => {
+      console.error(err);
+      if (mine === turn) show(null, note('error', 'โหลดสถิติไม่สำเร็จ: ' + errorText(err)));
+    });
   }
 
   return afterSignIn(() => {
-    let loadedFrom;   // undefined = ยังไม่โหลด (รอค่าตั้งก๊วน)
+    let loaded = null;   // ซีซันชุดที่โหลดไปแล้ว; null = รอค่าตั้งก๊วน
     const stop = subscribe((s) => {
       if (!s.groups) return;
-      const from = statsFromOf(s.groups.find((g) => g.id === gid));
-      if (from === loadedFrom) return;
-      loadedFrom = from;
-      load(from).catch((err) => {
-        console.error(err);
-        if (loadedFrom === from && turn) show(null, note('error', 'โหลดสถิติไม่สำเร็จ: ' + errorText(err)));
-      });
+      const key = JSON.stringify(groupSeasons(gid));
+      if (key === loaded) return;
+      loaded = key;
+      start();
     });
-    return () => { stop(); turn = NaN; loadedFrom = NaN; };
+    return () => { stop(); turn = NaN; };
   });
 }
 
