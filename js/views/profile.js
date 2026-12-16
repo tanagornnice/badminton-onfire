@@ -13,11 +13,12 @@ import { liffEnabled, initLiff } from '../liff.js';
 import { BIO_MAX, HANDS, SPOTS, profileLine, validateProfile, canEditProfile } from '../profile.js';
 import { watchMember, loadLargePhoto, saveProfile } from '../profile-data.js';
 import { readPhoto } from '../photo.js';
-import { monthStatsOf } from '../my-stats.js';
+import { monthStatsOf, badgesOf } from '../my-stats.js';
 import { fmtDiff, recordText } from '../stats.js';
 import { seasonsOf, currentSeason } from '../seasons.js';
 import { avatar } from './avatar.js';
 import { partnerLines } from './stats.js';
+import { badgesView } from './badges.js';
 import { linkRow } from './page.js';
 import { icon } from '../icons.js';
 
@@ -84,7 +85,8 @@ export function profileView(outlet, { mid, mine = false, account = null }) {
   let opening = false;
   let gone = false;
   const statsEl = h('section', { class: 'my-stats', hidden: true });
-  let statsKey = null;   // ก๊วน + วันเริ่มซีซันที่โหลดไปแล้ว
+  const badgesEl = h('section', { class: 'my-stats', hidden: true });
+  let statsKey = null;   // ก๊วน + ซีซันที่โหลดไปแล้ว
   const el = h('div');
   render(outlet, el);
 
@@ -93,18 +95,21 @@ export function profileView(outlet, { mid, mine = false, account = null }) {
     if (!member || !groups || gone) return;
     const gid = groupIdOf(member);
     const today = todayBangkok();
-    const from = currentSeason(seasonsOf(groups.find((g) => g.id === gid)), today)?.from ?? null;
-    const key = `${gid}|${today}|${from}`;
+    const seasons = seasonsOf(groups.find((g) => g.id === gid));
+    const from = currentSeason(seasons, today)?.from ?? null;
+    const key = JSON.stringify([gid, today, seasons]);
     if (key === statsKey) return;
     statsKey = key;
-    monthStatsOf(gid, mid, today, from).then((s) => {
+    const fill = (target, load, view) => load.then((data) => {
       if (gone || key !== statsKey) return;
-      render(statsEl, myStatsView(s));
-      statsEl.hidden = false;
+      render(target, view(data));
+      target.hidden = false;
     }, (err) => {
       console.warn('โหลดผลงานไม่สำเร็จ:', err);
       if (key === statsKey) statsKey = null;   // ลองใหม่เมื่อข้อมูลอัปเดตครั้งหน้า
     });
+    fill(statsEl, monthStatsOf(gid, mid, today, from), myStatsView);
+    fill(badgesEl, badgesOf(gid, mid, today, seasons), badgesView);
   }
 
   const back = () => (mine ? null : h('p', {}, h('a', {
@@ -150,6 +155,7 @@ export function profileView(outlet, { mid, mine = false, account = null }) {
         !p?.bio && !line ? h('p', { class: 'muted', style: 'margin:0' }, canEdit ? 'ใส่รูปและแนะนำตัวให้เพื่อนในก๊วนรู้จัก' : 'ยังไม่ได้แนะนำตัว') : null,
         canEdit ? h('button', { class: 'btn block profile-edit', type: 'button', disabled: opening, onclick: openForm }, [icon('edit'), 'แก้โปรไฟล์']) : null,
         statsEl,
+        badgesEl,
         h('ul', { class: 'list link-list' },
           linkRow('chart', 'อันดับทั้งก๊วน', `#/g/${encodeURIComponent(gid)}/stats`),
           getMyMemberId(gid) === mid ? changeGroup() : null),

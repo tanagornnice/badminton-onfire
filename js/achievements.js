@@ -1,0 +1,92 @@
+// เหรียญของแต่ละคน (pure — ไม่มี Firebase import, ทดสอบใน Node ได้)
+// คิดจากผลย่อของรอบที่ปิดแล้ว (js/tally.js) ทุกครั้งที่เปิดดู ไม่เก็บยอดสะสม → แก้สกอร์/ลบรอบแล้วเหรียญตรงเสมอ
+import { WIN_POINTS, DRAW_POINTS } from './stats.js';
+
+const PERFECT_MIN = 3;   // คืนไร้พ่าย: อย่างน้อยกี่เกม
+
+const TIERED = {
+  rounds: { icon: 'calendar', name: 'ขาประจำ', goals: [10, 50, 100], unit: 'รอบ' },
+  wins: { icon: 'medal', name: 'นักล่าชัย', goals: [10, 50, 100], unit: 'เกม' },
+  streak: { icon: 'flame', name: 'เครื่องร้อน', goals: [5, 10], unit: 'เกม' },
+  pair: { icon: 'users', name: 'คู่ซี้', goals: [10, 25], unit: 'เกม' },
+};
+
+const byDate = (x, y) => `${x.date} ${x.startTime || ''}`.localeCompare(`${y.date} ${y.startTime || ''}`);
+const count = (r, mark) => r.split(mark).length - 1;
+const dayBefore = (ymd) => new Date(Date.parse(`${ymd}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
+
+/**
+ * แชมป์ของซีซันที่จบแล้ว — อันดับแบบหน้าสถิติ (แต้ม → ผลต่างสกอร์ → ชนะ → จำนวนเกม), เท่ากันทุกข้อ = แชมป์ร่วม
+ * @param {Array<{name:string, from:string}>} seasons เก่า → ใหม่
+ * @returns {Array<{name:string, date:string, ids:string[]}>} date = วันสุดท้ายของซีซัน
+ */
+export function seasonChampions(rounds, seasons, today) {
+  return seasons.flatMap(({ name, from }, i) => {
+    const to = seasons[i + 1]?.from;
+    if (!to || to > today) return [];
+    const total = new Map();
+    for (const { date, tally } of rounds) {
+      if (date < from || date >= to) continue;
+      for (const [id, { r, d }] of Object.entries(tally.people)) {
+        const t = total.get(id) ?? [0, 0, 0, 0];
+        const wins = count(r, 'W');
+        [wins * WIN_POINTS + count(r, 'D') * DRAW_POINTS, d, wins, r.length].forEach((n, k) => { t[k] += n; });
+        total.set(id, t);
+      }
+    }
+    const order = (x, y) => y[0] - x[0] || y[1] - x[1] || y[2] - x[2] || y[3] - x[3];
+    const rows = [...total].sort((x, y) => order(x[1], y[1]) || x[0].localeCompare(y[0]));
+    if (!rows.length || rows[0][1][0] <= 0) return [];
+    return [{ name, date: dayBefore(to), ids: rows.filter((x) => order(x[1], rows[0][1]) === 0).map(([id]) => id) }];
+  });
+}
+
+/**
+ * เหรียญทั้ง 6 แบบของคนหนึ่ง
+ * @param {Array<{date:string, startTime?:string, tally:object}>} rounds รอบที่ปิดแล้วของก๊วน (ลำดับใดก็ได้)
+ * @returns {Array<{key, icon, name, unit?, level:number, goal:number|null, now:number, next:number|null, date:string|null, mate?:string|null, seasons?:string[]}>}
+ *   level 0 = ยังไม่ได้; goal = ระดับที่ได้แล้ว; next = ระดับถัดไป (null = สุดแล้ว/ไม่มีระดับ); date = วันที่ได้ระดับนั้น (ไม่มีระดับ = ครั้งล่าสุด)
+ */
+export function achievementsOf(mid, rounds, { seasons = [], today }) {
+  const best = { rounds: 0, wins: 0, streak: 0, pair: 0 };
+  const dates = { rounds: [], wins: [], streak: [], pair: [] };
+  /** ค่าใหม่ของเหรียญ → จำวันที่ถึงแต่ละระดับครั้งแรก */
+  const reach = (key, value, date) => {
+    if (value <= best[key]) return;
+    best[key] = value;
+    TIERED[key].goals.forEach((goal, i) => { if (value >= goal) dates[key][i] ??= date; });
+  };
+  const mates = new Map();
+  let run = 0, perfect = 0, perfectDate = null;
+
+  for (const { date, tally } of [...rounds].sort(byDate)) {
+    const r = tally.people[mid]?.r;
+    if (r == null) continue;
+    reach('rounds', best.rounds + 1, date);
+    reach('wins', best.wins + count(r, 'W'), date);
+    for (const mark of r) {
+      if (mark === 'W') reach('streak', ++run, date);
+      else if (mark !== '-') run = 0;
+    }
+    for (const [pair, wins] of Object.entries(tally.pairs)) {
+      const ids = pair.split('|');
+      if (!ids.includes(mid)) continue;
+      const mate = ids[0] === mid ? ids[1] : ids[0];
+      mates.set(mate, (mates.get(mate) || 0) + wins);
+      reach('pair', mates.get(mate), date);
+    }
+    if (r.length >= PERFECT_MIN && count(r, 'W') === r.length) { perfect += 1; perfectDate = date; }
+  }
+
+  const mine = seasonChampions(rounds, seasons, today).filter((c) => c.ids.includes(mid));
+  const tiered = Object.entries(TIERED).map(([key, { goals, ...info }]) => {
+    const level = dates[key].length;
+    return { key, ...info, level, goal: goals[level - 1] ?? null, now: best[key], next: goals[level] ?? null, date: dates[key][level - 1] ?? null };
+  });
+  tiered.find((b) => b.key === 'pair').mate = [...mates].find(([, wins]) => wins === best.pair)?.[0] ?? null;
+  return [
+    ...tiered,
+    { key: 'perfect', icon: 'star', name: 'คืนไร้พ่าย', level: perfect ? 1 : 0, goal: null, now: perfect, next: null, date: perfectDate },
+    { key: 'champion', icon: 'trophy', name: 'แชมป์ซีซัน', level: mine.length ? 1 : 0, goal: null, now: mine.length, next: null, date: mine.at(-1)?.date ?? null, seasons: mine.map((c) => c.name) },
+  ];
+}

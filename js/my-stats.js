@@ -1,39 +1,56 @@
-// ผลงานเดือนนี้ของสมาชิก (หน้าโปรไฟล์) — นับแบบเดียวกับหน้าสถิติแท็บ "เดือนนี้"
-// อ่านเฉพาะรอบของเดือนนี้ แล้วจำไว้ 5 นาทีต่อก๊วน (เปิดโปรไฟล์หลายคนติดกัน = อ่านครั้งเดียว)
-import { db, collection, getDocs, query, where } from './firebase.js';
+// ผลงานเดือนนี้ + เหรียญของสมาชิก (หน้าโปรไฟล์)
+// อ่านแบบครั้งเดียวแล้วจำไว้ 5 นาทีต่อก๊วน (เปิดโปรไฟล์หลายคนติดกัน = อ่านครั้งเดียว)
+import { db, collection, getDocs } from './firebase.js';
 import { inGroup } from './groups.js';
 import { playerStats, statsRows, sessionsInRange } from './stats.js';
 import { partnerStats, partnersOf } from './partners.js';
+import { roundTally, hasTally } from './tally.js';
+import { achievementsOf } from './achievements.js';
 
 const KEEP_MS = 5 * 60 * 1000;
+const FILL_MAX = 5;   // รอบที่ยังไม่มีผลย่อ: อ่านเกมแทนได้ไม่เกินกี่รอบ (มากกว่านี้เปลืองโควตาอ่าน → รอแอดมินเตรียมข้อมูล)
 const cache = new Map();
+const docsOf = (snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
-async function read(gid, today, from) {
-  const [sessSnap, memSnap] = await Promise.all([
-    getDocs(query(collection(db, 'sessions'), where('date', '>=', `${today.slice(0, 7)}-01`))),
-    getDocs(collection(db, 'members')),
-  ]);
-  const all = sessSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter(inGroup(gid));
-  const snaps = await Promise.all(sessionsInRange(all, 'month', today, from)
-    .map((s) => getDocs(collection(db, 'sessions', s.id, 'games'))));
-  const games = snaps.flatMap((snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-  const names = new Map(memSnap.docs.map((d) => [d.id, d.data().name]));
-  return { rows: statsRows(playerStats(games, { excludeGuests: true }), names), pairs: partnerStats(games), names };
+function keep(key, load) {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at <= KEEP_MS) return hit.data;
+  const data = load();
+  cache.set(key, { at: Date.now(), data });
+  data.catch(() => cache.delete(key));
+  return data;
 }
+const read = (...path) => keep(path.join('/'), async () => docsOf(await getDocs(collection(db, ...path))));
+const groupSessions = async (gid) => (await read('sessions')).filter(inGroup(gid));
+const memberNames = async () => new Map((await read('members')).map((m) => [m.id, m.name]));
 
 /**
+ * นับแบบเดียวกับหน้าสถิติแท็บ "เดือนนี้"
  * @param {string|null} from วันเริ่มซีซันปัจจุบัน (เดือนที่เริ่มซีซันใหม่นับตั้งแต่วันนั้น)
  * @returns {Promise<{row:object|null, rank:number, total:number, partners:object}>} row null = เดือนนี้ยังไม่มีเกม
  */
 export async function monthStatsOf(gid, mid, today, from = null) {
-  const key = `${gid}|${today}|${from}`;
-  let hit = cache.get(key);
-  if (!hit || Date.now() - hit.at > KEEP_MS) {
-    hit = { at: Date.now(), data: read(gid, today, from) };
-    cache.set(key, hit);
-    hit.data.catch(() => cache.delete(key));
-  }
-  const { rows, pairs, names } = await hit.data;
+  const { rows, pairs, names } = await keep(`month|${gid}|${today}|${from}`, async () => {
+    const [sessions, names] = await Promise.all([groupSessions(gid), memberNames()]);
+    const games = (await Promise.all(sessionsInRange(sessions, 'month', today, from).map((s) => read('sessions', s.id, 'games')))).flat();
+    return { rows: statsRows(playerStats(games, { excludeGuests: true }), names), pairs: partnerStats(games), names };
+  });
   const i = rows.findIndex((r) => r.id === mid);
   return { row: rows[i] ?? null, rank: i + 1, total: rows.length, partners: partnersOf(pairs, mid, names) };
+}
+
+/** เหรียญของคนหนึ่ง — ข้อมูลสำหรับ badgesView */
+export async function badgesOf(gid, mid, today, seasons) {
+  const { rounds, waiting, names } = await keep(`rounds|${gid}`, async () => {
+    const [sessions, names] = await Promise.all([groupSessions(gid), memberNames()]);
+    const closed = sessions.filter((s) => s.status === 'closed' && /^\d{4}-\d{2}-\d{2}$/.test(s.date || ''));
+    const missing = closed.filter((s) => !hasTally(s));
+    if (missing.length > FILL_MAX) return { rounds: [], waiting: missing.length, names };
+    const filled = await Promise.all(closed.map(async ({ id, date, startTime, tally }) => ({
+      date, startTime,
+      tally: hasTally({ tally }) ? tally : roundTally(...await Promise.all([read('sessions', id, 'entries'), read('sessions', id, 'games')])),
+    })));
+    return { rounds: filled, waiting: 0, names };
+  });
+  return { badges: achievementsOf(mid, rounds, { seasons, today }), names, waiting };
 }
