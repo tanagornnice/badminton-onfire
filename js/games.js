@@ -1,9 +1,15 @@
 // สร้าง / จบ / ยกเลิกเกม (Firestore) — ใช้ร่วมกันระหว่างหน้า admin และหน้าคิวสด
 // กันจัดซ้ำ (Q1-A): สร้างเกมใน transaction → อ่านล็อกคอร์ท + entries ของ 4 คนก่อนเขียน
 //   ถ้า admin 2 คนกดพร้อมกัน Firestore จะ retry transaction ของคนช้ากว่า แล้วเจอว่าคอร์ท/คนไม่ว่าง → ยกเลิก
+// ออฟไลน์: transaction ใช้ไม่ได้ → ตรวจจากข้อมูลในเครื่องแล้วเขียนเป็น batch (กันได้เฉพาะในเครื่องนี้ — ให้เครื่องเดียวจัดคิว)
 import {
   db, doc, collection, runTransaction, writeBatch, serverTimestamp, updateDoc,
+  Timestamp, getDocFromCache, getDocsFromCache,
 } from './firebase.js';
+import { outbox } from './outbox.js';
+import { gameProblem } from './queue-state.js';
+
+const TX_WAIT_MS = 5000;   // เกินนี้ถือว่าไม่มีเน็ต
 
 const entryRef = (sid, id) => doc(db, 'sessions', sid, 'entries', id);
 const lockRef = (sid, court) => doc(db, 'sessions', sid, 'courtLocks', String(court));
@@ -21,55 +27,82 @@ export async function createGame(sid, court, teamA, teamB, { teamAId = null, tea
   if (players.length !== 4 || new Set(players).size !== 4) throw new GameConflict('ต้องเลือก 4 คนที่ไม่ซ้ำกัน');
   const newGame = doc(collection(db, 'sessions', sid, 'games'));
 
-  await runTransaction(db, async (tx) => {
+  const data = (startedAt) => ({
+    court, teamA, teamB, status: 'playing',
+    startedAt, endedAt: null, endedBy: null,
+    // โหมดทีมคงที่: เก็บ id ทีมไว้คำนวณสถานะคอร์ท/คิวทีม
+    ...(teamAId ? { teamAId } : {}), ...(teamBId ? { teamBId } : {}),
+  });
+  const writeTo = (w, startedAt) => {
+    w.set(newGame, data(startedAt));
+    w.set(lockRef(sid, court), { gameId: newGame.id });
+    for (const id of players) w.update(entryRef(sid, id), { currentGame: newGame.id });
+  };
+  const check = (p) => { const why = gameProblem({ ...p, court }); if (why) throw new GameConflict(why); };
+
+  /** ใช้ id เกมเดิม: ถ้า transaction ไปถึง server แล้วแต่คำตอบหาย การเขียนซ้ำก็ได้เกมเดียว */
+  async function startLocally() {
+    const [session, games, ...entries] = await Promise.all([
+      getDocFromCache(doc(db, 'sessions', sid)), getDocsFromCache(collection(db, 'sessions', sid, 'games')),
+      ...players.map((id) => getDocFromCache(entryRef(sid, id))),
+    ]);
+    check({
+      session: session.data(), players: entries.map((s) => s.data()),
+      courtBusy: games.docs.some((g) => g.id !== newGame.id && g.data().status === 'playing' && g.data().court === court),
+    });
+    const b = writeBatch(db);
+    writeTo(b, Timestamp.now());
+    outbox.later(b.commit());
+    return newGame.id;
+  }
+  if (outbox.offline()) return startLocally();
+
+  let abandoned = false;
+  const tx = runTransaction(db, async (tx) => {
     // อ่านทั้งหมดก่อนเขียน (ข้อบังคับของ transaction)
     const sessionSnap = await tx.get(doc(db, 'sessions', sid));
     const lockSnap = await tx.get(lockRef(sid, court));
     const entrySnaps = await Promise.all(players.map((id) => tx.get(entryRef(sid, id))));
 
-    const session = sessionSnap.data();
-    if (!session || session.status !== 'open') throw new GameConflict('รอบนี้ปิดแล้ว');
-    const c = (session.courts || []).find((x) => x.id === court);
-    if (!c?.active) throw new GameConflict(`คอร์ท ${court} ปิดอยู่`);
-    if (lockSnap.exists() && lockSnap.data().gameId) throw new GameConflict(`คอร์ท ${court} มีเกมอยู่แล้ว`);
-    for (const snap of entrySnaps) {
-      const e = snap.data();
-      if (!e) throw new GameConflict('ไม่พบผู้เล่นบางคน');
-      if (e.status !== 'arrived') throw new GameConflict(`${e.name} ไม่ได้อยู่ในคิว (${e.status})`);
-      if (e.currentGame) throw new GameConflict(`${e.name} กำลังเล่นอยู่อีกคอร์ท`);
-    }
-
-    tx.set(newGame, {
-      court, teamA, teamB, status: 'playing',
-      startedAt: serverTimestamp(), endedAt: null, endedBy: null,
-      // โหมดทีมคงที่: เก็บ id ทีมไว้คำนวณสถานะคอร์ท/คิวทีม
-      ...(teamAId ? { teamAId } : {}), ...(teamBId ? { teamBId } : {}),
+    if (abandoned) throw new GameConflict('เริ่มเกมจากเครื่องไปแล้ว');
+    check({
+      session: sessionSnap.data(), players: entrySnaps.map((s) => s.data()),
+      courtBusy: Boolean(lockSnap.exists() && lockSnap.data().gameId),
     });
-    tx.set(lockRef(sid, court), { gameId: newGame.id });
-    for (const id of players) tx.update(entryRef(sid, id), { currentGame: newGame.id });
-  });
-  return newGame.id;
+    writeTo(tx, serverTimestamp());
+  }).then(() => 'ok');
+  tx.catch(() => {});   // จบทีหลังตอนเลิกรอแล้ว → ไม่ต้องแจ้ง
+  let timer;
+  const slow = new Promise((resolve) => { timer = setTimeout(resolve, TX_WAIT_MS, 'slow'); });
+  try {
+    if (await Promise.race([tx, slow]) === 'ok') return newGame.id;
+  } catch (err) {
+    if (err instanceof GameConflict || (!outbox.offline() && err?.code !== 'unavailable' && err?.code !== 'deadline-exceeded')) throw err;
+  } finally { clearTimeout(timer); }
+  abandoned = true;
+  return startLocally();
 }
 
 /**
  * จบเกม (ใครก็กดได้ — rules บังคับให้ทำครบใน batch เดียว)
  * game done + ปลดล็อกคอร์ท + 4 คน: ล้าง currentGame, waitSince = ตอนนี้ (กลับเข้าคิว)
  * @param {{score: {scoreA:number, scoreB:number, scoreA2?:number, scoreB2?:number}|null, winner: 'A'|'B'|'draw'|null}|null} [result]
+ * @param [at]  เวลาจบ — admin ตอนออฟไลน์ส่งเวลาเครื่องได้ (stamp() ใน offline.js); สมาชิกต้องเป็นเวลา server
  *   score null = ไม่กรอกสกอร์; เซ็ต 2 เขียนเมื่อมี; winner เขียนลงเกมเมื่อไม่เป็น null (โหมดทีม / 'draw' = 2 เซ็ตเสมอ)
  */
-export function endGame(sid, game, uid, result = null) {
+export function endGame(sid, game, uid, result = null, at = serverTimestamp()) {
   const score = result?.score ?? null;
   const winner = result?.winner ?? null;
   const b = writeBatch(db);
   b.update(gameRef(sid, game.id), {
-    status: 'done', endedAt: serverTimestamp(), endedBy: uid,
+    status: 'done', endedAt: at, endedBy: uid,
     ...(score ? { scoreA: score.scoreA, scoreB: score.scoreB } : {}),
     ...(score?.scoreA2 != null ? { scoreA2: score.scoreA2, scoreB2: score.scoreB2 } : {}),
     ...(winner ? { winner } : {}),
   });
   b.update(lockRef(sid, game.court), { gameId: null });
   for (const id of [...game.teamA, ...game.teamB]) {
-    b.update(entryRef(sid, id), { currentGame: null, waitSince: serverTimestamp() });
+    b.update(entryRef(sid, id), { currentGame: null, waitSince: at });
   }
   return b.commit();
 }

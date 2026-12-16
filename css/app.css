@@ -109,6 +109,13 @@ a { color: var(--court); text-underline-offset: 0.18em; }
   padding: 4px 8px;
 }
 
+/* ออฟไลน์ / รอส่ง — ติดขอบบนเสมอ เห็นได้แม้เลื่อนลงไปดูคิว */
+#net-badge {
+  position: sticky; top: 0; z-index: 41;
+  padding: calc(6px + env(safe-area-inset-top)) 16px 6px;
+  background: var(--court-ink); color: #fff; font-size: 0.9rem; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums;
+}
+
 /* แผ่นขาว: สูงถึงขอบล่างเสมอ */
 main {
   flex: 1 0 auto;
@@ -408,7 +415,7 @@ button.court-pick:hover { background: var(--court-soft); }
 .roster-row > .btn { flex: none; white-space: nowrap; }
 .sheet { margin: -18px -16px 0; padding: 18px 16px 0; background: var(--card); border-radius: var(--radius) var(--radius) 0 0; }
 .sheet[hidden], .sheet-actions[hidden] { display: none; }
-.sheet > .card, .sheet > div > .card { border: 0; border-radius: 0; padding: 0; margin: 0 0 26px; }
+.sheet > .card, .sheet > div > .card, .sheet > div > div > .card { border: 0; border-radius: 0; padding: 0; margin: 0 0 26px; }
 .sheet > .me-zone > .card { margin-bottom: 8px; }
 .sheet > .me-zone:has(+ [hidden]) > .card { margin-bottom: 26px; }
 .sheet-actions { gap: 8px; }
@@ -578,3 +585,32 @@ a.owed-row .ico { color: var(--muted); }
 }
 .welcome-steps strong { display: block; line-height: 32px; }
 .welcome-steps .muted { display: block; }
+
+/* ---------- iPad ---------- */
+@media (min-width: 700px) {
+  .topbar, main { max-width: 760px; }
+  .mebar { padding-left: max(16px, calc(50% - 364px)); padding-right: max(16px, calc(50% - 364px)); }
+}
+@media (min-width: 1000px) {
+  /* เฉพาะหน้าคิวสด / จัดคิว ใช้เต็มความกว้าง — หน้าอ่าน/กรอกฟอร์มกว้าง 760 พอ */
+  body:has(.desk, .live) .topbar, body:has(.desk, .live) main { max-width: 1240px; }
+  .live .mebar { padding-left: max(16px, calc(50% - 604px)); padding-right: max(16px, calc(50% - 604px)); }
+
+  /* จัดคิว: ซ้าย = คอร์ท, ขวา = คน */
+  .desk { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: 0 28px; }
+  .desk > .band { grid-column: 1; margin: 0 0 22px; padding-bottom: 18px; border-radius: var(--radius); box-shadow: none; }
+  .desk > .sheet { display: contents; }
+  .desk .desk-courts { grid-column: 1; }
+  .desk .desk-more { grid-column: 1; }
+  .desk .desk-people { grid-column: 2; grid-row: 1 / span 3; }
+  .desk .card { border: 0; border-radius: 0; padding: 0; margin: 0 0 26px; }
+  .desk h2 { margin: 0 0 4px; }
+
+  /* คิวสด: คอร์ทเรียงแถวเดียว, คู่ถัดไป | คิว */
+  .live .pair { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .live .ct:last-child:nth-child(odd) { grid-column: auto; }
+  .live .ct:last-child:nth-child(odd) .court-field.empty { height: 272px; }
+  .live > .sheet { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: 0 28px; }
+  .live > .sheet > * { grid-column: 1; }
+  .live > .sheet > [data-flip="s-queue"] { grid-column: 2; grid-row: 1 / span 3; }
+}

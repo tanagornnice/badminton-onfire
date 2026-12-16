@@ -3,7 +3,8 @@
 // path ไม่มีรหัสรอบ/ก๊วน → แถบเมนูล่างยังชี้รอบล่าสุดที่เปิดดู
 import { afterSignIn, getState, subscribe, setCurrentGroup } from '../state.js';
 import { groupIdOf } from '../groups.js';
-import { h, render, toast, attempt } from '../dom.js';
+import { h, render, toast, attempt, needNet } from '../dom.js';
+import { outbox } from '../outbox.js';
 import { signInAdmin, signOutAdmin } from '../firebase.js';
 import { LEVELS, LEVEL_NAMES } from '../validate.js';
 import { getMyMemberId } from '../me.js';
@@ -32,6 +33,9 @@ const unknownMe = (account) => [
 
 /** เข้า/ออกระบบแอดมิน (Google) — ปิดหน้าต่าง Google เอง ไม่ต้องแจ้ง */
 async function adminAuth(action) {
+  // ออกจากระบบทั้งที่มีรายการค้าง = รายการนั้นไม่ถูกส่งจนกว่าจะเข้าบัญชีเดิม
+  if (needNet()) return;
+  if (outbox.count()) return toast('รอส่งรายการที่ค้างให้ครบก่อน', 'error');
   try { await action(); } catch (err) {
     if (err?.code !== 'auth/popup-closed-by-user' && err?.code !== 'auth/cancelled-popup-request') {
       toast('ทำรายการไม่สำเร็จ: ' + (err?.message || err), 'error');

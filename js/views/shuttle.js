@@ -18,7 +18,7 @@ export function createShuttleCard(sid, who, redraw) {
     if (busy) return;
     busy = true; redraw();
     // ไม่รอ server ตอบ — cache ในเครื่องแสดง +1 ทันที; เน็ตสนามช้า/หลุดก็ยังกดลูกถัดไปได้
-    attempt(() => bumpShuttle(sid, delta, who()));
+    attempt(() => bumpShuttle(sid, delta, who()), null, { queue: true });
     setTimeout(() => { busy = false; redraw(); }, 700);
   };
 

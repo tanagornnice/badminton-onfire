@@ -96,6 +96,22 @@ export function checkInOffset(entries, games, selfId) {
   return min === Infinity ? 0 : min;
 }
 
+/**
+ * เหตุผลที่เริ่มเกมไม่ได้; null = เริ่มได้ (ใช้ทั้งใน transaction และตอนออฟไลน์)
+ * @param {{session:object|undefined, court:number, courtBusy:boolean, players:Array<object|undefined>}} p  players = entries ของ 4 คน
+ */
+export function gameProblem({ session, court, courtBusy, players }) {
+  if (!session || session.status !== 'open') return 'รอบนี้ปิดแล้ว';
+  if (!(session.courts || []).find((x) => x.id === court)?.active) return `คอร์ท ${court} ปิดอยู่`;
+  if (courtBusy) return `คอร์ท ${court} มีเกมอยู่แล้ว`;
+  for (const e of players) {
+    if (!e) return 'ไม่พบผู้เล่นบางคน';
+    if (e.status !== 'arrived') return `${e.name} ไม่ได้อยู่ในคิว (${e.status})`;
+    if (e.currentGame) return `${e.name} กำลังเล่นอยู่อีกคอร์ท`;
+  }
+  return null;
+}
+
 /** คอร์ทที่เปิดอยู่ (active) และไม่มีเกมกำลังเล่น — เรียงตาม id */
 export function freeCourts(session, games) {
   const busyCourts = new Set(games.filter((g) => g.status === 'playing').map((g) => g.court));

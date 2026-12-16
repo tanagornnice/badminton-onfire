@@ -205,7 +205,7 @@ export function createTeamsPanel({ sid, run, btn, redraw, toggleCourt }) {
       btn([icon('check'), `ยืนยัน ลงคอร์ท ${court}`], () => run(async () => {
         await createGame(sid, court, teamA.players, teamB.players, { teamAId: teamA.id, teamBId: teamB.id });
         pick.delete(court);
-      }, `เริ่มเกมคอร์ท ${court}`), 'btn block'),
+      }, `เริ่มเกมคอร์ท ${court}`, { direct: true }), 'btn block'),
       h('div', { class: 'grid-2' },
         chosen ? btn('ใช้ที่ระบบเสนอ', () => { pick.delete(court); redraw(); }, 'btn small line') : null,
         closeBtn));

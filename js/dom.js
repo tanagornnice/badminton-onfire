@@ -1,6 +1,7 @@
 // ตัวช่วยสร้าง DOM — ใช้ textContent เสมอ (ห้าม innerHTML กับข้อมูลจากผู้ใช้ เช่น ชื่อ/หมายเหตุ)
 
 import { anim, calm } from './motion.js';
+import { outbox, NEED_NET } from './outbox.js';
 
 /**
  * h('button', { class: 'btn', onclick: fn }, 'ข้อความ', childNode)
@@ -42,10 +43,21 @@ export function toast(message, type = 'ok') {
   }, type === 'error' ? 5000 : 2500);
 }
 
-/** รัน async action พร้อมจัดการ error → toast; คืน true ถ้าสำเร็จ */
-export async function attempt(action, okMessage) {
+/** ไม่มีเน็ต → แจ้งแล้วคืน true (ใช้หยุดงานที่ต้องคุยกับ server) */
+export function needNet() {
+  if (!outbox.offline()) return false;
+  toast(NEED_NET, 'error');
+  return true;
+}
+
+/**
+ * รัน async action พร้อมจัดการ error → toast; คืน true ถ้าสำเร็จ
+ * queue: true = งานหน้าสนามที่ทำตอนออฟไลน์ได้ (เขียนลงเครื่อง รอส่งทีหลัง); ปกติออฟไลน์ = ไม่ทำ
+ */
+export async function attempt(action, okMessage, { queue = false } = {}) {
+  if (!queue && needNet()) return false;
   try {
-    await action();
+    await (queue ? outbox.send(action()) : action());
     if (okMessage) toast(okMessage);
     return true;
   } catch (err) {

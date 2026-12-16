@@ -3,7 +3,9 @@
 // โหมดทีมคงที่: คิวทีม + ผู้ครองคอร์ท แทนคู่ถัดไป/คนรอรายคน
 import { afterSignIn, getState, subscribe, setCurrentGroup } from '../state.js';
 import { groupIdOf, canAdminGroup } from '../groups.js';
-import { h, render, toast, attempt } from '../dom.js';
+import { h, render, toast, attempt, needNet } from '../dom.js';
+import { outbox } from '../outbox.js';
+import { stamp } from '../offline.js';
 import { watchSession, watchEntries, watchGames, watchMembers } from '../data.js';
 import { buildQueue, freeCourts } from '../queue-state.js';
 import { suggestNextGame } from '../pairing.js';
@@ -44,13 +46,14 @@ export function queueView(outlet, { sid }) {
     name: entries.find((e) => e.id === myId)?.name || 'ใครสักคน',
   }), () => draw());
 
-  const el = h('div');
+  const el = h('div', { class: 'live' });   // iPad แนวนอน: คอร์ทเรียงแถวเดียว, คู่ถัดไป | คิว
   const motion = createQueueMotion(el);
   const barMotion = createBarMotion();
   render(outlet, el);
 
   async function finish(game, teamText) {
-    if (busy) return;
+    const asAdmin = canAdminGroup(getState(), gid);
+    if (busy || (!asAdmin && needNet())) return;   // จบเกมตอนออฟไลน์ได้เฉพาะ admin
     // phase 2: กรอกสกอร์ตอนจบเกม (ไม่บังคับ) — กดยกเลิก = ยังไม่จบเกม
     const ans = await askScore({
       title: `จบเกมคอร์ท ${game.court}`,
@@ -61,7 +64,9 @@ export function queueView(outlet, { sid }) {
     busy = true;
     draw();
     try {
-      await endGame(sid, game, getState().user.uid, { score: ans.score, winner: ans.winner });
+      const result = { score: ans.score, winner: ans.winner };
+      await (asAdmin ? outbox.send(endGame(sid, game, getState().user.uid, result, stamp()))
+        : endGame(sid, game, getState().user.uid, result));
       toast(`จบเกมคอร์ท ${game.court} แล้ว`);
     } catch (err) {
       console.error(err);

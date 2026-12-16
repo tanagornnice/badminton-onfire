@@ -4,7 +4,7 @@
 //    (ก๊วนแรก 'main' เก็บตั้งค่าที่ config/app เหมือนเดิม, ก๊วนอื่นที่ groups/{gid})
 import { db, doc, collection, addDoc, setDoc, serverTimestamp } from '../firebase.js';
 import { getState, subscribe, setCurrentGroup } from '../state.js';
-import { h, render, toast, attempt } from '../dom.js';
+import { h, render, toast, attempt, needNet } from '../dom.js';
 import { navigate } from '../router.js';
 import { watchOpenSessions } from '../data.js';
 import { MAIN, canAdminGroup, groupTitle } from '../groups.js';
@@ -110,6 +110,7 @@ export function adminGroupView(outlet, { gid }) {
   const deleteBtn = h('button', { class: 'btn danger', type: 'button', onclick: () => remove() }, 'ลบก๊วนนี้');
   const deleteEl = h('div');
   async function remove() {
+    if (needNet()) return;
     const name = getState().groups?.find((g) => g.id === gid)?.groupName || '';
     deleteBtn.disabled = true;
     let n;

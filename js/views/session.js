@@ -11,6 +11,7 @@ import { h, render, toast, attempt } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
 import { checkIn, rest, resume, leave } from '../onsite.js';
 import { rosterLead } from '../roster.js';
+import { outbox } from '../outbox.js';
 import { signBar } from '../my-bar.js';
 import { validateNote } from '../validate.js';
 import { getMyMemberId, setMyMemberId } from '../me.js';
@@ -39,7 +40,7 @@ export function sessionView(outlet, { sid }) {
   const groupMembers = () => members?.filter(inGroup(gid)) ?? null;
   let busy = false;
   // LIFF: 'off' = ไม่ใช้ (เลือกชื่อแบบเดิม) / 'pending' = กำลังเช็ค / 'welcome' = การ์ดต้อนรับ รอกดปุ่ม /
-  //   'login' = กำลังเข้าสู่ระบบ / 'redirect' / 'error' / 'ready'
+  //   'cached' = ออฟไลน์ ใช้ชื่อที่เครื่องจำไว้ไปก่อน / 'login' = กำลังเข้าสู่ระบบ / 'redirect' / 'error' / 'ready'
   let line = liffEnabled() ? 'pending' : 'off';
   let loggedIn = null;   // null = ยังไม่รู้
   let lineKey = null;
@@ -128,6 +129,7 @@ export function sessionView(outlet, { sid }) {
   }
 
   function startLine() {
+    if (outbox.offline()) return useCached();
     line = 'pending'; lineError = null; loggedIn = null; drawAll();
     checkLine().then((r) => {
       if (!r) { line = 'off'; return drawAll(); }
@@ -155,7 +157,15 @@ export function sessionView(outlet, { sid }) {
     }, lineFailed);
   }
 
-  function lineFailed(err) { line = 'error'; lineError = err.message; drawAll(); }
+  /** ไม่มีเน็ต = เช็ค LINE ไม่ได้ → ดูข้อมูลด้วยชื่อที่เครื่องจำไว้ กลับมามีเน็ตค่อยเช็ค (onOnline) */
+  function useCached() {
+    line = 'cached'; picking = false;
+    myId = gid ? getMyMemberId(gid) : null;
+    drawAll();
+  }
+  function onOnline() { if (line === 'cached') startLine(); }
+
+  function lineFailed(err) { if (outbox.offline()) return useCached(); line = 'error'; lineError = err.message; drawAll(); }
 
   // กดย้อนกลับจากหน้าเข้าสู่ระบบ LINE แล้วเบราว์เซอร์คืนหน้าเดิมทั้งหน้า → ไม่ค้างที่ "กำลังไป…"
   function onPageShow(event) {
@@ -257,7 +267,7 @@ export function sessionView(outlet, { sid }) {
     if (members == null || !entriesReady) return h('p', { class: 'muted' }, 'กำลังโหลด…');
     const me = groupMembers().find((m) => m.id === myId);
     // ใช้ LIFF: เปลี่ยนชื่อเองไม่ได้ (ผูกกับ LINE แล้ว)
-    const pick = (label, cls) => (line === 'ready' ? null
+    const pick = (label, cls) => (line === 'ready' || line === 'cached' ? null
       : h('button', { class: cls, type: 'button', onclick: () => { picking = true; drawAll(); } }, label));
 
     if (me && !me.active) {
@@ -270,6 +280,7 @@ export function sessionView(outlet, { sid }) {
       return h('div', { class: 'card stack' },
         h('p', { style: 'margin:0' }, line === 'ready'
           ? 'ชื่อที่ผูกกับ LINE ไม่อยู่ในรายชื่อก๊วนนี้ — ติดต่อ admin ให้เพิ่มชื่อ'
+          : line === 'cached' ? 'ออฟไลน์อยู่ — ต่อเน็ตก่อนถึงจะลงชื่อได้'
           : 'ยังไม่รู้ว่าคุณคือใครในก๊วนนี้ — เลือกชื่อของคุณก่อนลงชื่อ'),
         pick('เลือกชื่อของคุณ', 'btn'));
     }
@@ -313,7 +324,7 @@ export function sessionView(outlet, { sid }) {
     countMotion(countEl, entriesReady ? Number(count) : null);
   }
   function drawBar() {
-    const me = !picking && !binding && (line === 'off' || line === 'ready') && entriesReady
+    const me = !picking && !binding && (line === 'off' || line === 'ready' || line === 'cached') && entriesReady
       ? groupMembers()?.find((m) => m.id === myId && m.active) : null;
     const bar = session && me ? signBar({ me, entries, games, session }) : null;
     render(barEl, bar ? mebar(bar, {
@@ -358,7 +369,7 @@ export function sessionView(outlet, { sid }) {
           setCurrentGroup(g);
           if (g !== gid) {
             gid = g;
-            myId = line === 'off' ? getMyMemberId(g) : null;   // ใช้ LIFF → รอ reconcile ตัดสินจาก LINE
+            myId = line === 'off' || line === 'cached' ? getMyMemberId(g) : null;   // ใช้ LIFF → รอ reconcile ตัดสินจาก LINE
             picking = line === 'off' ? !myId : false;
           }
         }
@@ -372,6 +383,8 @@ export function sessionView(outlet, { sid }) {
         (snap) => { members = snap.docs.map((d) => ({ id: d.id, ...d.data() })); drawMe(); drawRoster(); reconcile(); }, onError),
     ];
     window.addEventListener('pageshow', onPageShow);
+    window.addEventListener('online', onOnline);
+    stops.push(() => window.removeEventListener('online', onOnline));
     stops.push(() => window.removeEventListener('pageshow', onPageShow));
     const onShow = () => { if (!document.hidden) drawAll(); };   // กลับมาเปิดจอ → เล่นสิ่งที่เปลี่ยนไประหว่างนั้น
     document.addEventListener('visibilitychange', onShow);

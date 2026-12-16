@@ -11,6 +11,8 @@ import { buildQueue, freeCourts, pairHistory } from '../queue-state.js';
 import { rankGames, scoreSplit } from '../pairing.js';
 import { createGame, endGame, cancelGame, setScore, gameErrorMessage } from '../games.js';
 import { checkIn, rest, resume, leave } from '../onsite.js';
+import { outbox } from '../outbox.js';
+import { stamp } from '../offline.js';
 import { splitRoster, toMillis, formatElapsed, isStaleGame } from '../roster.js';
 import { LEVELS } from '../validate.js';
 import { askScore, gameHistory } from './score.js';
@@ -40,15 +42,16 @@ export function adminQueueView(outlet, { sid }) {
   let busy = false;
   let historyOpen = false;
 
-  const el = h('div');
+  const el = h('div', { class: 'desk' });   // iPad แนวนอน: ซ้ายคอร์ท ขวาคน (css/app.css)
   render(outlet, el);
 
-  async function run(fn, okMsg) {
+  /** direct = fn จัดการตอนออฟไลน์เอง (createGame); อย่างอื่นเขียนลงเครื่องแล้วไปต่อ ไม่รอ server */
+  async function run(fn, okMsg, { direct = false } = {}) {
     if (busy) return false;
     busy = true;
     draw();
     try {
-      await fn();
+      await (direct ? fn() : outbox.send(fn()));
       if (okMsg) toast(okMsg);
       return true;
     } catch (err) {
@@ -67,7 +70,7 @@ export function adminQueueView(outlet, { sid }) {
   // ---------- คอร์ท ----------
   function toggleCourt(court, active) {
     const courts = session.courts.map((c) => (c.id === court ? { ...c, active } : c));
-    attempt(() => updateDoc(doc(db, 'sessions', sid), { courts }), active ? `เปิดคอร์ท ${court}` : `ปิดคอร์ท ${court}`);
+    attempt(() => updateDoc(doc(db, 'sessions', sid), { courts }), active ? `เปิดคอร์ท ${court}` : `ปิดคอร์ท ${court}`, { queue: true });
   }
 
   // โหมดทีม: state ของส่วนทีม (เลือกคน / preview / ทีมที่เลือกแทน) อยู่ใน panel
@@ -99,7 +102,7 @@ export function adminQueueView(outlet, { sid }) {
             title: `จบเกมคอร์ท ${game.court}`, teamA: team(q, game.teamA), teamB: team(q, game.teamB), okLabel: [icon('check'), 'จบเกม'],
             requireWinner: session?.queueMode === 'teams' && Boolean(game.teamAId),
           });
-          if (ans) run(() => endGame(sid, game, getState().user.uid, { score: ans.score, winner: ans.winner }), `จบเกมคอร์ท ${game.court}`);
+          if (ans) run(() => endGame(sid, game, getState().user.uid, { score: ans.score, winner: ans.winner }, stamp()), `จบเกมคอร์ท ${game.court}`);
         }, 'btn'),
         btn('ยกเลิกเกม', async () => (await askConfirm({
           title: `ยกเลิกเกมคอร์ท ${game.court}?`, body: 'ไม่นับเป็นเกมที่เล่น — ทั้ง 4 คนกลับเข้าคิวที่เดิม',
@@ -164,7 +167,7 @@ export function adminQueueView(outlet, { sid }) {
         await createGame(sid, court, sug.teamA.map((p) => p.id), sug.teamB.map((p) => p.id));
         override = null;
         rank = 0;
-      }, `เริ่มเกมคอร์ท ${court}`), 'btn block'),
+      }, `เริ่มเกมคอร์ท ${court}`, { direct: true }), 'btn block'),
       h('div', { class: 'grid-2' },
         sug.swapped
           ? btn('ใช้ที่ระบบเสนอ', () => { override = null; draw(); }, 'btn small line')
@@ -182,14 +185,15 @@ export function adminQueueView(outlet, { sid }) {
   function courtCards(q, ctx) {
     const open = session.status === 'open';
     const freeIds = freeCourts(session, games);
-    const playingByCourt = new Map(q.playing.map((g) => [g.court, g]));
+    // ปกติคอร์ทละ 1 เกม — จัดคิวคนละเครื่องตอนออฟไลน์อาจซ้อนกัน → แสดงทุกเกมให้ยกเลิก/จบได้
+    const playingOn = (id) => q.playing.filter((g) => g.court === id);
     // โหมดทีม: เสนอทุกคอร์ทว่างพร้อมกัน (suggestTeamGames ไม่ใช้ทีมซ้ำข้ามคอร์ท)
     const sugs = ctx && open ? panel.resolveSuggestions(ctx.tq, suggestTeamGames(freeIds, ctx.tq)) : null;
     const free = [];
     const rest = [];
     for (const c of [...session.courts].sort((a, b) => a.id - b.id)) {
-      const game = playingByCourt.get(c.id);
-      if (game) rest.push(playingCard(q, game));
+      const playing = playingOn(c.id);
+      if (playing.length) rest.push(...playing.map((g) => playingCard(q, g)));
       else if (!open) continue;
       else if (!c.active) rest.push(closedCourtCard(c.id));
       else if (ctx) free.push(panel.freeCourtCard(ctx, c.id, sugs.get(c.id)));
@@ -215,15 +219,15 @@ export function adminQueueView(outlet, { sid }) {
       btn('พัก', () => run(() => rest(sid, p), `${p.name} พัก`)),
       btn('กลับบ้าน', async () => (await askConfirm({ title: `${p.name} กลับบ้านแล้ว?`, body: 'ยังนับว่ามาเล่นรอบนี้ (หารค่าใช้จ่ายด้วย)', ok: 'กลับบ้านแล้ว' })) && run(() => leave(sid, p), `${p.name} กลับบ้านแล้ว`))));
     const resting = q.resting.map((p) => row(p, null,
-      btn('เข้าคิว', () => run(() => resume(sid, p), `${p.name} เข้าคิว`)),
+      btn('เข้าคิว', () => run(() => resume(sid, p, stamp()), `${p.name} เข้าคิว`)),
       btn('กลับบ้าน', async () => (await askConfirm({ title: `${p.name} กลับบ้านแล้ว?`, body: 'ยังนับว่ามาเล่นรอบนี้ (หารค่าใช้จ่ายด้วย)', ok: 'กลับบ้านแล้ว' })) && run(() => leave(sid, p), `${p.name} กลับบ้านแล้ว`))));
     const notArrived = q.notArrived
       .sort((a, b) => toMillis(a.signedAt) - toMillis(b.signedAt))
       .map((p) => row(p, null,
         confirmedIds.has(p.id) ? null : h('span', { class: 'pill small warn' }, 'สำรอง'),
-        btn([icon('pin'), 'มาแล้ว'], () => run(() => checkIn(sid, p, entries, games), `${p.name} เข้าคิว`))));
+        btn([icon('pin'), 'มาแล้ว'], () => run(() => checkIn(sid, p, entries, games, stamp()), `${p.name} เข้าคิว`))));
     const left = q.left.map((p) => row(p, null,
-      btn([icon('pin'), 'กลับมา'], () => run(() => checkIn(sid, p, entries, games), `${p.name} เข้าคิว`))));
+      btn([icon('pin'), 'กลับมา'], () => run(() => checkIn(sid, p, entries, games, stamp()), `${p.name} เข้าคิว`))));
 
     const block = (title, items, empty) => h('section', { class: 'card' },
       h('h2', {}, `${title} ${items.length} คน`),
@@ -271,11 +275,9 @@ export function adminQueueView(outlet, { sid }) {
           : free.length ? free
           : [h('div', { class: 'band-mid' }, 'ไม่มีคอร์ทว่าง'), h('p', {}, q.playing.length ? 'พอจบเกม คู่ถัดไปจะขึ้นตรงนี้' : 'เปิดคอร์ทก่อนถึงจะจัดคู่ได้')]),
       h('div', { class: 'sheet' },
-        otherCourts,
-        shuttleCard(session),
-        teamsMode ? panel.teamsSection(ctx) : null,
-        peopleSection(q, teamsMode),
-        gameHistory(games, (id) => nameOf(q, id), { onEdit: (g) => editScore(q, g), open: historyOpen, onToggle: (v) => { historyOpen = v; } })),
+        h('div', { class: 'desk-courts' }, otherCourts, shuttleCard(session)),
+        h('div', { class: 'desk-people' }, teamsMode ? panel.teamsSection(ctx) : null, peopleSection(q, teamsMode)),
+        h('div', { class: 'desk-more' },         gameHistory(games, (id) => nameOf(q, id), { onEdit: (g) => editScore(q, g), open: historyOpen, onToggle: (v) => { historyOpen = v; } }))),
     );
   }
   draw();

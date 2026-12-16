@@ -4,9 +4,13 @@
 // มีเน็ต → โหลดใหม่จาก network เสมอ (deploy แล้วเห็นของใหม่ทันที) แล้วเก็บสำเนาลง cache
 // ไม่มีเน็ต/ช้าเกิน → ใช้สำเนาใน cache
 // เพิ่มไฟล์ใหม่ในแอป → ต้องเพิ่มใน SHELL ด้วย (tests/sw.test.js เช็คให้)
-const CACHE = 'badminton-shell-v31';
+const CACHE = 'badminton-shell-v32';
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const NETWORK_TIMEOUT_MS = 6000;
+// Wi-Fi ติดแต่เน็ตไม่มี: ไฟล์แรกรอครบเวลาแล้ว ไฟล์ต่อ ๆ ไปไม่ต้องรออีก (ไม่งั้นเปิดแอปช้าหลายสิบวินาที)
+const SLOW_TIMEOUT_MS = 300;
+const SLOW_FOR_MS = 30000;
+let slowUntil = 0;
 
 const SHELL = [
   './',
@@ -59,6 +63,8 @@ const SHELL = [
   'js/shuttle.js',
   'js/owed.js',
   'js/dialogs.js',
+  'js/outbox.js',
+  'js/offline.js',
   'js/owed-data.js',
   'js/shuttle-data.js',
   'js/state.js',
@@ -130,14 +136,26 @@ async function networkFirst(req) {
   // ?prod / #hash ไม่มีผลกับไฟล์ → ค้น cache แบบไม่สน query
   const cached = () => cache.match(isPage ? 'index.html' : req, { ignoreSearch: true });
 
+  if (!self.navigator.onLine) {
+    const c = await cached();
+    if (c) return c;
+  }
+
+  let done = false;
   const network = fetch(req).then((res) => {
+    done = true;
+    slowUntil = 0;
     if (res.ok && (res.type === 'basic' || res.type === 'cors')) cache.put(isPage ? 'index.html' : req, res.clone());
     return res;
   });
-  network.catch(() => {}); // ถ้าใช้สำเนาไปแล้ว แล้ว network พังทีหลัง — ไม่ต้องแจ้ง error
+  network.catch(() => { done = true; }); // ถ้าใช้สำเนาไปแล้ว แล้ว network พังทีหลัง — ไม่ต้องแจ้ง error
 
   // เน็ตช้ามาก + มีสำเนา → ใช้สำเนาไปก่อน (network ยังอัปเดต cache ต่อเบื้องหลัง)
-  const timeout = new Promise((resolve) => setTimeout(resolve, NETWORK_TIMEOUT_MS)).then(cached);
+  const wait = Date.now() < slowUntil ? SLOW_TIMEOUT_MS : NETWORK_TIMEOUT_MS;
+  const timeout = new Promise((resolve) => setTimeout(resolve, wait)).then(() => {
+    if (!done) slowUntil = Date.now() + SLOW_FOR_MS;
+    return cached();
+  });
   try {
     const res = await Promise.race([network, timeout.then((c) => c || network)]);
     return res;

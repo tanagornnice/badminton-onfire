@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  gamesPlayedMap, playingMap, buildQueue, checkInOffset, freeCourts, pairHistory, canSelfCheckIn,
+  gamesPlayedMap, playingMap, buildQueue, checkInOffset, freeCourts, pairHistory, canSelfCheckIn, gameProblem,
 } from '../js/queue-state.js';
 
 const T = (min) => 1_700_000_000_000 + min * 60_000; // เวลา ms (นาที)
@@ -150,5 +150,23 @@ describe('canSelfCheckIn (Q3)', () => {
     assert.equal(canSelfCheckIn(E('a', { status: 'arrived' }), confirmed), false);
     assert.equal(canSelfCheckIn(E('a', { status: 'cancelled' }), confirmed), false);
     assert.equal(canSelfCheckIn(null, confirmed), false);
+  });
+});
+
+describe('gameProblem (เริ่มเกม ทั้งมีเน็ตและออฟไลน์)', () => {
+  const session = { status: 'open', courts: [{ id: 1, active: true }, { id: 2, active: false }] };
+  const four = ['a', 'b', 'c', 'd'].map((id) => ({ name: id, status: 'arrived' }));
+  const base = { session, court: 1, courtBusy: false, players: four };
+  it('ครบเงื่อนไข → null', () => assert.equal(gameProblem(base), null));
+  it('รอบปิด / คอร์ทปิด / คอร์ทไม่ว่าง', () => {
+    assert.match(gameProblem({ ...base, session: { ...session, status: 'closed' } }), /รอบนี้ปิดแล้ว/);
+    assert.match(gameProblem({ ...base, session: undefined }), /รอบนี้ปิดแล้ว/);
+    assert.match(gameProblem({ ...base, court: 2 }), /ปิดอยู่/);
+    assert.match(gameProblem({ ...base, courtBusy: true }), /มีเกมอยู่แล้ว/);
+  });
+  it('ผู้เล่นไม่พร้อม', () => {
+    assert.match(gameProblem({ ...base, players: [undefined, ...four.slice(1)] }), /ไม่พบ/);
+    assert.match(gameProblem({ ...base, players: [{ ...four[0], status: 'resting' }, ...four.slice(1)] }), /ไม่ได้อยู่ในคิว/);
+    assert.match(gameProblem({ ...base, players: [{ ...four[0], currentGame: 'g9' }, ...four.slice(1)] }), /กำลังเล่นอยู่/);
   });
 });

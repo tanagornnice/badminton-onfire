@@ -6,7 +6,7 @@ import {
 import { getState, setCurrentGroup } from '../state.js';
 import { groupIdOf, inGroup, canAdminGroup } from '../groups.js';
 import { navigate } from '../router.js';
-import { h, render, toast, attempt } from '../dom.js';
+import { h, render, toast, attempt, needNet } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
 import { closeSection } from './admin-close.js';
 import { deleteSession, DeleteBlocked } from '../session-delete.js';
@@ -114,6 +114,7 @@ export function adminSessionView(outlet, { sid }) {
   // ---- ลบรอบ (Week 4 Q2/Q3: admin ทุกคน, ทุกสถานะ, ห้ามตอนมีเกมกำลังเล่น) ----
   let deleting = false;
   async function removeSession() {
+    if (needNet()) return;
     const playing = games.filter((g) => g.status === 'playing').length;
     if (playing) return toast(`ยังมี ${playing} เกมกำลังเล่น — จบหรือยกเลิกเกมก่อนลบรอบ`, 'error');
     const people = entries.filter((e) => e.status !== 'cancelled').length;

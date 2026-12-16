@@ -9,6 +9,7 @@ import { roundLine, manageHref, currentRound, onRoundChange } from './header.js'
 import { icon } from './icons.js';
 import { h, render } from './dom.js';
 import { slidePill, startFolds } from './motion.js';
+import { startOffline } from './offline.js';
 import { homeView, groupsView, groupHomeView } from './views/home.js';
 import { statusView } from './views/status.js';
 import { sessionView } from './views/session.js';
@@ -118,6 +119,7 @@ setNotFound((outlet) => {
 
 startFolds();
 startAppState();
+startOffline(document.getElementById('net-badge'));
 startRouter(document.getElementById('app'));
 
 // PWA: service worker (network-first, cache app shell — ดู sw.js)
