@@ -10,7 +10,7 @@ import { afterSignIn, getState, setCurrentGroup, subscribe } from '../state.js';
 import { groupIdOf, inGroup } from '../groups.js';
 import { h, render, toast } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
-import { playerStats, statsRows, rankLead, sessionsInRange, shuttleUsageLine } from '../stats.js';
+import { playerStats, statsRows, rankLead, sessionsInRange, shuttleUsageLine, fmtDiff, WIN_POINTS, DRAW_POINTS } from '../stats.js';
 import { partnerStats, partnersOf, bestPairs, MIN_PAIR_GAMES } from '../partners.js';
 import { seasonsOf, seasonPeriods, currentSeason, periodText } from '../seasons.js';
 import { thaiDateYear } from '../line-text.js';
@@ -32,17 +32,15 @@ function tabs(active, { sid = null, gid }) {
     tab('all', currentSeason(groupSeasons(gid), todayBangkok()) ? 'ซีซัน' : 'ทั้งหมด', `#/g/${gid}/stats/all`));
 }
 
-const fmtDiff = (d) => (d > 0 ? `+${d}` : String(d));
-const pct = (r) => (r.winRate == null ? '–' : `${r.winRate}%`);
-/** รายละเอียดที่เคยอยู่ในตาราง: เกม / แต้ม +/− / เกมไม่มีสกอร์ */
+/** รายละเอียดที่ไม่อยู่ในตาราง: เกม / %ชนะ / เกมไม่มีผล */
 const detail = (r) => [
   `เล่น ${r.games} เกม`,
-  r.scored ? `แต้ม ${fmtDiff(r.diff)}` : null,
+  r.scored ? `ชนะ ${r.winRate}%` : null,
   r.games > r.scored ? `ไม่มีสกอร์ ${r.games - r.scored}` : null,
 ].filter(Boolean).join(' · ');
 
 /** คู่หูของคนในแถว (เดือนนี้/ทั้งหมดเท่านั้น) */
-function partnerLines({ best, most, rival }) {
+export function partnerLines({ best, most, rival }) {
   const line = (label, name, text) => [h('dt', {}, label), h('dd', {}, h('strong', {}, name), ` · ${text}`)];
   if (!best && !most && !rival) return null;
   return h('dl', { class: 'partners' },
@@ -60,23 +58,25 @@ const pairsCard = (pairs) => h('section', { class: 'best-pairs' },
     h('strong', {}, `${Math.round((p.wins / p.scored) * 100)}%`)))),
   h('p', { class: 'legend' }, `นับคู่ที่เล่นด้วยกันอย่างน้อย ${MIN_PAIR_GAMES} เกม และชนะอย่างน้อยครึ่งหนึ่ง`));
 
-/** รายชื่อ + แถบ %ชนะ — แตะแถวเพื่อดูรายละเอียด */
+/** รายชื่อ + แถบแต้ม (เทียบกับคนแต้มสูงสุด) — แตะแถวเพื่อดูรายละเอียด */
 function statsList(rows, myId, pairs) {
+  const top = Math.max(1, ...rows.map((r) => r.points ?? 0));
   return h('section', { class: 'card stat-list' },
     // หัวคอลัมน์ — ให้ "1–1–0" อ่านเป็น ชนะ–เสมอ–แพ้ ไม่ใช่สกอร์
     h('div', { class: 'srow-head small muted', 'aria-hidden': 'true' },
-      h('span', {}, ''), h('span', {}, 'ชื่อ'), h('span', {}, 'ชนะ–เสมอ–แพ้'), h('span', {}, '%ชนะ')),
+      h('span', {}, ''), h('span', {}, 'ชื่อ'), h('span', {}, 'ชนะ–เสมอ–แพ้'), h('span', {}, '+/−'), h('span', {}, 'แต้ม')),
     rows.map((r, i) => h('details', { class: `srow${r.id === myId ? ' me' : ''}`, 'data-id': r.id },
       h('summary', {},
         h('span', { class: 'srank muted' }, String(i + 1)),
         h('span', { class: 'sname' },
           r.id === myId ? h('strong', {}, r.name) : r.name,
-          h('span', { class: 'bar', 'aria-hidden': 'true' }, h('i', { style: `width:${r.winRate ?? 0}%` }))),
+          h('span', { class: 'bar', 'aria-hidden': 'true' }, h('i', { style: `width:${((r.points ?? 0) / top) * 100}%` }))),
         h('span', { class: 'swl small muted', 'aria-label': `ชนะ ${r.wins} เสมอ ${r.draws} แพ้ ${r.losses}` }, `${r.wins}–${r.draws}–${r.losses}`),
-        h('strong', { class: 'spct' }, pct(r))),
+        h('span', { class: 'sdiff small muted', 'aria-label': r.scored ? `ผลต่างสกอร์ ${fmtDiff(r.diff)}` : null }, r.scored ? fmtDiff(r.diff) : '–'),
+        h('strong', { class: 'spts', 'aria-label': r.points == null ? null : `${r.points} แต้ม` }, r.points ?? '–')),
       h('div', { class: 'sdetail small muted' }, detail(r),
         pairs ? partnerLines(pairs.of(r.id)) : null))),
-    h('p', { class: 'legend' }, `ชนะ–เสมอ–แพ้ นับเกมที่กรอกสกอร์หรือเลือกทีมที่ชนะ · ${pairs ? 'แตะแถวเพื่อดูแต้ม +/− และคู่หู' : 'แตะแถวเพื่อดูจำนวนเกมและแต้ม +/−'}`));
+    h('p', { class: 'legend' }, `ชนะ ${WIN_POINTS} แต้ม · เสมอ ${DRAW_POINTS} แต้ม · แพ้ 0 แต้ม · แต้มเท่ากันดูผลต่างสกอร์ (+/−) · ${pairs ? 'แตะแถวเพื่อดูจำนวนเกมและคู่หู' : 'แตะแถวเพื่อดูจำนวนเกม'}`));
 }
 
 /** พื้นเขียวบนสุด: แท็บช่วงเวลา + อันดับของฉัน */
@@ -85,7 +85,7 @@ function band(tabsEl, lead) {
     h('h1', { class: 'sr-only' }, 'สถิติ'),
     tabsEl,
     lead ? h('div', { class: 'rank-lead' },
-      lead.big ? h('div', { class: 'band-big' }, h('span', { class: 'sr-only' }, 'ชนะ '), lead.big) : null,
+      lead.big != null ? h('div', { class: 'band-big' }, String(lead.big), h('span', { class: 'band-unit' }, ' แต้ม')) : null,
       h('div', { class: 'grow' }, h('strong', {}, lead.title), lead.sub ? h('p', {}, lead.sub.replace(/ (\d)/g, '\u00a0$1')) : null)) : null);
 }
 
@@ -99,7 +99,7 @@ function statsSheet(rows, myId, meta, shuttles, pairs = null, picker = null) {
 }
 
 const footnote = () => h('p', { class: 'muted small' },
-  'เกมละ 1–2 เซ็ต (ชนะคนละเซ็ต = เสมอ) · เกมที่ไม่มีทั้งสกอร์และผู้ชนะ นับใน "เกม" แต่ไม่นับชนะ/เสมอ/แพ้ · แต้ม +/− รวมทุกเซ็ตของเกมที่กรอกสกอร์ · เรียงตาม %ชนะ → ชนะ → จำนวนเกม');
+  'เกมละ 1–2 เซ็ต (ชนะคนละเซ็ต = เสมอ) · เกมที่ไม่มีทั้งสกอร์และผู้ชนะ นับใน "เกม" แต่ไม่ได้แต้ม · +/− = ผลต่างสกอร์รวมทุกเซ็ตของเกมที่กรอกสกอร์ · เรียงตาม แต้ม → +/− → ชนะ → จำนวนเกม');
 
 /** สถิติรวม: เดือนนี้ / ซีซัน หรือทั้งหมด (ไม่รวมแขก) */
 export function statsView(outlet, { range = 'month', gid }) {

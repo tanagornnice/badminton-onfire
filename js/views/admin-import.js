@@ -35,6 +35,7 @@ export function adminImportView(outlet, { sid }) {
 
   function parse() {
     if (!members) return toast('กำลังโหลดรายชื่อสมาชิก…', 'error');
+    if (session.status !== 'open') return toast('รอบนี้ปิดแล้ว — เปิดรอบอีกครั้งก่อนเพิ่มรายชื่อ', 'error');
     items = parseLineList(textarea.value, members, entries);
     choices = {};
     if (!items.length) toast('ไม่พบบรรทัดรายชื่อ (รูปแบบ "1. ชื่อ")', 'error');

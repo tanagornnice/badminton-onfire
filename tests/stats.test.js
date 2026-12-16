@@ -131,24 +131,25 @@ describe('playerStats', () => {
 });
 
 describe('statsRows', () => {
-  it('ใส่ชื่อ + %ชนะ + ส่วนต่างแต้ม แล้วเรียง %ชนะ → ชนะ → เกม → ชื่อ', () => {
+  it('ใส่ชื่อ + แต้ม + ผลต่างสกอร์ แล้วเรียง แต้ม → ผลต่าง → ชนะ → เกม → ชื่อ', () => {
     const games = [
       G('g1', ['a', 'b'], ['c', 'd'], [21, 18]),
       G('g2', ['a', 'c'], ['b', 'd'], [15, 21]),
       G('g3', ['a', 'd'], ['b', 'c']),
     ];
-    // a กับ d เสมอกันทุกเกณฑ์ → ตัดสินด้วยชื่อ (ก มาก่อน ข)
     const names = new Map([['a', 'กอล์ฟ'], ['b', 'บี'], ['c', 'ซี'], ['d', 'ขวัญ']]);
     const rows = statsRows(playerStats(games), names);
-    assert.deepEqual(rows.map((r) => r.id), ['b', 'a', 'd', 'c']);
+    // a: 21-18, 15-21 = −3 / d: 18-21, 21-15 = +3 → แต้มเท่ากัน ผลต่างดีกว่ามาก่อน
+    assert.deepEqual(rows.map((r) => r.id), ['b', 'd', 'a', 'c']);
+    assert.deepEqual(rows.map((r) => r.points), [6, 3, 3, 0]);
     const b = rows[0];
     assert.equal(b.name, 'บี');
     assert.equal(b.winRate, 100);
     assert.equal(b.diff, 9);
     assert.equal(rows.find((r) => r.id === 'c').winRate, 0);
   });
-  it('เรียง %ชนะ ก่อนจำนวนชนะ (2026-12-14)', () => {
-    // x: ชนะ 2 แพ้ 2 (50%) / y: ชนะ 1 (100%) / z: ชนะ 1 เสมอ 1 (50%) → y, x (ชนะมากกว่า z), z
+  it('ชนะ 3 เสมอ 1 แพ้ 0 — %ชนะ ไม่มีผลกับอันดับ (2026-12-16)', () => {
+    // x: ชนะ 2 แพ้ 2 = 6 / y: ชนะ 1 = 3 (100%) / z: ชนะ 1 เสมอ 1 = 4 → x, z, y
     const games = [
       G('g1', ['x', 'p'], ['q', 'r'], [21, 10]), G('g2', ['x', 'p'], ['q', 'r'], [21, 10]),
       G('g3', ['x', 'p'], ['q', 'r'], [10, 21]), G('g4', ['x', 'p'], ['q', 'r'], [10, 21]),
@@ -157,14 +158,20 @@ describe('statsRows', () => {
       { ...G('g7', ['z', 'v'], ['w', 'k'], [15, 12]), scoreA2: 10, scoreB2: 15 },
     ];
     const ids = statsRows(playerStats(games), new Map()).map((r) => r.id).filter((id) => ['x', 'y', 'z'].includes(id));
-    assert.deepEqual(ids, ['y', 'x', 'z']);
+    assert.deepEqual(ids, ['x', 'z', 'y']);
   });
-  it('ยังไม่มีเกมที่มีสกอร์ → winRate null และอยู่ท้าย', () => {
+  it('แต้มและผลต่างเท่ากันหมด → ตัดสินด้วยชื่อ', () => {
+    const names = new Map([['a', 'ขวัญ'], ['b', 'กอล์ฟ']]);
+    const rows = statsRows(playerStats([G('g1', ['a', 'b'], ['c', 'd'], [21, 18])]), names);
+    assert.deepEqual(rows.slice(0, 2).map((r) => r.id), ['b', 'a']);
+  });
+  it('ยังไม่มีเกมที่มีสกอร์ → แต้ม null และอยู่ท้าย แม้คนอื่นแพ้จนผลต่างติดลบ', () => {
     const games = [G('g1', ['a', 'b'], ['c', 'd'], [21, 18]), G('g2', ['e', 'f'], ['g', 'h'])];
     const rows = statsRows(playerStats(games), new Map());
     const e = rows.find((r) => r.id === 'e');
     assert.equal(e.winRate, null);
-    assert.equal(rows.at(-1).winRate, null);
+    assert.equal(e.points, null);
+    assert.ok(rows.slice(0, 4).every((r) => r.points != null));
   });
   it('ไม่รู้ชื่อ → ใช้ id แทน', () => {
     const rows = statsRows(playerStats([G('g1', ['a', 'b'], ['c', 'd'], [21, 1])]), new Map());
@@ -333,11 +340,11 @@ describe('shuttleUsageLine (ยอดลูกต่อช่วงเวลา,
 });
 
 describe('rankLead (อันดับของฉันบนหัวหน้าสถิติ)', () => {
-  const row = (id, x) => ({ id, name: id, games: 3, wins: 0, draws: 0, losses: 0, winRate: null, ...x });
-  const rows = [row('ก', { wins: 3, winRate: 100 }), row('ข', { wins: 1, draws: 1, losses: 1, winRate: 33 }), row('ค', { games: 2 })];
-  it('มีผลแพ้ชนะ → %ชนะ + อันดับ', () => {
-    assert.deepEqual(rankLead(rows, 'ข'), { big: '33%', title: 'ข อยู่อันดับ 2 จาก 3 คน', sub: 'ชนะ 1 · เสมอ 1 · แพ้ 1' });
-    assert.equal(rankLead(rows, 'ก').sub, 'ชนะ 3 · แพ้ 0');
+  const row = (id, x) => ({ id, name: id, games: 3, wins: 0, draws: 0, losses: 0, points: null, diff: 0, ...x });
+  const rows = [row('ก', { wins: 3, points: 9, diff: 12 }), row('ข', { wins: 1, draws: 1, losses: 1, points: 4, diff: -2 }), row('ค', { games: 2 })];
+  it('มีผลแพ้ชนะ → แต้ม + อันดับ + ผลต่าง', () => {
+    assert.deepEqual(rankLead(rows, 'ข'), { big: 4, title: 'ข อยู่อันดับ 2 จาก 3 คน', sub: 'ชนะ 1 · เสมอ 1 · แพ้ 1 · ผลต่าง −2' });
+    assert.equal(rankLead(rows, 'ก').sub, 'ชนะ 3 · แพ้ 0 · ผลต่าง +12');
   });
   it('เล่นแล้วแต่ไม่มีผล → ไม่บอกอันดับ', () => {
     assert.deepEqual(rankLead(rows, 'ค'), { big: null, title: 'ค เล่นแล้ว 2 เกม', sub: 'ยังไม่มีเกมที่บันทึกผลแพ้ชนะ' });

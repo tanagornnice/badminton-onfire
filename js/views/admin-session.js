@@ -161,6 +161,7 @@ export function adminSessionView(outlet, { sid }) {
   }
 
   function entryActions(entry) {
+    if (session.status !== 'open') return null;   // ปิดแล้ว: แก้รายชื่อต้องเปิดรอบอีกครั้ง (ยอดเงินหารไปแล้ว)
     // อยู่ในสนามแล้ว → จัดการที่หน้าจัดคิว (ยกเลิก/ลบตอนนี้จะทำให้คิว/เกมเพี้ยน)
     if (entry.status !== 'signed') return null;
     if (entry.isGuest) {
@@ -234,7 +235,6 @@ export function adminSessionView(outlet, { sid }) {
   function drawMode() {
     const current = session.queueMode === 'teams' ? 'teams' : 'rotate';
     modeFold.setText('รูปแบบจัดคิว', MODES.find(([v]) => v === current)[1]);
-    if (session.status !== 'open') return render(modeEl, h('p', { class: 'muted small' }, 'รอบปิดแล้ว เปลี่ยนไม่ได้'));
     render(modeEl,
       ...MODES.map(([value, label]) => h('label', { class: 'row mode-choice' },
         h('input', {
@@ -258,14 +258,18 @@ export function adminSessionView(outlet, { sid }) {
   const gamesRow = linkRow('shuttle', 'เกมที่เล่นแล้ว', `#/admin/s/${sid}/queue`, 'ดูและแก้สกอร์');   // เฉพาะรอบที่ปิดแล้ว
   const shareFold = foldRow('send', 'ส่งประกาศเข้า LINE', null, h('div', { class: 'grid-2 sheet-actions' },
     shareAnnouncementButton(() => ({ session, entries })), copyAnnouncementButton(() => ({ session, entries }))));
+  const importRow = linkRow('import', 'วางรายชื่อจาก LINE', `#/admin/s/${sid}/import`);
+  const peopleTitle = h('h2', {}, 'คนและประกาศ');
+  const closedNote = h('p', { class: 'muted small', hidden: true }, 'ปิดรอบแล้ว แก้รายชื่อไม่ได้ — ถ้าต้องแก้ กด "เปิดรอบอีกครั้ง" ใน "สรุปเงิน" แล้วปิดใหม่ ยอดจะหารใหม่ให้');
   let shareChecked = false;
   const sheetEl = h('div', { class: 'sheet' },
     h('h2', {}, 'รอบนี้'),
     h('ul', { class: 'list link-list' }, closeFold, gamesRow, editFold, modeFold),
-    h('h2', {}, 'คนและประกาศ'),
+    peopleTitle,
+    closedNote,
     h('ul', { class: 'list link-list' },
       guestFold,
-      linkRow('import', 'วางรายชื่อจาก LINE', `#/admin/s/${sid}/import`),
+      importRow,
       shareFold,
       linkRow('list', 'หน้าลงชื่อ (สมาชิก)', `#/s/${sid}`)),
     rosterEl,
@@ -283,7 +287,9 @@ export function adminSessionView(outlet, { sid }) {
       closed ? h('a', { class: 'btn block', href: `#/s/${sid}/bill` }, [icon('wallet'), 'หน้าจ่ายเงิน'])
         : h('a', { class: 'btn block', href: `#/admin/s/${sid}/queue` }, [icon('shuttle'), 'จัดคิวหน้างาน']),
       closed && canAdminGroup(getState(), groupIdOf(session)) ? repeatButton(groupIdOf(session), session) : null));
-    gamesRow.hidden = !closed;
+    gamesRow.hidden = closedNote.hidden = !closed;
+    modeFold.hidden = guestFold.hidden = importRow.hidden = shareFold.hidden = closed;
+    peopleTitle.textContent = closed ? 'คนในรอบนี้' : 'คนและประกาศ';
     closeFold.setText(closed ? 'สรุปเงิน' : 'จบคืนนี้ ปิดรอบ + คิดเงิน',
       closed && session.perHead != null ? `คนละ ${formatBaht(session.perHead)} บาท` : `ลูกที่ใช้ไป ${shuttleCount(session)} ลูก`);
     drawMode();

@@ -330,24 +330,25 @@ textarea { min-height: 120px; resize: vertical; line-height: 1.45; }
   background: var(--ln) 4% 0 / 2px 100% no-repeat, var(--ln) 96% 0 / 2px 100% no-repeat, var(--field);
 }
 .scoreboard::before { content: ""; position: absolute; top: -9px; bottom: -9px; left: 50%; width: 6px; margin-left: -3px; background: #fff; box-shadow: 0 0 0 1px var(--line); }
-.score-side { display: grid; justify-items: center; align-items: center; grid-template-rows: 1fr auto auto; gap: 6px; min-width: 0; padding: 12px 14px; }
+.score-side { display: grid; justify-items: center; align-items: center; grid-template-rows: 1fr auto auto; gap: 6px; min-width: 0; padding: 12px 9px; }
 .score-team { max-width: 100%; text-align: center; font-weight: 700; line-height: 1.35; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .scoreboard .score-num {
   width: 100%; max-width: 124px; min-height: 0; padding: 0; text-align: center;
   font-size: 4.5rem; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums;
-  background: var(--field); color: #fff; border: 0; border-radius: var(--radius-sm); caret-color: #fff;
+  background: var(--court-deep); color: #fff; border: 2px solid #fff; border-radius: var(--radius-sm); caret-color: #fff;
   -moz-appearance: textfield; appearance: textfield;
 }
 .score-dialog.two .score-num { font-size: 3rem; }
 .scoreboard .score-num::-webkit-outer-spin-button, .scoreboard .score-num::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .scoreboard .score-num:focus-visible { outline: 3px solid #fff; outline-offset: 0; }
-.score-steps { display: flex; justify-content: center; gap: 8px; width: 100%; }
-.score-steps .btn { flex: 0 1 58px; min-width: 44px; min-height: 52px; padding: 0; border-radius: 14px; font-size: 1.6rem; line-height: 1; }
+.score-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 58px)); justify-content: center; gap: 4px; width: 100%; }
+.score-steps .btn { width: 100%; min-width: 0; min-height: 52px; padding: 0; border-radius: 14px; font-size: 1.6rem; line-height: 1; }
 .scoreboard .score-steps .btn.secondary { background: var(--court-deep); border-color: var(--court-deep); color: #fff; }
 .scoreboard .score-steps .btn:not(.secondary) { background: #fff; border-color: #fff; color: var(--court-deep); }
 .scoreboard .score-steps .btn:not(.secondary):hover { background: var(--court-soft); }
 .scoreboard .score-steps .btn.secondary:hover { background: var(--court-ink); }
 .scoreboard .btn:focus-visible { outline-color: #fff; }
+.scoreboard .score-steps .score-full { font-size: 1.15rem; font-weight: 800; }
 .score-dialog h2 { margin: 0; }
 .score-actions { flex-wrap: nowrap; }
 /* มือถือ: แผ่นขึ้นจากขอบล่าง ปุ่มอยู่ใกล้นิ้วโป้ง */
@@ -506,7 +507,7 @@ button.court-pick:hover { background: var(--court-soft); }
 .mebar :focus-visible { outline-color: var(--me-ink); }
 body.has-tabbar:has(.mebar) { padding-bottom: calc(138px + env(safe-area-inset-bottom)); }
 body.has-tabbar:has(.mebar) #toasts { bottom: calc(150px + env(safe-area-inset-bottom)); }
-/* หน้าสถิติ (ขั้น 5): แท็บแบ่งส่วน + อันดับของฉัน + รายชื่อพร้อมแถบ %ชนะ */
+/* หน้าสถิติ (ขั้น 5): แท็บแบ่งส่วน + อันดับของฉัน + รายชื่อพร้อมแถบแต้ม */
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; background: var(--court-soft); border-radius: 999px; padding: 4px; margin-bottom: 16px; }
 .seg-item { display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 999px;
   color: var(--muted); font-weight: 500; text-decoration: none; }
@@ -519,27 +520,37 @@ button.seg-item { border: 0; background: none; font: inherit; cursor: pointer; }
 .band .seg-item.on { background: #fff; color: var(--court-deep); }
 .rank-lead { display: flex; align-items: center; gap: 16px; }
 .rank-lead .grow { min-width: 0; }
+.rank-lead .band-big { flex: none; white-space: nowrap; }
+.rank-lead .band-unit { font-size: 1.15rem; }
 .rank-lead strong { display: block; font-size: 1.15rem; line-height: 1.4; overflow-wrap: anywhere; text-wrap: balance; }
 .stat-meta { margin: 0 0 6px; }
 .sheet > .stat-list { margin-bottom: 14px; }
-.srow-head { display: grid; grid-template-columns: 24px 1fr auto 48px; gap: 8px; padding: 2px 0 6px; border-bottom: 1px solid var(--line); }
+.srow-head { display: grid; grid-template-columns: 24px 1fr auto 38px 36px; gap: 8px; padding: 2px 0 6px; border-bottom: 1px solid var(--line); }
 .srow-head > :nth-child(n+3) { text-align: right; }
 .srow { border-top: 1px solid var(--line); }
 .srow:first-child, .srow-head + .srow { border-top: 0; }
-.srow > summary { display: grid; grid-template-columns: 24px 1fr auto 48px; gap: 8px; align-items: center; min-height: 48px; padding: 6px 0; cursor: pointer; list-style: none; font-weight: 400; }
+.srow > summary { display: grid; grid-template-columns: 24px 1fr auto 38px 36px; gap: 8px; align-items: center; min-height: 48px; padding: 6px 0; cursor: pointer; list-style: none; font-weight: 400; }
 .srow > summary::-webkit-details-marker { display: none; }
 .srow > summary::before { content: none; }
 .srow.me { background: var(--me-soft); margin: 0 -16px; padding: 0 16px; }
 .sname { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 .srank { text-align: center; font-weight: 800; color: var(--court); }
 .srow.me .srank { color: #8a3d00; }
-.swl, .spct { font-variant-numeric: tabular-nums; text-align: right; }
+.swl, .sdiff, .spts { font-variant-numeric: tabular-nums; text-align: right; }
 .sdetail { padding: 0 0 10px 32px; }
 .bar { display: block; height: 6px; border-radius: 3px; background: #e2eee6; overflow: hidden; margin-top: 4px; }
 .bar i { display: block; height: 100%; background: var(--court); border-radius: 3px; }
 .srow.me .bar i { background: #d96a00; }
 .partners { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0 0; }
 .partners dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.my-stats { margin: 18px 0 4px; }
+.my-stats h2 { margin: 0 0 8px; }
+.my-stats > p { margin: 8px 0 0; }
+.my-nums { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; }
+.my-nums > div { display: flex; flex-direction: column-reverse; }
+.my-nums dt { font-size: 0.875rem; color: var(--muted); }
+.my-nums dd { margin: 0; font-size: 1.9rem; font-weight: 800; line-height: 1.2; color: var(--court); font-variant-numeric: tabular-nums; }
+.my-nums small { font-size: 0.875rem; font-weight: 500; color: var(--muted); }
 .season-row { display: flex; align-items: center; gap: 8px; }
 .season-row .grow { min-width: 0; overflow-wrap: anywhere; }
 .season-row .btn { flex: none; }

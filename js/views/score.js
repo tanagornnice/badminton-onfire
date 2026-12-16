@@ -5,8 +5,10 @@ import { parseSets, gameWinner, gameResult, hasSet2, SCORE_MAX } from '../stats.
 import { toMillis } from '../roster.js';
 import { rollInput, openModal, closeModal } from '../motion.js';
 
+const GAME_POINT = 21;   // ปุ่มลัด: แต้มจบเซ็ตปกติ
+
 /**
- * กล่องกรอกสกอร์แบบป้ายคะแนน (ธีมคอร์ทแบด ขั้น 4): เริ่ม 0–0, กด +/− หรือแตะตัวเลขเพื่อพิมพ์
+ * กล่องกรอกสกอร์แบบป้ายคะแนน (ธีมคอร์ทแบด ขั้น 4): เริ่ม 0–0, กด +/−, ปุ่มลัด 21 หรือแตะตัวเลขเพื่อพิมพ์
  * 0–0 = ไม่บันทึกสกอร์ (กติกาเดิม: เว้นว่างทั้งคู่ = ไม่มีสกอร์ — ตรวจด้วย parseSets)
  * 2 เซ็ต (2026-12-14): ปุ่ม "+ เซ็ตที่ 2" เพิ่มป้ายคะแนนชุดที่ 2 — ผลนับเซ็ต (1–1 = เสมอ)
  * nextSet: มีเซ็ต 1 อยู่แล้ว → กางเซ็ต 2 ให้เลย (จบเกมหลังบันทึกเซ็ต 1 ไว้ระหว่างเกม)
@@ -59,7 +61,7 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, blankLabe
       set2Wrap.hidden = !two;
       title1.hidden = !two;
       const set1Blank = num(b1.a.input) === 0 && num(b1.b.input) === 0;
-      hint.textContent = set1Blank ? blankHint : 'แตะตัวเลขเพื่อพิมพ์เองได้';
+      hint.textContent = set1Blank ? `แตะตัวเลขเพื่อพิมพ์ · ${blankHint}` : 'แตะตัวเลขเพื่อพิมพ์';
       hint.hidden = two && !set1Blank;
       // ปุ่มบอกผลจริง: กดตอน 0–0 = ไม่มีสกอร์
       if (blankLabel) render(okBtn, r.ok && !r.score ? blankLabel : okLabel);
@@ -83,9 +85,9 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, blankLabe
         class: 'score-num', 'aria-label': `แต้ม ${teamLabel}${suffix}`, value: String(value ?? 0),
         onfocus: (e) => e.target.select(), oninput: () => refresh(),
       });
-      const step = (d) => {
+      const setTo = (n) => {
         const was = num(input);
-        input.value = String(clamp(was + d));
+        input.value = String(clamp(n));
         rollInput(input, was, num(input));
         refresh();
       };
@@ -93,8 +95,9 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, blankLabe
         h('span', { class: 'score-team', title: teamLabel }, teamLabel),
         h('div', { class: 'score-cell' }, input),
         h('div', { class: 'score-steps' },
-          h('button', { class: 'btn secondary', type: 'button', 'aria-label': `ลดแต้ม ${teamLabel}${suffix}`, onclick: () => step(-1) }, '−'),
-          h('button', { class: 'btn', type: 'button', 'aria-label': `เพิ่มแต้ม ${teamLabel}${suffix}`, onclick: () => step(1) }, '+')));
+          h('button', { class: 'btn secondary', type: 'button', 'aria-label': `ลดแต้ม ${teamLabel}${suffix}`, onclick: () => setTo(num(input) - 1) }, '−'),
+          h('button', { class: 'btn', type: 'button', 'aria-label': `เพิ่มแต้ม ${teamLabel}${suffix}`, onclick: () => setTo(num(input) + 1) }, '+'),
+          h('button', { class: 'btn score-full', type: 'button', 'aria-label': `ให้ ${teamLabel}${suffix} ได้ ${GAME_POINT} แต้ม`, onclick: () => setTo(GAME_POINT) }, String(GAME_POINT))));
       return { input, side: sideEl };
     };
     const board = (va, vb, setNo) => {

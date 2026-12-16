@@ -56,13 +56,13 @@ export function sessionView(outlet, { sid }) {
 
   const headerEl = h('div');
   const meEl = h('div', { class: 'me-zone' });
-  // งานที่นาน ๆ ใช้ที พับไว้แถวเดียว → หน้าลงชื่อเหลือแค่สถานะของฉันกับรายชื่อ
-  const moreEl = h('div');
+  // งานที่นาน ๆ ใช้ที พับไว้ → หน้าลงชื่อเหลือแค่สถานะของฉันกับรายชื่อ
+  const moreEl = h('div', { class: 'stack' });
+  const mineFold = foldRow('edit', '', null, moreEl);
   const moreFold = foldRow('send', 'ส่งรายชื่อเข้า LINE', null,
     h('div', { class: 'grid-2 sheet-actions' },
-      shareAnnouncementButton(() => ({ session, entries })), copyAnnouncementButton(() => ({ session, entries }))),
-    moreEl);
-  const shareEl = h('ul', { class: 'list link-list' }, moreFold);
+      shareAnnouncementButton(() => ({ session, entries })), copyAnnouncementButton(() => ({ session, entries }))));
+  const shareEl = h('ul', { class: 'list link-list' }, mineFold, moreFold);
   const call = createCall();
   const rosterEl = h('div');
   const sheetEl = h('div', { class: 'sheet' }, meEl, shareEl, rosterEl);
@@ -296,11 +296,14 @@ export function sessionView(outlet, { sid }) {
 
     const entry = entries.find((e) => e.id === me.id);
     const signed = entry && entry.status !== 'cancelled';
+    const canNote = session.status === 'open' && signed;
+    const rename = pick(`ไม่ใช่ ${me.name}? เปลี่ยนชื่อ`, 'btn small secondary block');
     render(moreEl,
-      session.status === 'open' && signed
+      canNote
         ? h('button', { class: 'btn small secondary block', type: 'button', disabled: busy, onclick: () => saveNote(me, entry) }, [icon('edit'), 'แก้หมายเหตุ']) : null,
-      pick(`ไม่ใช่ ${me.name}? เปลี่ยนชื่อ`, 'btn small secondary block'));
-    moreFold.setText('ส่งรายชื่อเข้า LINE', session.status === 'open' && signed ? 'แก้หมายเหตุ หรือเปลี่ยนชื่อ ก็อยู่ตรงนี้' : 'เปลี่ยนชื่อ ก็อยู่ตรงนี้');
+      rename);
+    mineFold.hidden = !canNote && !rename;
+    mineFold.setText([canNote ? 'แก้หมายเหตุ' : null, rename ? 'เปลี่ยนชื่อ' : null].filter(Boolean).join(' / '));
     if (session.status !== 'open') return null;
     if (!entry || entry.status === 'cancelled') {
       return h('div', { class: 'card stack' },
@@ -350,7 +353,7 @@ export function sessionView(outlet, { sid }) {
     shareEl.hidden = line === 'welcome' || picking;   // ตอนนั้นเหลืองานหลักอย่างเดียว
     drawBar();
     if (!session) return render(meEl);
-    if (picking || !myId) { render(moreEl); moreFold.setText('ส่งรายชื่อเข้า LINE'); }   // ยังไม่มีชื่อ → ไม่มีอะไรให้แก้
+    mineFold.hidden = true;   // myStatusView เปิดเองเมื่อมีชื่อให้แก้
     // วาดใหม่ทุกครั้งที่ข้อมูลเปลี่ยน → คืน focus/cursor ให้ช่องที่กำลังพิมพ์อยู่ (ช่องค้นหา/หมายเหตุ)
     const focused = document.activeElement;
     const keep = (focused === search || focused === noteInput) ? focused : null;

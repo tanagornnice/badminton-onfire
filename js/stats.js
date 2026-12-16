@@ -2,7 +2,8 @@
 // กติกา (ผู้ใช้อนุมัติ 2026-12-13):
 //   Q1 เซ็ต 1 เก็บ scoreA / scoreB (จำนวนเต็ม 0..SCORE_MAX) ห้ามแต้มเท่ากัน → ผู้ชนะคิดจากแต้ม
 //      (2026-12-14) เซ็ต 2 (ไม่บังคับ) เก็บ scoreA2 / scoreB2 กฎเดียวกัน — 2 เซ็ต: 2–0 ชนะ, 1–1 = เสมอ ('draw')
-//      %ชนะ = ชนะ ÷ (ชนะ + เสมอ + แพ้); แต้ม +/− รวมทุกเซ็ต
+//      ผลต่างสกอร์ +/− รวมทุกเซ็ต
+//      (2026-12-16) อันดับใช้แต้ม: ชนะ 3 / เสมอ 1 / แพ้ 0 ต่อเกม แทน %ชนะ
 //   Q2 ไม่บังคับกรอก — เกมที่ไม่มีสกอร์และไม่มี winner นับเป็นเกมที่เล่น แต่ไม่นับชนะ/แพ้ (โหมดทีมเลือก winner ได้)
 //   Q5 สถิติรวมไม่รวมแขก (id ขึ้นต้น 'guest_') — แขกเห็นเฉพาะสถิติในรอบนั้น
 //   นับเฉพาะเกมที่ status == 'done'
@@ -126,8 +127,17 @@ export function playerStats(games, { excludeGuests = false } = {}) {
   return m;
 }
 
+export const WIN_POINTS = 3;
+export const DRAW_POINTS = 1;
+
+/** ผลต่างสกอร์ "+19" / "−2" / "0" */
+export const fmtDiff = (d) => (d > 0 ? `+${d}` : d < 0 ? `−${-d}` : '0');
+
+/** "ชนะ 6 · เสมอ 1 · แพ้ 1" (ไม่มีเสมอ = ไม่พูดถึง) */
+export const recordText = (r) => [`ชนะ ${r.wins}`, r.draws ? `เสมอ ${r.draws}` : null, `แพ้ ${r.losses}`].filter(Boolean).join(' · ');
+
 /**
- * แถวสำหรับตารางสถิติ เรียง: %ชนะ → ชนะมากสุด → เกมมากสุด → ชื่อ (ผู้ใช้เลือก 2026-12-14)
+ * แถวสำหรับตารางสถิติ เรียง: แต้ม → ผลต่างสกอร์ → ชนะมากสุด → เกมมากสุด → ชื่อ (ผู้ใช้เลือก 2026-12-16)
  * @param {Map} stats ผลจาก playerStats
  * @param {Map<string,string>} names entryId/memberId → ชื่อ
  */
@@ -136,11 +146,13 @@ export function statsRows(stats, names) {
     id,
     name: names.get(id) || id,
     ...s,
+    points: s.scored ? s.wins * WIN_POINTS + s.draws * DRAW_POINTS : null,   // null = ยังไม่มีเกมที่มีผล
     winRate: s.scored ? Math.round((s.wins / s.scored) * 100) : null,
     diff: s.pointsFor - s.pointsAgainst,
   }));
-  const rate = (r) => (r.winRate == null ? -1 : r.winRate);
-  return rows.sort((x, y) => rate(y) - rate(x)
+  const pts = (r) => r.points ?? -1;
+  return rows.sort((x, y) => pts(y) - pts(x)
+    || y.diff - x.diff
     || y.wins - x.wins
     || y.games - x.games
     || x.name.localeCompare(y.name, 'th'));
@@ -148,7 +160,7 @@ export function statsRows(stats, names) {
 
 /**
  * อันดับของฉันบนหัวหน้าสถิติ (rows เรียงแล้วจาก statsRows)
- * @returns {{big:string|null, title:string, sub:string|null}|null} null = ไม่รู้ว่าฉันคือใคร
+ * @returns {{big:number|null, title:string, sub:string|null}|null} null = ไม่รู้ว่าฉันคือใคร
  */
 export function rankLead(rows, myId) {
   const say = (title, sub = null, big = null) => ({ big, title, sub });
@@ -157,9 +169,9 @@ export function rankLead(rows, myId) {
   const i = rows.findIndex((r) => r.id === myId);
   if (i < 0) return say('คุณยังไม่มีเกมในช่วงนี้');
   const r = rows[i];
-  if (r.winRate == null) return say(`${r.name} เล่นแล้ว ${r.games} เกม`, 'ยังไม่มีเกมที่บันทึกผลแพ้ชนะ');
+  if (r.points == null) return say(`${r.name} เล่นแล้ว ${r.games} เกม`, 'ยังไม่มีเกมที่บันทึกผลแพ้ชนะ');
   return say(`${r.name} อยู่อันดับ ${i + 1} จาก ${rows.length} คน`,
-    [`ชนะ ${r.wins}`, r.draws ? `เสมอ ${r.draws}` : null, `แพ้ ${r.losses}`].filter(Boolean).join(' · '), `${r.winRate}%`);
+    `${recordText(r)} · ผลต่าง ${fmtDiff(r.diff)}`, r.points);
 }
 
 /** วันเริ่มนับสถิติของก๊วน (ปุ่มรีเซ็ตเดิม — ตอนนี้ใช้ผ่าน seasons.js) 'YYYY-MM-DD' หรือ null = นับทั้งหมด */
