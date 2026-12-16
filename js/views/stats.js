@@ -11,6 +11,7 @@ import { groupIdOf, inGroup } from '../groups.js';
 import { h, render, toast } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
 import { playerStats, statsRows, rankLead, sessionsInRange, shuttleUsageLine, statsFromOf } from '../stats.js';
+import { partnerStats, partnersOf, bestPairs, MIN_PAIR_GAMES } from '../partners.js';
 import { thaiDateYear } from '../line-text.js';
 import { getMyMemberId } from '../me.js';
 import { icon } from '../icons.js';
@@ -37,8 +38,27 @@ const detail = (r) => [
   r.games > r.scored ? `ไม่มีสกอร์ ${r.games - r.scored}` : null,
 ].filter(Boolean).join(' · ');
 
+/** คู่หูของคนในแถว (เดือนนี้/ทั้งหมดเท่านั้น) */
+function partnerLines({ best, most, rival }) {
+  const line = (label, name, text) => [h('dt', {}, label), h('dd', {}, h('strong', {}, name), ` · ${text}`)];
+  if (!best && !most && !rival) return null;
+  return h('dl', { class: 'partners' },
+    best ? line('คู่ที่เข้าขา', best.name, `ชนะ ${best.wins} จาก ${best.scored} เกม`) : null,
+    most ? line('คู่บ่อยสุด', most.name, `${most.games} เกม`) : null,
+    rival ? line('คู่ปรับ', rival.name, `แพ้ ${rival.losses} จาก ${rival.scored} เกม`) : null);
+}
+
+/** การ์ดคู่เข้าขาของก๊วน 3 อันดับ */
+const pairsCard = (pairs) => h('section', { class: 'best-pairs' },
+  h('h2', {}, 'คู่เข้าขาของก๊วน'),
+  h('ol', { class: 'list' }, pairs.map((p, i) => h('li', { class: 'row' },
+    h('span', { class: 'srank muted' }, String(i + 1)),
+    h('span', { class: 'grow' }, h('strong', {}, p.names.join(' + ')), h('span', { class: 'muted small pair-sub' }, `ชนะ ${p.wins} จาก ${p.scored} เกม`)),
+    h('strong', {}, `${Math.round((p.wins / p.scored) * 100)}%`)))),
+  h('p', { class: 'legend' }, `นับคู่ที่เล่นด้วยกันอย่างน้อย ${MIN_PAIR_GAMES} เกม และชนะอย่างน้อยครึ่งหนึ่ง`));
+
 /** รายชื่อ + แถบ %ชนะ — แตะแถวเพื่อดูรายละเอียด */
-function statsList(rows, myId) {
+function statsList(rows, myId, pairs) {
   return h('section', { class: 'card stat-list' },
     // หัวคอลัมน์ — ให้ "1–1–0" อ่านเป็น ชนะ–เสมอ–แพ้ ไม่ใช่สกอร์
     h('div', { class: 'srow-head small muted', 'aria-hidden': 'true' },
@@ -51,8 +71,9 @@ function statsList(rows, myId) {
           h('span', { class: 'bar', 'aria-hidden': 'true' }, h('i', { style: `width:${r.winRate ?? 0}%` }))),
         h('span', { class: 'swl small muted', 'aria-label': `ชนะ ${r.wins} เสมอ ${r.draws} แพ้ ${r.losses}` }, `${r.wins}–${r.draws}–${r.losses}`),
         h('strong', { class: 'spct' }, pct(r))),
-      h('div', { class: 'sdetail small muted' }, detail(r)))),
-    h('p', { class: 'legend' }, 'ชนะ–เสมอ–แพ้ นับเกมที่กรอกสกอร์หรือเลือกทีมที่ชนะ · แตะแถวเพื่อดูจำนวนเกมและแต้ม +/−'));
+      h('div', { class: 'sdetail small muted' }, detail(r),
+        pairs ? partnerLines(pairs.of(r.id)) : null))),
+    h('p', { class: 'legend' }, `ชนะ–เสมอ–แพ้ นับเกมที่กรอกสกอร์หรือเลือกทีมที่ชนะ · ${pairs ? 'แตะแถวเพื่อดูแต้ม +/− และคู่หู' : 'แตะแถวเพื่อดูจำนวนเกมและแต้ม +/−'}`));
 }
 
 /** พื้นเขียวบนสุด: แท็บช่วงเวลา + อันดับของฉัน */
@@ -66,11 +87,11 @@ function band(tabsEl, lead) {
 }
 
 /** แผ่นขาว: สรุปของช่วงนี้ + อันดับทุกคน */
-function statsSheet(rows, myId, meta, shuttles) {
+function statsSheet(rows, myId, meta, shuttles, pairs = null) {
   return h('div', { class: 'sheet' },
     h('p', { class: 'muted stat-meta' }, meta),
     shuttles ? h('p', { class: 'row shuttle-usage' }, [icon('shuttle'), shuttles]) : null,
-    rows.length ? [statsList(rows, myId), footnote()] : null);
+    rows.length ? [statsList(rows, myId, pairs), pairs?.top.length ? pairsCard(pairs.top) : null, footnote()] : null);
 }
 
 const footnote = () => h('p', { class: 'muted small' },
@@ -100,9 +121,11 @@ export function statsView(outlet, { range = 'month', gid }) {
     const rows = statsRows(playerStats(games, { excludeGuests: true }), names);
     const done = games.filter((g) => g.status === 'done').length;
     const shuttles = shuttleUsageLine(sessions);
+    const st = partnerStats(games);
+    const pairs = { of: (id) => partnersOf(st, id, names), top: bestPairs(st, names) };
     // แท็บเดือนนี้: บอกวันเริ่มนับเฉพาะเดือนที่รีเซ็ต (เดือนถัดไปนับครบเดือนอยู่แล้ว)
     const since = from && (range === 'all' || from.slice(0, 7) >= todayBangkok().slice(0, 7)) ? ` · นับตั้งแต่ ${thaiDateYear(from)}` : '';
-    show(rankLead(rows, myId), statsSheet(rows, myId, `${sessions.length} รอบ · ${done} เกม · ไม่รวมแขก${since}`, shuttles));
+    show(rankLead(rows, myId), statsSheet(rows, myId, `${sessions.length} รอบ · ${done} เกม · ไม่รวมแขก${since}`, shuttles, pairs));
   }
 
   return afterSignIn(() => {
