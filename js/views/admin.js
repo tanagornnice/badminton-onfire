@@ -13,7 +13,7 @@ import { sessionLines } from './roster.js';
 import { pageBand, linkRow, foldRow } from './page.js';
 import { loadOwedByPerson } from '../owed-data.js';
 import { formatOwedSummary } from '../owed.js';
-import { formatBaht } from '../cost.js';
+import { formatBaht, payViaOf } from '../cost.js';
 import { shareLineButton } from './announce.js';
 import { repeatButton } from './repeat.js';
 import { icon } from '../icons.js';
@@ -89,6 +89,16 @@ export function adminGroupView(outlet, { gid }) {
   const groupName = h('input', { type: 'text', maxlength: 40, required: true });
   const phone = h('input', { type: 'tel', inputmode: 'numeric', maxlength: 12, placeholder: '0812345678' });
   const capacity = h('input', { type: 'number', inputmode: 'numeric', min: 4, max: 40, step: 1, required: true });
+  const payVia = h('select', {},
+    h('option', { value: 'promptpay' }, 'PromptPay ในแอป'),
+    h('option', { value: 'khunthong' }, 'ขุนทองในกลุ่ม LINE'));
+  const payViaHint = h('p', { class: 'muted small', style: 'margin:6px 0 0' });
+  const syncPayVia = () => {
+    payViaHint.textContent = payVia.value === 'khunthong'
+      ? 'แอปคิดยอดให้ แล้วแอดมินสร้างบิลในขุนทองเอง · QR พับไว้ให้คนที่ไม่ได้อยู่ในกลุ่ม · มีผลกับรอบเก่าด้วย'
+      : 'สมาชิกสแกน QR ในแอปแล้วกด "ฉันโอนแล้ว"';
+  };
+  payVia.addEventListener('change', syncPayVia);
   const saveBtn = h('button', { class: 'btn', type: 'submit' }, 'บันทึก');
   let filledFor = null;   // กรอกค่าจาก config ครั้งเดียว (ไม่ทับที่กำลังพิมพ์ตอน snapshot มาใหม่)
 
@@ -103,6 +113,7 @@ export function adminGroupView(outlet, { gid }) {
       groupName: groupName.value.trim(),
       promptpayPhone: normalizePhone(phone.value),
       defaultCapacity: Number(capacity.value),
+      payVia: payVia.value,
     }, { merge: true }), 'บันทึกการตั้งค่าแล้ว');
     saveBtn.disabled = false;
   }
@@ -174,8 +185,10 @@ export function adminGroupView(outlet, { gid }) {
         linkRow('users', 'สมาชิก', `#/admin/g/${gid}/members`, 'เพิ่ม ระดับมือ ปิดใช้งาน'),
         owedEl,
         linkRow('chart', 'สถิติของก๊วน', `#/g/${gid}/stats`),
-        foldRow('edit', 'ตั้งค่าก๊วน', 'ชื่อ PromptPay จำนวนคนต่อรอบ', h('form', { class: 'stack', onsubmit: save },
+        foldRow('edit', 'ตั้งค่าก๊วน', 'ชื่อ วิธีเก็บเงิน PromptPay จำนวนคนต่อรอบ', h('form', { class: 'stack', onsubmit: save },
           h('label', { class: 'field' }, h('span', {}, 'ชื่อก๊วน'), groupName),
+          h('label', { class: 'field' }, h('span', {}, 'เก็บเงินผ่าน'), payVia),
+          payViaHint,
           h('label', { class: 'field' },
             h('span', {}, 'เบอร์ PromptPay (มือถือ 10 หลัก — ใช้สร้าง QR รับเงิน)'), phone),
           h('label', { class: 'field' }, h('span', {}, 'จำนวนคนต่อรอบ (ค่าเริ่มต้นตอนเปิดรอบ)'), capacity),
@@ -204,6 +217,8 @@ export function adminGroupView(outlet, { gid }) {
       groupName.value = group.groupName || '';
       phone.value = group.promptpayPhone || '';
       capacity.value = group.defaultCapacity ?? 12;
+      payVia.value = payViaOf(group);
+      syncPayVia();
     }
     if (!page.isConnected) render(outlet, page);
     if (!stopSessions) {

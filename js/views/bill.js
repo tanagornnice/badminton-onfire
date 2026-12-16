@@ -1,15 +1,16 @@
 // หน้าเก็บเงิน (#/s/:sid/bill) — spec ข้อ 7
 // ทุกคน: ยอดคนละเท่าไร + QR PromptPay ยอด perHead + รายชื่อ จ่ายแล้ว/ค้าง + คัดลอกสรุป
 // admin: ติ๊ก จ่ายแล้ว/ค้าง (rules: paid แก้ได้เฉพาะ admin)
+// ก๊วนที่ตั้ง payVia = 'khunthong': จ่ายที่บิลขุนทองในกลุ่ม LINE, QR + "ฉันโอนแล้ว" พับไว้, admin มีปุ่มคัดลอกไปสร้างบิล / ติ๊กทั้งรอบ
 // Week 4: สมาชิกกด "ฉันโอนแล้ว" (paidClaimedAt) → admin เห็นป้าย แล้วติ๊กยืนยันเอง
 import { errorText } from '../error-text.js';
-import { db, doc, updateDoc, serverTimestamp } from '../firebase.js';
+import { db, doc, updateDoc, writeBatch, serverTimestamp } from '../firebase.js';
 import { afterSignIn, getState, subscribe, setCurrentGroup } from '../state.js';
 import { groupIdOf, canAdminGroup, groupTitle } from '../groups.js';
-import { h, render, toast, attempt, copyText } from '../dom.js';
+import { h, render, toast, attempt, copyText, needNet } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
 import { sessionResultLine } from '../stats.js';
-import { payersOf, formatBaht, formatBillSummary } from '../cost.js';
+import { payersOf, formatBaht, formatBillSummary, payViaOf, khunthongBill } from '../cost.js';
 import { formatThaiDate } from '../line-text.js';
 import { promptpayPayload, formatPhoneTarget } from '../promptpay.js';
 import { qrSvg } from '../qr.js';
@@ -21,7 +22,8 @@ import { createBarMotion } from '../motion.js';
 import { showTextDialog, shareLineButton } from './announce.js';
 import { icon } from '../icons.js';
 import { loadMyOwed } from '../owed-data.js';
-import { askConfirm } from '../dialogs.js';
+import { askConfirm, askOwing } from '../dialogs.js';
+import { foldRow } from './page.js';
 
 /** ลิงก์หน้า bill (ตัด query string เช่น ?prod) */
 export const billUrl = (sid) => `${location.origin}${location.pathname}#/s/${sid}/bill`;
@@ -68,7 +70,7 @@ export function billView(outlet, { sid }) {
         ? h('div', { class: 'row between owed-grand' },
             h('span', {}, 'รวมรอบนี้ด้วย'), h('strong', {}, `${formatBaht(grand)} บาท`))
         : null,
-      h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'แตะรอบเพื่อสแกนจ่าย / กด "ฉันโอนแล้ว"'));
+      h('p', { class: 'muted small', style: 'margin:6px 0 0' }, viaKhunthong() ? 'แตะรอบเพื่อดูรายละเอียด' : 'แตะรอบเพื่อสแกนจ่าย / กด "ฉันโอนแล้ว"'));
   }
 
   const el = h('div');
@@ -130,9 +132,69 @@ export function billView(outlet, { sid }) {
   }
   const claimed = (e) => !e.paid && e.paidClaimedAt != null;
 
+  // ---- เก็บเงินผ่านขุนทอง ----
+  const viaKhunthong = () => payViaOf(getState().config) === 'khunthong';
+  // สร้างครั้งเดียว — หน้าวาดใหม่ทุก snapshot แต่ที่กางไว้ต้องไม่หุบเอง
+  const qrFoldBody = h('div');
+  const qrFold = foldRow('wallet', 'ไม่ได้อยู่ในกลุ่ม? จ่ายด้วย QR', null, qrFoldBody);
+
+  async function copyForKhunthong() {
+    const bill = khunthongBill(session, entries);
+    if (!bill.count) return toast('คนที่ค้างแจ้งโอนแล้วทุกคน เช็คยอดเข้าแทนการสร้างบิล', 'error');
+    const skipped = bill.claimed ? ` (ไม่รวม ${bill.claimed} คนที่แจ้งโอนแล้ว)` : '';
+    if (await copyText(bill.text)) toast(`คัดลอกแล้ว ${bill.count} คน${skipped}`);
+    else showTextDialog(bill.text);
+  }
+
+  let markBusy = false;
+  async function markPaidExcept() {
+    if (markBusy || needNet()) return;
+    const unpaid = payersOf(entries).filter((e) => !e.paid);
+    const ids = await askOwing(unpaid.map((e) => ({ id: e.id, name: e.name, sub: claimed(e) ? 'แจ้งโอนแล้ว' : '' })));
+    if (!ids?.length) return;
+    markBusy = true;
+    draw();
+    await attempt(() => {
+      const batch = writeBatch(db);
+      for (const id of ids) batch.update(doc(db, 'sessions', sid, 'entries', id), { paid: true });
+      return batch.commit();
+    }, `บันทึกแล้ว จ่ายแล้ว ${ids.length} คน`);
+    markBusy = false;
+    draw();
+  }
+
+  function khunthongCard(isAdmin, me, unpaidCount) {
+    if (!unpaidCount) return null;
+    if (isAdmin) {
+      return h('section', { class: 'card stack' },
+        h('h2', { style: 'margin:0' }, 'เก็บเงินผ่านขุนทอง'),
+        h('p', { class: 'muted small', style: 'margin:0' }, '1. คัดลอกยอด แล้วพิมพ์ #สร้างบิล ในกลุ่มที่มีขุนทอง'),
+        h('button', { class: 'btn block', type: 'button', onclick: copyForKhunthong }, [icon('copy'), 'คัดลอกไปสร้างบิล']),
+        h('p', { class: 'muted small', style: 'margin:16px 0 0' }, '2. ดูในขุนทองว่าใครจ่ายแล้ว แล้วบันทึกที่นี่'),
+        h('button', { class: 'btn secondary block', type: 'button', disabled: markBusy, onclick: markPaidExcept }, [icon('check'), 'จ่ายครบแล้ว ยกเว้น…']));
+    }
+    // จ่ายแล้ว / แจ้งโอนแล้ว → ไม่ชวนให้จ่ายซ้ำ
+    if (me && (me.paid || claimed(me))) return null;
+    return h('section', { class: 'card' },
+      h('h2', { style: 'margin:0' }, 'จ่ายที่บิลขุนทองในกลุ่ม LINE'),
+      h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'ถ้ายังไม่เห็นบิล รอแอดมินสร้างสักครู่'));
+  }
+
+  /** QR + แจ้งโอน สำหรับคนที่ไม่ได้อยู่ในกลุ่ม (พับไว้) */
+  function drawQrFold(qr, me, phone) {
+    const isClaimed = me && claimed(me);
+    if (me?.paid || (!isClaimed && (!qr || !formatPhoneTarget(phone)))) return null;
+    qrFold.setText(isClaimed ? 'แจ้งโอนแล้ว รอแอดมินยืนยัน' : 'ไม่ได้อยู่ในกลุ่ม? จ่ายด้วย QR', null);
+    render(qrFoldBody, isClaimed ? null : qr,
+      me ? h('button', { class: 'btn secondary block', type: 'button', style: 'margin-top:12px', disabled: claimBusy, onclick: () => setClaim(me, !isClaimed) },
+        isClaimed ? 'ยกเลิกการแจ้งโอน' : 'ฉันโอนแล้ว') : null);
+    return h('ul', { class: 'list link-list' }, qrFold);
+  }
+
   const summaryText = () => formatBillSummary({
     groupName: getState().config?.groupName, session, entries, url: billUrl(sid),
     results: sessionResultLine(games, new Map(entries.map((e) => [e.id, e.name]))),
+    via: payViaOf(getState().config),
   });
 
   async function copySummary() {
@@ -197,7 +259,8 @@ export function billView(outlet, { sid }) {
           : h('span', { class: `pill small ${e.paid ? 'ok' : claimed(e) ? 'info' : 'warn'}` }, e.paid ? 'จ่ายแล้ว' : claimed(e) ? 'แจ้งโอนแล้ว' : 'ค้าง')))),
     );
 
-    const bar = payBar(me);
+    const khun = viaKhunthong() && session.perHead > 0;
+    const bar = khun ? null : payBar(me);
     render(el,
       h('div', { class: 'band' },
         h('h1', { class: 'sr-only' }, 'จ่ายเงิน'),
@@ -205,7 +268,7 @@ export function billView(outlet, { sid }) {
         h('p', {}, !me ? 'ต่อคน' : me.paid ? [icon('check'), `${me.name} จ่ายแล้ว`]
           : claimed(me) ? `${me.name} แจ้งโอนแล้ว รอแอดมินยืนยัน` : `${me.name} ยังไม่ได้จ่าย`)),
       h('div', { class: 'sheet' },
-        qr,
+        khun ? [khunthongCard(isAdmin, me, payers.length - paidCount), paidCount < payers.length ? drawQrFold(qr, me, phone) : null] : qr,
         owedCard(),
         breakdown,
         list,

@@ -75,6 +75,50 @@ export async function askText({
 }
 
 /**
+ * "ใครยังไม่จ่าย?" — ทุกคนเริ่มที่จ่ายแล้ว แตะเพื่อสลับเป็นยังค้าง
+ * @param {Array<{id:string, name:string, sub?:string}>} people
+ * @returns {Promise<string[]|null>} id ของคนที่จ่ายแล้ว หรือ null ถ้ายกเลิก
+ */
+export async function askOwing(people) {
+  const owing = new Set();
+  const okBtn = h('button', { class: 'btn', type: 'button' });
+  const sync = () => {
+    const n = people.length - owing.size;
+    okBtn.textContent = n ? `บันทึก: จ่ายแล้ว ${n} คน` : 'ยังไม่มีใครจ่าย';
+    okBtn.disabled = !n;
+  };
+  const row = (p) => {
+    const state = h('span', { class: 'pill small ok' }, 'จ่ายแล้ว');
+    const btn = h('button', {
+      class: 'pick-row', type: 'button', 'aria-pressed': 'false', 'aria-label': `${p.name} ยังค้าง`,
+      onclick: () => {
+        const on = !owing.has(p.id);
+        if (on) owing.add(p.id); else owing.delete(p.id);
+        btn.setAttribute('aria-pressed', String(on));
+        state.className = `pill small ${on ? 'warn' : 'ok'}`;
+        state.textContent = on ? 'ยังค้าง' : 'จ่ายแล้ว';
+        sync();
+      },
+    },
+      h('span', {}, h('span', { class: 'name' }, p.name), p.sub ? h('span', { class: 'muted small' }, ` · ${p.sub}`) : null),
+      state);
+    return btn;
+  };
+  sync();
+  const result = await openDialog((done, close) => {
+    okBtn.addEventListener('click', () => done(people.filter((p) => !owing.has(p.id)).map((p) => p.id)));
+    return h('div', { class: 'stack' },
+      h('h2', { class: 'app-dialog-title' }, 'ใครยังไม่จ่าย?'),
+      bodyText('แตะเฉพาะคนที่ยังค้าง ถ้าจ่ายครบไม่ต้องแตะ'),
+      h('div', { class: 'pick-list' }, people.map(row)),
+      h('div', { class: 'row app-dialog-actions' },
+        okBtn,
+        h('button', { class: 'btn secondary', type: 'button', onclick: close }, 'ยกเลิก')));
+  });
+  return result ?? null;
+}
+
+/**
  * เลือก 1 อย่างจากรายการ → value หรือ null ถ้ายกเลิก
  * @param {{title:string, options:Array<{value:string, label:string, sub?:string}>}} opts
  */

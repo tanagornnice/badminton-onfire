@@ -1,7 +1,7 @@
 // Unit tests: js/cost.js — รันผ่าน: npm run test:unit
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeBill, payersOf, validateCost, formatBaht, formatBillSummary } from '../js/cost.js';
+import { computeBill, payersOf, validateCost, formatBaht, formatBillSummary, payViaOf, khunthongBill } from '../js/cost.js';
 
 const E = (id, over = {}) => ({ id, name: id, status: 'arrived', arrivedAt: 1, signedAt: Number(id.slice(1)), paid: false, ...over });
 
@@ -110,5 +110,32 @@ describe('formatBillSummary (spec ข้อ 7)', () => {
   it('ใช้ perHead ที่บันทึกไว้ใน session (ไม่คำนวณทับ)', () => {
     const text = formatBillSummary({ groupName: 'ก', session: { ...session, perHead: 150 }, entries });
     assert.match(text, /คนละ 150 บาท/);
+  });
+  it('ก๊วนที่เก็บผ่านขุนทอง → บอกให้จ่ายที่บิลในกลุ่ม ลิงก์ใช้ดูยอด', () => {
+    const text = formatBillSummary({ groupName: 'ก', session, entries, url: 'U', via: 'khunthong' });
+    assert.deepEqual(text.split('\n').slice(-3), ['ยังไม่จ่าย: คน1, คน2', 'จ่ายที่บิลขุนทองในกลุ่ม', 'ดูยอด: U']);
+    const all = formatBillSummary({ groupName: 'ก', session, entries: entries.map((e) => ({ ...e, paid: true })), url: 'U', via: 'khunthong' });
+    assert.doesNotMatch(all, /ขุนทอง/);
+  });
+});
+
+describe('เก็บเงินผ่านขุนทอง', () => {
+  it('payViaOf: ไม่มีค่า / ค่าแปลก = promptpay', () => {
+    for (const c of [null, undefined, {}, { payVia: 'x' }, { payVia: 'promptpay' }]) assert.equal(payViaOf(c), 'promptpay');
+    assert.equal(payViaOf({ payVia: 'khunthong' }), 'khunthong');
+  });
+  const session = { date: '2026-12-13', courtFee: 600, shuttleCount: 10, shuttlePrice: 85, perHead: 1450 };
+  it('khunthongBill: เฉพาะคนที่มาและยังไม่จ่าย ไม่รวมคนที่แจ้งโอนแล้ว', () => {
+    const entries = [
+      E('e1', { name: 'ผู้เล่น1' }), E('e2', { name: 'ผู้เล่น2', paid: true }),
+      E('e3', { name: 'ผู้เล่น3', paidClaimedAt: 5 }), E('e4', { name: 'ผู้เล่น4', arrivedAt: null }), E('e5', { name: 'ผู้เล่น5' }),
+    ];
+    const r = khunthongBill(session, entries);
+    assert.equal(r.text, 'ค่าแบด อา. 13 ธ.ค.\nคนละ 1,450 บาท · 2 คน\nผู้เล่น1, ผู้เล่น5');
+    assert.equal(r.count, 2);
+    assert.equal(r.claimed, 1);
+  });
+  it('ไม่มีใครต้องเรียกเก็บ → count 0', () => {
+    assert.equal(khunthongBill(session, [E('e2', { paid: true })]).count, 0);
   });
 });

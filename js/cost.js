@@ -63,8 +63,29 @@ export function formatBaht(n) {
   });
 }
 
+/** ช่องทางเก็บเงินของก๊วน: 'promptpay' (QR ในแอป, ค่าเริ่มต้น) | 'khunthong' (บิลขุนทองในกลุ่ม LINE) */
+export const payViaOf = (config) => (config?.payVia === 'khunthong' ? 'khunthong' : 'promptpay');
+
+/**
+ * ข้อความให้แอดมินเอาไปสร้างบิลในขุนทอง — เฉพาะคนที่ยังไม่จ่าย
+ * คนที่แจ้งโอนแล้ว (รอยืนยัน) ไม่ใส่ กันถูกเรียกเก็บซ้ำ → คืนจำนวนไว้ให้บอกแอดมิน
+ */
+export function khunthongBill(session, entries) {
+  const unpaid = payersOf(entries).filter((e) => !e.paid);
+  const bill = unpaid.filter((e) => e.paidClaimedAt == null);
+  return {
+    count: bill.length,
+    claimed: unpaid.length - bill.length,
+    text: [
+      `ค่าแบด ${formatThaiDate(session.date)}`,
+      `คนละ ${formatBaht(session.perHead)} บาท · ${bill.length} คน`,
+      bill.map((e) => e.name).join(', '),
+    ].join('\n'),
+  };
+}
+
 /** สรุปสำหรับวางใน LINE (spec ข้อ 7) */
-export function formatBillSummary({ groupName, session, entries, url, results = null }) {
+export function formatBillSummary({ groupName, session, entries, url, results = null, via = 'promptpay' }) {
   const bill = computeBill(session, entries);
   const unpaid = bill.payers.filter((e) => !e.paid).map((e) => e.name);
   const lines = [
@@ -74,6 +95,9 @@ export function formatBillSummary({ groupName, session, entries, url, results = 
     unpaid.length ? `ยังไม่จ่าย: ${unpaid.join(', ')}` : 'จ่ายครบแล้ว ✅',
   ];
   if (results) lines.push(`🏆 ${results}`); // ผลเล่นของรอบ (stats.sessionResultLine)
-  if (url) lines.push(`จ่ายผ่าน: ${url}`);
+  if (via === 'khunthong') {
+    if (unpaid.length) lines.push('จ่ายที่บิลขุนทองในกลุ่ม');
+    if (url) lines.push(`ดูยอด: ${url}`);
+  } else if (url) lines.push(`จ่ายผ่าน: ${url}`);
   return lines.join('\n');
 }
