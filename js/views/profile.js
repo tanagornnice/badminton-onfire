@@ -172,6 +172,7 @@ export function profileView(outlet, { mid, mine = false, account = null }) {
     if (gone) return;
     draw();
     if (!ok) return;
+    if (line?.pair) return toast('เชื่อมกับ LINE ที่หน้าลงชื่อก่อน', 'error');
     if (line?.redirecting) return toast('กำลังไปหน้าเข้าสู่ระบบ LINE…');
     if (!line || !member?.lineKey || line.lineKey !== member.lineKey) return toast('บัญชี LINE นี้ไม่ได้ผูกกับชื่อนี้', 'error');
     editing = true;

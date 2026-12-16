@@ -29,6 +29,8 @@ rules_version = '2';
 //  - admin ของก๊วนล้างได้
 // ทายผลข้างสนาม (อนุมัติ 2026-12-17): sessions/{sid}/guesses/{memberId} = { picks: {gameId: 'A'|'B'}, last, at }
 //  - คนที่มาแล้วและไม่ได้อยู่ในเกมนั้น ทาย/เปลี่ยนใจได้ 5 นาทีแรกและก่อนมีสกอร์ (ตัวตนเช็คที่ระดับแอป เหมือนการลงชื่อ)
+// เชื่อมแอปหน้าโฮมกับ LINE (อนุมัติ 2026-12-17): pairings/{รหัสสุ่ม 128 บิต} = { lineKey, at }
+//  - ฝั่ง LINE สร้างได้ครั้งเดียว แก้ไม่ได้; แอปหน้าโฮมที่รู้รหัสอ่านได้ 10 นาทีแล้วลบ; ไล่ดูทั้งหมดไม่ได้
 service cloud.firestore {
   match /databases/{db}/documents {
 
@@ -150,6 +152,16 @@ service cloud.firestore {
           && request.resource.data.lineKey is string
           && request.resource.data.lineKey.matches('^[0-9a-f]{64}$');
       }
+    }
+
+    // เชื่อมแอปหน้าโฮมกับ LINE — เวลาต้องตรงกับ PAIR_MS ใน js/pair-request.js
+    match /pairings/{id} {
+      allow get: if signedIn() && (resource == null || request.time < resource.data.at + duration.value(10, 'm'));
+      allow create: if signedIn() && id.matches('^[0-9a-f]{32}$')
+        && request.resource.data.keys().hasOnly(['lineKey', 'at'])
+        && request.resource.data.lineKey is string && request.resource.data.lineKey.matches('^[0-9a-f]{64}$')
+        && request.resource.data.at == request.time;
+      allow delete: if signedIn();
     }
 
     // รูปใหญ่ของโปรไฟล์ — แยก doc เพื่อไม่ให้รายชื่อสมาชิกหนัก

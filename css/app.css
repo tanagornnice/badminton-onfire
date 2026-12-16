@@ -754,3 +754,7 @@ body:has(.board) main { flex: 1 1 0; min-height: 0; max-width: none; padding: 0;
 }
 .guess-btn.on { background: #fff; border-color: #fff; color: var(--court-deep); }
 .board .board-guess { flex: none; margin-top: 8px; font-size: clamp(0.95rem, min(4.2cqw, 5.4cqh), 1.6rem); line-height: 1.35; text-align: center; }
+
+/* ---------- หน้ายืนยันเชื่อมแอปหน้าโฮมกับ LINE (js/views/pair.js) ---------- */
+body.pairing .tabbar, body.pairing #round-note, body.pairing #topnav { display: none; }
+body.pairing .brand { pointer-events: none; }

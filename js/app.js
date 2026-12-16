@@ -1,6 +1,6 @@
 // entry point: เริ่ม state + router + แถบด้านบน
 import { USE_EMULATOR } from './firebase.js';
-import { startAppState, subscribe, getState } from './state.js';
+import { startAppState, subscribe, getState, afterSignIn } from './state.js';
 import { groupTitle, groupIdOf, canAdminGroup } from './groups.js';
 import { getMyMemberId } from './me.js';
 import { route, setNotFound, startRouter, currentPath } from './router.js';
@@ -21,6 +21,9 @@ import { boardView } from './views/board.js';
 import { billView } from './views/bill.js';
 import { statsView, sessionStatsView } from './views/stats.js';
 import { profileView, myProfileView } from './views/profile.js';
+import { pairIdFrom } from './pair-request.js';
+import { resumePairing } from './pair.js';
+import { pairView } from './views/pair.js';
 import { adminOnly, groupAdminOnly } from './views/guard.js';
 import { adminHomeView, adminGroupView } from './views/admin.js';
 import { adminMembersView, adminAdminsView } from './views/admin-members.js';
@@ -160,7 +163,12 @@ setNotFound((outlet) => {
 startFolds();
 startAppState();
 startOffline(document.getElementById('net-badge'));
-startRouter(document.getElementById('app'));
+const pairId = pairIdFrom(location.search);   // เปิดใน LINE เพื่อเชื่อมแอปหน้าโฮม → หน้ายืนยันหน้าเดียว ไม่ใช้ router
+if (pairId) pairView(document.getElementById('app'), pairId);
+else {
+  startRouter(document.getElementById('app'));
+  afterSignIn(() => { resumePairing(); });   // ไปยืนยันใน LINE แล้วระบบปิดแอปนี้ระหว่างทาง → รับผลต่อ
+}
 
 // PWA: service worker (network-first, cache app shell — ดู sw.js)
 if ('serviceWorker' in navigator) {

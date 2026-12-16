@@ -8,7 +8,7 @@ import {
   assertFails,
 } from '@firebase/rules-unit-testing';
 import {
-  doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch,
+  doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, writeBatch,
   serverTimestamp, Timestamp, increment,
 } from 'firebase/firestore';
 
@@ -1076,5 +1076,38 @@ describe('ทายผลข้างสนาม (guesses)', () => {
     await assertSucceeds(getDoc(doc(anon(), 'sessions/s1/guesses/r1')));
     await assertFails(getDoc(doc(noAuth(), 'sessions/s1/guesses/r1')));
     await assertSucceeds(deleteDoc(doc(owner(), 'sessions/s1/guesses/r1')));
+  });
+});
+
+describe('เชื่อมแอปหน้าโฮมกับ LINE (pairings)', () => {
+  const ID = '0123456789abcdef0123456789abcdef', OLD = 'f'.repeat(32), KEY = 'a'.repeat(64);
+  const pair = (db, id, over = {}) => setDoc(doc(db, `pairings/${id}`), { lineKey: KEY, at: serverTimestamp(), ...over });
+  beforeEach(async () => {
+    await testEnv.clearFirestore();
+    await seed(async (db) => {
+      await setDoc(doc(db, `pairings/${OLD}`), { lineKey: KEY, at: Timestamp.fromMillis(Date.now() - 11 * 60_000) });
+    });
+  });
+  it('รออ่านก่อนมี doc ได้ → ยืนยัน → อ่านได้ → ลบได้', async () => {
+    await assertSucceeds(getDoc(doc(anon(), `pairings/${ID}`)));
+    await assertSucceeds(pair(anon(), ID));
+    await assertSucceeds(getDoc(doc(anon(), `pairings/${ID}`)));
+    await assertSucceeds(deleteDoc(doc(anon(), `pairings/${ID}`)));
+  });
+  it('ไล่ดูทั้งหมด / อ่านคำขอที่หมดอายุ / ไม่ได้ sign in → ไม่ได้', async () => {
+    await assertFails(getDocs(collection(anon(), 'pairings')));
+    await assertFails(getDoc(doc(anon(), `pairings/${OLD}`)));
+    await assertFails(getDoc(doc(noAuth(), `pairings/${ID}`)));
+    await assertFails(pair(noAuth(), ID));
+  });
+  it('ยืนยันซ้ำ (เปลี่ยนตัวตน) → ไม่ได้', async () => {
+    await assertSucceeds(pair(anon(), ID));
+    await assertFails(pair(anon(), ID, { lineKey: 'b'.repeat(64) }));
+  });
+  it('ค่าผิดรูปแบบ → ไม่ได้', async () => {
+    await assertFails(pair(anon(), 'short'));
+    await assertFails(pair(anon(), ID, { lineKey: 'x' }));
+    await assertFails(pair(anon(), ID, { at: PAST }));
+    await assertFails(pair(anon(), ID, { extra: 1 }));
   });
 });

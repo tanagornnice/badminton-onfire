@@ -17,7 +17,9 @@ import { signBar } from '../my-bar.js';
 import { validateNote } from '../validate.js';
 import { getMyMemberId, setMyMemberId } from '../me.js';
 import { askConfirm, askText } from '../dialogs.js';
-import { liffEnabled, checkLine, initLiff } from '../liff.js';
+import { liffEnabled, checkLine, initLiff, resetLine } from '../liff.js';
+import { onPairChange, pairedKey, unpair } from '../pair.js';
+import { pairCard } from './pair.js';
 import { resolveMe, lineStep } from '../line-key.js';
 import { courtCount } from '../line-text.js';
 import { signupList } from './roster.js';
@@ -43,6 +45,7 @@ export function sessionView(outlet, { sid }) {
   const groupMembers = () => members?.filter(inGroup(gid)) ?? null;
   let busy = false;
   // LIFF: 'off' = ไม่ใช้ (เลือกชื่อแบบเดิม) / 'pending' = กำลังเช็ค / 'welcome' = การ์ดต้อนรับ รอกดปุ่ม /
+  //   'pair' = แอปหน้าโฮมที่ยังไม่ได้เชื่อมกับ LINE (js/pair.js) /
   //   'cached' = ออฟไลน์ ใช้ชื่อที่เครื่องจำไว้ไปก่อน / 'login' = กำลังเข้าสู่ระบบ / 'redirect' / 'error' / 'ready'
   let line = liffEnabled() ? 'pending' : 'off';
   let loggedIn = null;   // null = ยังไม่รู้
@@ -142,6 +145,7 @@ export function sessionView(outlet, { sid }) {
     line = 'pending'; lineError = null; loggedIn = null; drawAll();
     checkLine().then((r) => {
       if (!r) { line = 'off'; return drawAll(); }
+      if (r.pair) { line = 'pair'; return drawAll(); }
       loggedIn = r.loggedIn;
       decideLine();
     }, lineFailed);
@@ -160,6 +164,7 @@ export function sessionView(outlet, { sid }) {
     initLiff().then((r) => {
       if (!r) line = 'off';
       else if (r.redirecting) line = 'redirect';
+      else if (r.pair) line = 'pair';
       else { line = 'ready'; lineKey = r.lineKey; }
       drawMe();
       reconcile();
@@ -175,6 +180,13 @@ export function sessionView(outlet, { sid }) {
   function onOnline() { if (line === 'cached') startLine(); }
 
   function lineFailed(err) { if (outbox.offline()) return useCached(); line = 'error'; lineError = errorText(err); drawAll(); }
+
+  /** เชื่อมกับ LINE สำเร็จ → เข้าใช้งานต่อ, คำขอหมดอายุ → กลับเป็นปุ่มเริ่มใหม่ */
+  function onPaired() {
+    if (line !== 'pair') return;
+    if (pairedKey()) { toast('เชื่อมกับ LINE แล้ว'); startLine(); } else drawMe();
+  }
+  function changeLine() { unpair(); resetLine(); lineKey = null; picking = false; startLine(); }
 
   // กดย้อนกลับจากหน้าเข้าสู่ระบบ LINE แล้วเบราว์เซอร์คืนหน้าเดิมทั้งหน้า → ไม่ค้างที่ "กำลังไป…"
   function onPageShow(event) {
@@ -211,6 +223,7 @@ export function sessionView(outlet, { sid }) {
         : h('p', { class: 'muted' }, viaLine
           ? 'ไม่พบชื่อ — ถ้ายังไม่มีชื่อในก๊วน หรือชื่อตัวเองถูกคนอื่นผูกไปแล้ว ให้แจ้งแอดมิน'
           : 'ไม่พบชื่อ — ถ้ายังไม่มีชื่อในก๊วน ให้แจ้งแอดมิน'),
+      viaLine && pairedKey() ? h('button', { class: 'btn small secondary', type: 'button', onclick: changeLine }, 'ใช้บัญชี LINE อื่น') : null,
       myId && !viaLine ? h('button', { class: 'btn small secondary', type: 'button', onclick: () => { picking = false; drawAll(); } }, 'ยกเลิก') : null,
     );
   }
@@ -350,7 +363,7 @@ export function sessionView(outlet, { sid }) {
   }
   function drawMe() {
     sheetEl.hidden = !session;
-    shareEl.hidden = line === 'welcome' || picking;   // ตอนนั้นเหลืองานหลักอย่างเดียว
+    shareEl.hidden = line === 'welcome' || line === 'pair' || picking;   // ตอนนั้นเหลืองานหลักอย่างเดียว
     drawBar();
     if (!session) return render(meEl);
     mineFold.hidden = true;   // myStatusView เปิดเองเมื่อมีชื่อให้แก้
@@ -360,6 +373,7 @@ export function sessionView(outlet, { sid }) {
     const sel = keep ? [keep.selectionStart, keep.selectionEnd] : null;
     const lineBusy = line === 'pending' || line === 'login' || line === 'redirect' || line === 'error';
     render(meEl, lineBusy ? lineStatusView()
+      : line === 'pair' ? pairCard()
       : line === 'welcome' ? welcomeView({ session, onLogin: loginLine })
       : binding && !myId ? h('p', { class: 'muted' }, 'กำลังผูกชื่อกับ LINE…')
       : picking ? pickerView() : myStatusView());
@@ -401,6 +415,7 @@ export function sessionView(outlet, { sid }) {
     ];
     window.addEventListener('pageshow', onPageShow);
     window.addEventListener('online', onOnline);
+    stops.push(onPairChange(onPaired));
     stops.push(() => window.removeEventListener('online', onOnline));
     stops.push(() => window.removeEventListener('pageshow', onPageShow));
     const onShow = () => { if (!document.hidden) drawAll(); };   // กลับมาเปิดจอ → เล่นสิ่งที่เปลี่ยนไประหว่างนั้น
