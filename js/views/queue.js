@@ -10,7 +10,7 @@ import { stamp } from '../offline.js';
 import { watchSession, watchEntries, watchGames, watchMembers } from '../data.js';
 import { buildQueue, freeCourts } from '../queue-state.js';
 import { suggestNextGame } from '../pairing.js';
-import { endGame, gameErrorMessage } from '../games.js';
+import { endGame, setScore, gameErrorMessage } from '../games.js';
 import { toMillis, formatElapsed, isStaleGame, splitRoster } from '../roster.js';
 import { checkIn, rest, resume } from '../onsite.js';
 import { myBar } from '../my-bar.js';
@@ -21,7 +21,7 @@ import { getMyMemberId } from '../me.js';
 import { createWake, keepAwake } from '../wake.js';
 import { createShuttleCard } from './shuttle.js';
 import { levelLegend } from './roster.js';
-import { askScore, gameHistory } from './score.js';
+import { askScore, askMidScore, liveScoreText, midScoreLabel, gameHistory } from './score.js';
 import { courtField } from './court.js';
 import { personTag } from './avatar.js';
 import { icon } from '../icons.js';
@@ -66,7 +66,7 @@ export function queueView(outlet, { sid }) {
     // phase 2: กรอกสกอร์ตอนจบเกม (ไม่บังคับ) — กดยกเลิก = ยังไม่จบเกม
     const ans = await askScore({
       title: `จบเกมคอร์ท ${game.court}`,
-      teamA: teamText(game.teamA), teamB: teamText(game.teamB), okLabel: [icon('check'), 'จบเกม'], blankLabel: 'จบเกม ไม่ใส่สกอร์',
+      teamA: teamText(game.teamA), teamB: teamText(game.teamB), okLabel: [icon('check'), 'จบเกม'], blankLabel: 'จบเกม ไม่ใส่สกอร์', initial: game, nextSet: true,
       requireWinner: session?.queueMode === 'teams' && Boolean(game.teamAId),
     });
     if (!ans) return;
@@ -85,6 +85,21 @@ export function queueView(outlet, { sid }) {
       busy = false;
       draw();
     }
+  }
+
+  /** บันทึกสกอร์ทีละเซ็ตระหว่างเกม (เกมยังเล่นต่อ) */
+  async function saveMidScore(game, teamText) {
+    const asAdmin = canAdminGroup(getState(), gid);
+    if (busy || (!asAdmin && needNet())) return;
+    const ans = await askMidScore(game, teamText(game.teamA), teamText(game.teamB));
+    if (!ans || busy || (!ans.score && !liveScoreText(game))) return;
+    // จบ/ยกเลิกเกมไปแล้วระหว่างเปิดกล่อง → ไม่เขียนทับผลสุดท้าย
+    if (games.find((g) => g.id === game.id)?.status !== 'playing') return toast('เกมนี้จบไปแล้ว', 'error');
+    busy = true;
+    draw();
+    await attempt(() => setScore(sid, game.id, ans.score), ans.score ? 'บันทึกสกอร์แล้ว เล่นต่อได้เลย' : 'ลบสกอร์แล้ว', { queue: asAdmin });
+    busy = false;
+    draw();
   }
 
   // ปุ่มในแถบสถานะของฉัน: พัก / กลับมาเล่น / มาถึงแล้ว
@@ -137,7 +152,11 @@ export function queueView(outlet, { sid }) {
         head(c.id, formatElapsed(ms)),
         courtField({ teamA: g.teamA, teamB: g.teamB, nameOf: name, myId }),
         hd ? holdLine(hd.team, hd.streak) : null,
+        liveScoreText(g) ? h('p', { class: 'ct-note' }, h('b', {}, liveScoreText(g))) : null,
         isStaleGame(ms) ? h('p', { class: 'ct-note' }, h('span', { class: 'pill warn' }, [icon('clock'), 'ลืมจบเกม?'])) : null,
+        isOpen && (isAdmin || inGame)
+          ? h('button', { class: 'btn small line block', type: 'button', disabled: busy, 'aria-label': `${midScoreLabel(g)}คอร์ท ${c.id}`, onclick: () => saveMidScore(g, teamText) }, midScoreLabel(g))
+          : null,
         // คนในเกมจบเกมจากแถบส้มด้านล่าง — ตรงนี้ให้ admin จบแทนคอร์ทอื่น
         isAdmin && !inGame
           ? h('button', { class: 'btn small block', type: 'button', disabled: busy, 'aria-label': `จบเกมคอร์ท ${c.id}`, onclick: () => finish(g, teamText) }, [icon('check'), 'จบเกม'])

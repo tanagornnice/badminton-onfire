@@ -551,8 +551,16 @@ describe('สกอร์ (phase 2)', () => {
     ];
     for (const s of bad) await assertFails(endWithScore(anon(), s));
   });
-  it('anon ใส่สกอร์โดยไม่จบเกมไม่ได้', async () => {
-    await assertFails(updateDoc(doc(anon(), g1), { scoreA: 21, scoreB: 10 }));
+  it('anon ใส่สกอร์ระหว่างเกมได้ เฉพาะ field สกอร์ และยังไม่จบเกม', async () => {
+    // (2026-12-16) ระหว่างเกม: บันทึกทีละเซ็ตได้ แก้ได้ ลบได้ — เฉพาะ field สกอร์ของเกมที่ยังเล่นอยู่
+    await assertSucceeds(updateDoc(doc(anon(), g1), { scoreA: 21, scoreB: 10 }));
+    await assertSucceeds(updateDoc(doc(anon(), g1), { scoreA: 21, scoreB: 12, scoreA2: 18, scoreB2: 21 }));
+    await assertFails(updateDoc(doc(anon(), g1), { scoreA: 21, scoreB: 21 }));
+    await assertFails(updateDoc(doc(anon(), g1), { scoreA: null, scoreB: null }));   // เหลือเซ็ต 2 โดยไม่มีเซ็ต 1
+    await assertFails(updateDoc(doc(anon(), g1), { scoreA: 21, scoreB: 11, winner: 'A' }));
+    await assertFails(updateDoc(doc(anon(), g1), { scoreA: 21, scoreB: 11, teamA: ['a1', 'm2'] }));
+    await assertFails(updateDoc(doc(anon(), g1), { scoreA: 21, scoreB: 11, status: 'done' }));
+    await assertSucceeds(updateDoc(doc(anon(), g1), { scoreA: null, scoreB: null, scoreA2: null, scoreB2: null }));
   });
   it('anon แก้/เติมสกอร์เกมที่จบแล้วไม่ได้', async () => {
     await assertFails(updateDoc(doc(anon(), g2), { scoreA: 21, scoreB: 10 }));

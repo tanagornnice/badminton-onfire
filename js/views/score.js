@@ -9,16 +9,18 @@ import { rollInput, openModal, closeModal } from '../motion.js';
  * กล่องกรอกสกอร์แบบป้ายคะแนน (ธีมคอร์ทแบด ขั้น 4): เริ่ม 0–0, กด +/− หรือแตะตัวเลขเพื่อพิมพ์
  * 0–0 = ไม่บันทึกสกอร์ (กติกาเดิม: เว้นว่างทั้งคู่ = ไม่มีสกอร์ — ตรวจด้วย parseSets)
  * 2 เซ็ต (2026-12-14): ปุ่ม "+ เซ็ตที่ 2" เพิ่มป้ายคะแนนชุดที่ 2 — ผลนับเซ็ต (1–1 = เสมอ)
+ * nextSet: มีเซ็ต 1 อยู่แล้ว → กางเซ็ต 2 ให้เลย (จบเกมหลังบันทึกเซ็ต 1 ไว้ระหว่างเกม)
  * requireWinner (โหมดทีมคงที่): มีปุ่มเลือกทีมที่ชนะ ต้องเลือกก่อนยืนยัน — กรอกสกอร์แล้วเลือกให้อัตโนมัติ;
  *   2 เซ็ตแล้วผลคิดจากเซ็ตเท่านั้น (ปุ่มเลือกปิดใช้)
  * @param {{title:string, teamA:string, teamB:string, initial?:{scoreA?:number|null, scoreB?:number|null, scoreA2?:number|null, scoreB2?:number|null, winner?:'A'|'B'|'draw'|null}, okLabel:any, requireWinner?:boolean}} opts
  * @returns {Promise<{score: {scoreA:number, scoreB:number, scoreA2?:number, scoreB2?:number}|null, winner: 'A'|'B'|'draw'|null} | null>} null = กดยกเลิก
  */
-export function askScore({ title, teamA, teamB, initial = {}, okLabel, blankLabel = null, requireWinner = false }) {
+export function askScore({ title, teamA, teamB, initial = {}, okLabel, blankLabel = null, blankHint = '0–0 = จบเกมโดยไม่บันทึกสกอร์', nextSet = false, requireWinner = false }) {
   return new Promise((resolve) => {
     let result = null;
     let winner = requireWinner && (initial.winner === 'A' || initial.winner === 'B') ? initial.winner : null;
-    let two = initial.scoreA2 != null && initial.scoreB2 != null;
+    const saved1 = initial.scoreA != null && initial.scoreB != null;
+    let two = (initial.scoreA2 != null && initial.scoreB2 != null) || (nextSet && saved1);
     const err = h('p', { class: 'error small', style: 'margin:0', role: 'alert', hidden: true });
     const hint = h('p', { class: 'muted small center', style: 'margin:0' }); // ใต้เซ็ต 1 (เซ็ตเดียว)
     const resultLine = h('p', { class: 'muted small center', style: 'margin:0' }); // ใต้เซ็ต 2: ผลรวม 2 เซ็ต
@@ -56,10 +58,10 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, blankLabe
       set2Wrap.hidden = !two;
       title1.hidden = !two;
       const set1Blank = num(b1.a.input) === 0 && num(b1.b.input) === 0;
-      hint.textContent = set1Blank ? '0–0 = จบเกมโดยไม่บันทึกสกอร์' : 'แตะตัวเลขเพื่อพิมพ์เองได้';
+      hint.textContent = set1Blank ? blankHint : 'แตะตัวเลขเพื่อพิมพ์เองได้';
       hint.hidden = two && !set1Blank;
       // ปุ่มบอกผลจริง: กดตอน 0–0 = ไม่มีสกอร์
-      if (blankLabel) render(okBtn, set1Blank && !two ? blankLabel : okLabel);
+      if (blankLabel) render(okBtn, r.ok && !r.score ? blankLabel : okLabel);
       if (twoSets) {
         resultLine.textContent = res === 'draw'
           ? `ผล: เสมอ 1–1${requireWinner ? ' · ทั้งสองทีมออกจากคอร์ท' : ''}`
@@ -114,7 +116,7 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, blankLabe
     const pickB = pick('B', teamB);
     const b1 = board(initial.scoreA, initial.scoreB, 1);
     const b2 = board(initial.scoreA2, initial.scoreB2, 2);
-    const title1 = h('div', { class: 'set-title' }, 'เซ็ตที่ 1');
+    const title1 = h('div', { class: 'set-title' }, nextSet && saved1 ? 'เซ็ตที่ 1 (บันทึกไว้แล้ว)' : 'เซ็ตที่ 1');
 
     const set2Btn = h('button', {
       class: 'btn secondary block', type: 'button',
@@ -191,6 +193,21 @@ export function scoreText(game) {
     ? `${game.scoreA}–${game.scoreB}, ${game.scoreA2}–${game.scoreB2}`
     : `${game.scoreA}–${game.scoreB}`;
 }
+
+/** สกอร์ของเกมที่กำลังเล่น "เซ็ต 1: 21–15 · เซ็ต 2: 18–21" หรือ null */
+export function liveScoreText(game) {
+  if (!gameWinner(game)) return null;
+  return `เซ็ต 1: ${game.scoreA}–${game.scoreB}${hasSet2(game) ? ` · เซ็ต 2: ${game.scoreA2}–${game.scoreB2}` : ''}`;
+}
+
+/** ปุ่มบนคอร์ทที่กำลังเล่น */
+export const midScoreLabel = (game) => (liveScoreText(game) ? 'แก้สกอร์' : 'ใส่สกอร์');
+
+/** กล่องสกอร์ระหว่างเกม (ยังไม่จบเกม ไม่ถามผู้ชนะ) — ผลเหมือน askScore */
+export const askMidScore = (game, teamA, teamB) => askScore({
+  title: `สกอร์คอร์ท ${game.court}`, teamA, teamB, initial: game,
+  okLabel: 'บันทึก เล่นต่อ', blankLabel: liveScoreText(game) ? 'ลบสกอร์' : 'บันทึก เล่นต่อ', blankHint: '0–0 = ไม่มีสกอร์',
+});
 
 /**
  * รายการเกมที่จบแล้ว (ล่าสุดก่อน) แบบพับได้

@@ -18,7 +18,7 @@ import { outbox } from '../outbox.js';
 import { stamp } from '../offline.js';
 import { splitRoster, toMillis, formatElapsed, isStaleGame } from '../roster.js';
 import { LEVELS } from '../validate.js';
-import { askScore, gameHistory } from './score.js';
+import { askScore, askMidScore, liveScoreText, midScoreLabel, gameHistory } from './score.js';
 import { courtWide, courtPick } from './court.js';
 import { icon } from '../icons.js';
 import { teamQueue, suggestTeamGames } from '../team-queue.js';
@@ -101,20 +101,31 @@ export function adminQueueView(outlet, { sid }) {
         playingClock(game.startedAt)),
       h('div', { class: 'next-pair' }, side(game.teamA), h('span', { class: 'muted small' }, 'พบ'), side(game.teamB)),
       session.queueMode === 'teams' ? playingHolderNote(game, session.teams || [], games, (id) => nameOf(q, id)) : null,
+      liveScoreText(game) ? h('p', { class: 'center', style: 'margin:8px 0 0' }, h('strong', {}, liveScoreText(game))) : null,
       // จบเกม (ซ้าย) กับ ยกเลิกเกม (ชิดขวา) แยกห่างกัน — กันกดผิด
       h('div', { class: 'row between' },
-        btn([icon('check'), 'จบเกม'], async () => {
+        h('div', { class: 'row' }, btn([icon('check'), 'จบเกม'], async () => {
           const ans = await askScore({
-            title: `จบเกมคอร์ท ${game.court}`, teamA: team(q, game.teamA), teamB: team(q, game.teamB), okLabel: [icon('check'), 'จบเกม'], blankLabel: 'จบเกม ไม่ใส่สกอร์',
+            title: `จบเกมคอร์ท ${game.court}`, teamA: team(q, game.teamA), teamB: team(q, game.teamB), okLabel: [icon('check'), 'จบเกม'], blankLabel: 'จบเกม ไม่ใส่สกอร์', initial: game, nextSet: true,
             requireWinner: session?.queueMode === 'teams' && Boolean(game.teamAId),
           });
           if (ans) run(() => endGame(sid, game, getState().user.uid, { score: ans.score, winner: ans.winner }, stamp()), `จบเกมคอร์ท ${game.court}`);
         }, 'btn'),
+        btn(midScoreLabel(game), () => midScore(q, game))),
         btn('ยกเลิกเกม', async () => (await askConfirm({
           title: `ยกเลิกเกมคอร์ท ${game.court}?`, body: 'ไม่นับเป็นเกมที่เล่น — ทั้ง 4 คนกลับเข้าคิวที่เดิม',
           ok: 'ยกเลิกเกม', cancel: 'ไม่ยกเลิก', danger: true,
         })) && run(() => cancelGame(sid, game), 'ยกเลิกเกมแล้ว'), 'btn small danger')),
     );
+  }
+
+  /** บันทึกสกอร์ทีละเซ็ตระหว่างเกม (เกมยังเล่นต่อ) */
+  async function midScore(q, game) {
+    const ans = await askMidScore(game, team(q, game.teamA), team(q, game.teamB));
+    if (!ans || (!ans.score && !liveScoreText(game))) return;
+    // จบ/ยกเลิกเกมไปแล้วระหว่างเปิดกล่อง → ไม่เขียนทับผลสุดท้าย
+    if (games.find((g) => g.id === game.id)?.status !== 'playing') return toast('เกมนี้จบไปแล้ว', 'error');
+    run(() => setScore(sid, game.id, ans.score), ans.score ? 'บันทึกสกอร์แล้ว เล่นต่อได้เลย' : 'ลบสกอร์แล้ว');
   }
 
   // คู่ที่เสนอ (override ถ้า admin สลับคนแล้ว)
