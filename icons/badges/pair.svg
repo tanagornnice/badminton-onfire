@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<clipPath id="rbB"><polygon points="190,78 322,78 306,240 206,240"/></clipPath>
+<g clip-path="url(#rbB)"><rect x="190.0" y="70" width="44.5" height="180" fill="#8E9A6B"/><rect x="234.0" y="70" width="44.5" height="180" fill="#6F7A50"/><rect x="278.0" y="70" width="44.5" height="180" fill="#8E9A6B"/>
+  <polygon points="256,78 322,78 306,240 256,240" fill="#000" opacity=".16"/>
+  <rect x="180" y="78" width="160" height="16" fill="#000" opacity=".2"/>
+</g>
+<polygon points="190,78 322,78 306,240 206,240" fill="none" stroke="#2A2633" stroke-width="8" stroke-linejoin="round"/>
+
+<rect x="150" y="40" width="212" height="42" rx="8" fill="#9EA3A8"/>
+<rect x="150" y="64" width="212" height="18" rx="6" fill="#70757B"/>
+<rect x="158" y="46" width="196" height="7" rx="3" fill="#C6CACE" opacity=".9"/>
+<rect x="150" y="40" width="212" height="42" rx="8" fill="none" stroke="#2A2633" stroke-width="8"/>
+
+<clipPath id="clB2"><path d="M128,322 A128,128 0 1 0 384,322 A128,128 0 1 0 128,322 Z"/></clipPath>
+<clipPath id="ciB2"><path d="M128,322 A128,128 0 1 0 384,322 A128,128 0 1 0 128,322 Z" transform="translate(256 322) scale(0.74) translate(-256 -322)"/></clipPath>
+<path d="M128,322 A128,128 0 1 0 384,322 A128,128 0 1 0 128,322 Z" fill="#9EA3A8"/>
+<g clip-path="url(#clB2)">
+  <polygon points="0,360 512,250 512,520 0,520" fill="#70757B"/>
+  <path d="M128,322 A128,128 0 1 0 384,322 A128,128 0 1 0 128,322 Z" fill="none" stroke="#C6CACE" stroke-width="22" transform="translate(-5 -5)" opacity=".9"/>
+  <path d="M128,322 A128,128 0 1 0 384,322 A128,128 0 1 0 128,322 Z" fill="none" stroke="#70757B" stroke-width="16" transform="translate(6 7)"/>
+</g>
+<path d="M128,322 A128,128 0 1 0 384,322 A128,128 0 1 0 128,322 Z" fill="none" stroke="#2A2633" stroke-width="9" stroke-linejoin="round"/>
+<path d="M128,322 A128,128 0 1 0 384,322 A128,128 0 1 0 128,322 Z" transform="translate(256 322) scale(0.74) translate(-256 -322)" fill="#858A90"/>
+<g clip-path="url(#ciB2)">
+  <polygon points="0,330 512,230 512,520 0,520" fill="#000" opacity=".14"/>
+  <path d="M128,322 A128,128 0 1 0 384,322 A128,128 0 1 0 128,322 Z" transform="translate(256 322) scale(0.74) translate(-256 -322) translate(0 8)" fill="none" stroke="#000" stroke-opacity=".22" stroke-width="16"/>
+</g>
+<path d="M128,322 A128,128 0 1 0 384,322 A128,128 0 1 0 128,322 Z" transform="translate(256 322) scale(0.74) translate(-256 -322)" fill="none" stroke="#2A2633" stroke-width="8" stroke-linejoin="round"/>
+<g stroke="#2A2633" stroke-width="4" fill="none" stroke-linecap="round" opacity=".6">
+<polyline points="160,280 176,292 172,306"/><polyline points="350,350 334,362 340,378"/><polyline points="300,212 292,226"/></g><circle cx="226" cy="292" r="25" fill="#8FD0A6" stroke="#2A2633" stroke-width="7"/>
+<path d="M184,382 C184,344 204,326 226,326 C248,326 268,344 268,382 Z" fill="#8FD0A6" stroke="#2A2633" stroke-width="7" stroke-linejoin="round"/><circle cx="288" cy="292" r="25" fill="#3FA466" stroke="#2A2633" stroke-width="7"/>
+<path d="M246,382 C246,344 266,326 288,326 C310,326 330,344 330,382 Z" fill="#3FA466" stroke="#2A2633" stroke-width="7" stroke-linejoin="round"/><polygon points="257.0,243.0 261.2,253.8 272.0,258.0 261.2,262.2 257.0,273.0 252.8,262.2 242.0,258.0 252.8,253.8" fill="#F4C534" stroke="#2A2633" stroke-width="4" stroke-linejoin="round"/></svg>

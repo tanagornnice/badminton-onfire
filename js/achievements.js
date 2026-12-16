@@ -5,10 +5,10 @@ import { WIN_POINTS, DRAW_POINTS } from './stats.js';
 const PERFECT_MIN = 3;   // คืนไร้พ่าย: อย่างน้อยกี่เกม
 
 const TIERED = {
-  rounds: { icon: 'calendar', name: 'ขาประจำ', goals: [10, 50, 100], unit: 'รอบ' },
-  wins: { icon: 'medal', name: 'นักล่าชัย', goals: [10, 50, 100], unit: 'เกม' },
-  streak: { icon: 'flame', name: 'เครื่องร้อน', goals: [5, 10], unit: 'เกม' },
-  pair: { icon: 'users', name: 'คู่ซี้', goals: [10, 25], unit: 'เกม' },
+  rounds: { name: 'ขาประจำ', goals: [10, 50, 100], unit: 'รอบ' },
+  wins: { name: 'นักล่าชัย', goals: [10, 50, 100], unit: 'เกม' },
+  streak: { name: 'เครื่องร้อน', goals: [5, 10], unit: 'เกม' },
+  pair: { name: 'คู่ซี้', goals: [10, 25], unit: 'เกม' },
 };
 
 const byDate = (x, y) => `${x.date} ${x.startTime || ''}`.localeCompare(`${y.date} ${y.startTime || ''}`)
@@ -45,7 +45,7 @@ export function seasonChampions(rounds, seasons, today) {
 /**
  * เหรียญทั้ง 6 แบบของคนหนึ่ง
  * @param {Array<{date:string, startTime?:string, tally:object}>} rounds รอบที่ปิดแล้วของก๊วน (ลำดับใดก็ได้)
- * @returns {Array<{key, icon, name, unit?, level:number, goal:number|null, now:number, next:number|null, date:string|null, mate?:string|null, seasons?:string[]}>}
+ * @returns {Array<{key, name, unit?, level:number, goal:number|null, now:number, next:number|null, date:string|null, mate?:string|null, seasons?:string[]}>}
  *   level 0 = ยังไม่ได้; goal = ระดับที่ได้แล้ว; next = ระดับถัดไป (null = สุดแล้ว/ไม่มีระดับ); date = วันที่ได้ระดับนั้น (ไม่มีระดับ = ครั้งล่าสุด)
  */
 export function achievementsOf(mid, rounds, { seasons = [], today }) {
@@ -87,8 +87,8 @@ export function achievementsOf(mid, rounds, { seasons = [], today }) {
   tiered.find((b) => b.key === 'pair').mate = [...mates].find(([, wins]) => wins === best.pair)?.[0] ?? null;
   return [
     ...tiered,
-    { key: 'perfect', icon: 'star', name: 'คืนไร้พ่าย', level: perfect ? 1 : 0, goal: null, now: perfect, next: null, date: perfectDate },
-    { key: 'champion', icon: 'trophy', name: 'แชมป์ซีซัน', level: mine.length ? 1 : 0, goal: null, now: mine.length, next: null, date: mine.at(-1)?.date ?? null, seasons: mine.map((c) => c.name) },
+    { key: 'perfect', name: 'คืนไร้พ่าย', level: perfect ? 1 : 0, goal: null, now: perfect, next: null, date: perfectDate },
+    { key: 'champion', name: 'แชมป์ซีซัน', level: mine.length ? 1 : 0, goal: null, now: mine.length, next: null, date: mine.at(-1)?.date ?? null, seasons: mine.map((c) => c.name) },
   ];
 }
 

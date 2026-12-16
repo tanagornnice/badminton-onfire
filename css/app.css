@@ -557,13 +557,7 @@ button.seg-item { border: 0; background: none; font: inherit; cursor: pointer; }
 .badge .grow { min-width: 0; overflow-wrap: anywhere; }
 .badge .grow > * { display: block; line-height: 1.4; }
 .badge:not(.got) strong { color: var(--muted); }
-.badge-ico { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; border: 2px dashed var(--field-line); color: var(--field-line); }
-.badge-ico .ico { width: 26px; height: 26px; }
-/* เหรียญ: ทองแดง / เงิน / ทอง — ระดับมีบอกเป็นตัวหนังสือด้วยเสมอ */
-.badge.got .badge-ico { border: 3px solid; color: var(--court-ink); }
-.badge.t1 .badge-ico { background: #e3bb92; border-color: #b98552; }
-.badge.t2 .badge-ico { background: #dfe6e8; border-color: #a3b1b6; }
-.badge.t3 .badge-ico { background: #ffd95c; border-color: #d3a411; }
+.badge-img { flex: none; width: 80px; height: 80px; }
 .season-row { display: flex; align-items: center; gap: 8px; }
 .season-row .grow { min-width: 0; overflow-wrap: anywhere; }
 .season-row .btn { flex: none; }

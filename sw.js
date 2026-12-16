@@ -4,7 +4,7 @@
 // มีเน็ต → โหลดใหม่จาก network เสมอ (deploy แล้วเห็นของใหม่ทันที) แล้วเก็บสำเนาลง cache
 // ไม่มีเน็ต/ช้าเกิน → ใช้สำเนาใน cache
 // เพิ่มไฟล์ใหม่ในแอป → ต้องเพิ่มใน SHELL ด้วย (tests/sw.test.js เช็คให้)
-const CACHE = 'badminton-shell-v45';
+const CACHE = 'badminton-shell-v46';
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const NETWORK_TIMEOUT_MS = 6000;
 // Wi-Fi ติดแต่เน็ตไม่มี: ไฟล์แรกรอครบเวลาแล้ว ไฟล์ต่อ ๆ ไปไม่ต้องรออีก (ไม่งั้นเปิดแอปช้าหลายสิบวินาที)
@@ -29,6 +29,18 @@ const SHELL = [
   'icons/icon-maskable-512.png',
   'icons/favicon-32.png',
   'icons/logo.svg',
+  'icons/badges/rounds.svg',
+  'icons/badges/rounds-locked.png',
+  'icons/badges/wins.svg',
+  'icons/badges/wins-locked.png',
+  'icons/badges/streak.svg',
+  'icons/badges/streak-locked.png',
+  'icons/badges/pair.svg',
+  'icons/badges/pair-locked.png',
+  'icons/badges/perfect.svg',
+  'icons/badges/perfect-locked.png',
+  'icons/badges/champion.svg',
+  'icons/badges/champion-locked.png',
   'js/app.js',
   'js/cost.js',
   'js/data.js',

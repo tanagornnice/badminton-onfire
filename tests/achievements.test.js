@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { achievementsOf, seasonChampions, newBadgeLine } from '../js/achievements.js';
-import { ICONS } from '../js/icons.js';
+import { existsSync } from 'node:fs';
 
 const day = (i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
 /** รอบ: people = { id: 'WWL' หรือ ['WWL', ผลต่าง] } */
@@ -114,8 +114,9 @@ describe('newBadgeLine (บรรทัดเหรียญใหม่ใน�
   });
 });
 
-it('ไม่เคยเล่นเลย → 6 เหรียญ ระดับ 0 ทั้งหมด และไอคอนมีจริง', () => {
+it('ไม่เคยเล่นเลย → 6 เหรียญ ระดับ 0 ทั้งหมด และมีรูปครบ (ได้แล้ว / ยังไม่ได้)', () => {
   const list = achievementsOf('a', [], { today: '2026-12-16' });
   assert.equal(list.length, 6);
-  assert.ok(list.every((b) => b.level === 0 && b.now === 0 && ICONS[b.icon]));
+  assert.ok(list.every((b) => b.level === 0 && b.now === 0));
+  for (const { key } of list) for (const f of [`${key}.svg`, `${key}-locked.png`]) assert.ok(existsSync(new URL(`../icons/badges/${f}`, import.meta.url)), f);
 });

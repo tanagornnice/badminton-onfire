@@ -15,10 +15,10 @@ function walk(dir) {
 }
 
 describe('sw.js SHELL', () => {
-  it('มีไฟล์ .js/.css/.png/.woff2 ของแอปครบ', () => {
+  it('มีไฟล์ .js/.css/.png/.svg/.woff2 ของแอปครบ', () => {
     const files = ['js', 'css', 'icons', 'fonts'].flatMap(walk)
       .map((f) => relative('.', f).split(sep).join('/'))
-      .filter((f) => /\.(js|css|png|woff2)$/.test(f));
+      .filter((f) => /\.(js|css|png|svg|woff2)$/.test(f));
     const missing = files.filter((f) => !shell.includes(f));
     assert.deepEqual(missing, [], `ยังไม่อยู่ใน SHELL: ${missing.join(', ')}`);
   });

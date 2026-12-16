@@ -1,6 +1,5 @@
 // หัวข้อ "เหรียญ" ในหน้าโปรไฟล์ — ได้แล้วขึ้นก่อน ตามด้วยที่กำลังสะสม (พร้อมความคืบหน้า)
 import { h } from '../dom.js';
-import { icon } from '../icons.js';
 import { thaiDateYear } from '../line-text.js';
 
 const HOW = {
@@ -23,8 +22,9 @@ function nextText(b, nameOf) {
 }
 
 function badgeRow(b, nameOf) {
-  return h('li', { class: `badge${b.level ? ` got t${b.goal == null ? 3 : b.level}` : ''}` },
-    h('span', { class: 'badge-ico' }, icon(b.icon)),
+  return h('li', { class: `badge${b.level ? ' got' : ''}` },
+    // รูปตกแต่ง (ชื่อ + ได้แล้วหรือยัง มีเป็นตัวหนังสือข้าง ๆ) — ไฟล์ตั้งชื่อตาม key ของเหรียญ
+    h('img', { class: 'badge-img', src: `icons/badges/${b.key}${b.level ? '.svg' : '-locked.png'}`, alt: '', width: 80, height: 80 }),
     h('div', { class: 'grow' },
       h('strong', {}, b.name),
       b.level ? h('span', { class: 'small' }, gotText(b)) : h('span', { class: 'sr-only' }, 'ยังไม่ได้'),
