@@ -26,6 +26,10 @@ function nextText(b, nameOf) {
 const stars = ({ level, levels }) => h('div', { class: 'badge-stars', role: 'img', 'aria-label': `ระดับ ${level} จาก ${levels}` },
   Array.from({ length: levels }, (_, i) => h('span', { class: i < level ? 'on' : '' }, icon('star'))));
 
+const levelText = (b) => (b.levels ? `${b.name} ระดับ ${b.level} จาก ${b.levels}` : b.name);
+/** รูปเหรียญที่ได้แล้ว แบบไม่มีข้อความข้าง ๆ (หน้าสถิติ) */
+export const badgeImg = (b, cls) => h('img', { class: cls, src: `icons/badges/${b.key}.svg`, alt: `เหรียญ${levelText(b)}` });
+
 function badgeRow(b, nameOf) {
   return h('li', { class: `badge${b.level ? ' got' : ''}` },
     // รูปตกแต่ง (ชื่อ + ได้แล้วหรือยัง มีเป็นตัวหนังสือข้าง ๆ) — ไฟล์ตั้งชื่อตาม key ของเหรียญ

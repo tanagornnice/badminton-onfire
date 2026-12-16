@@ -115,3 +115,15 @@ export function newBadgeLine(rounds, round, names) {
   if (!groups.size) return null;
   return `เหรียญใหม่: ${[...groups].map(([got, who]) => `${who.join(', ')} (${got})`).join(' · ')}`;
 }
+
+const RARE = ['pair', 'streak', 'wins', 'rounds'];   // ได้ยาก → ง่าย
+
+/**
+ * เหรียญเด่น 1 อันของคนหนึ่ง: แชมป์ซีซัน → ครบทุกระดับ → คืนไร้พ่าย → ระดับสูงสุดที่ได้ (เท่ากัน = อันที่ได้ยากกว่า)
+ * @param {Array} badges จาก achievementsOf  @returns {object|null}
+ */
+export function featuredBadge(badges) {
+  const score = (b) => (b.key === 'champion' ? 1000 : b.levels && b.level === b.levels ? 500 : b.key === 'perfect' ? 100 : b.level * 10)
+    - RARE.indexOf(b.key);
+  return badges.filter((b) => b.level).sort((x, y) => score(y) - score(x))[0] ?? null;
+}

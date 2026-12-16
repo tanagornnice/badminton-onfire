@@ -1,7 +1,7 @@
 // รัน: npm run test:unit
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { achievementsOf, seasonChampions, newBadgeLine } from '../js/achievements.js';
+import { achievementsOf, seasonChampions, newBadgeLine, featuredBadge } from '../js/achievements.js';
 import { existsSync } from 'node:fs';
 
 const day = (i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
@@ -29,6 +29,25 @@ describe('เหรียญแบบมีระดับ', () => {
   it('ชนะครบนับทุกรอบรวมกัน', () => {
     const b = get(rounds(5, 'WLW'), 'wins');
     assert.deepEqual([b.level, b.now, b.date], [1, 10, day(4)]);
+  });
+});
+
+describe('featuredBadge (เหรียญเด่นหน้าชื่อในหน้าสถิติ)', () => {
+  const B = (key, level, levels) => ({ key, level, levels });
+  const pick = (...list) => featuredBadge(list)?.key ?? null;
+  it('แชมป์ซีซัน → ครบทุกระดับ → คืนไร้พ่าย → ระดับสูงสุด', () => {
+    const rounds = B('rounds', 3, 3), wins = B('wins', 2, 3), perfect = B('perfect', 1), champion = B('champion', 1);
+    assert.equal(pick(rounds, wins, perfect, champion), 'champion');
+    assert.equal(pick(rounds, wins, perfect), 'rounds');
+    assert.equal(pick(wins, perfect), 'perfect');
+    assert.equal(pick(B('rounds', 1, 3), wins), 'wins');
+  });
+  it('เท่ากัน → เหรียญที่ได้ยากกว่าก่อน (คู่ซี้ เครื่องร้อน นักล่าชัย ขาประจำ)', () => {
+    assert.equal(pick(B('rounds', 1, 3), B('wins', 1, 3), B('streak', 1, 2), B('pair', 1, 2)), 'pair');
+    assert.equal(pick(B('rounds', 3, 3), B('streak', 2, 2)), 'streak');
+  });
+  it('ยังไม่ได้สักเหรียญ = null', () => {
+    assert.equal(pick(B('rounds', 0, 3), B('perfect', 0), B('champion', 0)), null);
   });
 });
 

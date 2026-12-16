@@ -15,6 +15,10 @@ import { partnerStats, partnersOf, bestPairs, MIN_PAIR_GAMES } from '../partners
 import { seasonsOf, seasonPeriods, currentSeason, periodText } from '../seasons.js';
 import { thaiDateYear } from '../line-text.js';
 import { getMyMemberId } from '../me.js';
+import { closedRounds } from '../my-stats.js';
+import { achievementsOf, featuredBadge } from '../achievements.js';
+import { badgeImg } from './badges.js';
+import { profileHref } from './avatar.js';
 import { icon } from '../icons.js';
 
 const todayBangkok = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
@@ -69,14 +73,24 @@ function statsList(rows, myId, pairs) {
       h('summary', {},
         h('span', { class: 'srank muted' }, String(i + 1)),
         h('span', { class: 'sname' },
-          r.id === myId ? h('strong', {}, r.name) : r.name,
+          h('span', { class: 'snm' }, h('span', {}, r.id === myId ? h('strong', {}, r.name) : r.name)),
           h('span', { class: 'bar', 'aria-hidden': 'true' }, h('i', { style: `width:${((r.points ?? 0) / top) * 100}%` }))),
         h('span', { class: 'swl small muted', 'aria-label': `ชนะ ${r.wins} เสมอ ${r.draws} แพ้ ${r.losses}` }, `${r.wins}–${r.draws}–${r.losses}`),
         h('span', { class: 'sdiff small muted', 'aria-label': r.scored ? `ผลต่างสกอร์ ${fmtDiff(r.diff)}` : null }, r.scored ? fmtDiff(r.diff) : '–'),
         h('strong', { class: 'spts', 'aria-label': r.points == null ? null : `${r.points} แต้ม` }, r.points ?? '–')),
       h('div', { class: 'sdetail small muted' }, detail(r),
-        pairs ? partnerLines(pairs.of(r.id)) : null))),
+        pairs ? [partnerLines(pairs.of(r.id)), h('a', { class: 'sprofile', href: profileHref(r.id) }, 'ดูโปรไฟล์')] : null))),
     h('p', { class: 'legend' }, `ชนะ ${WIN_POINTS} แต้ม · เสมอ ${DRAW_POINTS} แต้ม · แพ้ 0 แต้ม · แต้มเท่ากันดูผลต่างสกอร์ (+/−) · ${pairs ? 'แตะแถวเพื่อดูจำนวนเกมและคู่หู' : 'แตะแถวเพื่อดูจำนวนเกม'}`));
+}
+
+/** เติมเหรียญลงตารางที่วาดแล้ว: เหรียญเด่นหน้าชื่อ + ทุกเหรียญที่ได้ในรายละเอียด (แถวที่เปิดอยู่ไม่ปิด) */
+function addBadges(outlet, rounds, opts) {
+  for (const row of outlet.querySelectorAll('.srow')) {
+    const got = achievementsOf(row.dataset.id, rounds, opts).filter((b) => b.level);
+    if (!got.length) continue;
+    row.querySelector('.snm').prepend(badgeImg(featuredBadge(got), 'badge-mini'));
+    row.querySelector('.sprofile').before(h('div', { class: 'badge-strip' }, got.map((b) => badgeImg(b))));
+  }
 }
 
 /** พื้นเขียวบนสุด: แท็บช่วงเวลา + อันดับของฉัน */
@@ -132,6 +146,8 @@ export function statsView(outlet, { range = 'month', gid }) {
     const [sessSnap, memSnap] = await Promise.all([read('sessions', 'sessions'), read('members', 'members')]);
     const all = sessSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter(inGroup(gid));
     const sessions = sessionsInRange(all, range, todayBangkok(), period.from, period.to);
+    // ใช้รายการรอบที่เพิ่งอ่าน — คิดระหว่างรออ่านเกม ตารางขึ้นแล้วเหรียญตามทันที; โหลดไม่ได้ไม่กระทบตาราง
+    const badgeRounds = closedRounds(gid, async () => all).then((r) => r.rounds, (err) => { console.warn('โหลดเหรียญไม่สำเร็จ:', err); return []; });
     const names = new Map(memSnap.docs.map((d) => [d.id, d.data().name]));
     const gameSnaps = await Promise.all(sessions.map((s) => read(s.id, 'sessions', s.id, 'games')));
     const games = gameSnaps.flatMap((snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() })));
@@ -145,6 +161,7 @@ export function statsView(outlet, { range = 'month', gid }) {
     const since = range === 'month' && period.from?.slice(0, 7) === todayBangkok().slice(0, 7) ? ` · นับตั้งแต่ ${thaiDateYear(period.from)}` : '';
     const picker = range === 'all' && periods.length ? seasonPicker(periods, period) : null;
     show(rankLead(rows, myId), statsSheet(rows, myId, `${sessions.length} รอบ · ${done} เกม · ไม่รวมแขก${since}`, shuttles, pairs, picker));
+    badgeRounds.then((rounds) => { if (mine === turn) addBadges(outlet, rounds, { seasons: groupSeasons(gid), today: todayBangkok() }); });
     if (picker && picked) outlet.querySelector('.season-pick select')?.focus({ preventScroll: true });
   }
   function start() {

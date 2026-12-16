@@ -41,10 +41,11 @@ export async function monthStatsOf(gid, mid, today, from = null) {
 
 /**
  * ผลย่อของทุกรอบที่ปิดแล้วของก๊วน
+ * @param {() => Promise<Array>} [load] รายการรอบของก๊วนที่หน้าจออ่านมาแล้ว (ไม่ต้องอ่านซ้ำ)
  * @returns {Promise<{rounds:Array, waiting:number}>} waiting > 0 = รอบเก่ายังไม่ได้เตรียมข้อมูล คิดเหรียญไม่ได้
  */
-export const closedRounds = (gid) => keep(`rounds|${gid}`, async () => {
-  const closed = (await groupSessions(gid)).filter((s) => s.status === 'closed' && /^\d{4}-\d{2}-\d{2}$/.test(s.date || ''));
+export const closedRounds = (gid, load = () => groupSessions(gid)) => keep(`rounds|${gid}`, async () => {
+  const closed = (await load()).filter((s) => s.status === 'closed' && /^\d{4}-\d{2}-\d{2}$/.test(s.date || ''));
   const missing = closed.filter((s) => !hasTally(s));
   if (missing.length > FILL_MAX) return { rounds: [], waiting: missing.length };
   const rounds = await Promise.all(closed.map(async ({ id, date, startTime, tally }) => ({

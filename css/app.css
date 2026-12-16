@@ -541,6 +541,12 @@ button.seg-item { border: 0; background: none; font: inherit; cursor: pointer; }
 .bar { display: block; height: 6px; border-radius: 3px; background: #e2eee6; overflow: hidden; margin-top: 4px; }
 .bar i { display: block; height: 100%; background: var(--court); border-radius: 3px; }
 .srow.me .bar i { background: #d96a00; }
+.snm { display: flex; align-items: center; gap: 4px; }
+.snm > span { min-width: 0; }
+.badge-mini { flex: none; width: 30px; height: 30px; margin: -4px 0; }
+.badge-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.badge-strip img { width: 48px; height: 48px; }
+.sprofile { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
 .partners { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0 0; }
 .partners dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
 .my-stats { margin: 18px 0 4px; }
