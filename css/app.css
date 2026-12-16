@@ -557,7 +557,13 @@ button.seg-item { border: 0; background: none; font: inherit; cursor: pointer; }
 .badge .grow { min-width: 0; overflow-wrap: anywhere; }
 .badge .grow > * { display: block; line-height: 1.4; }
 .badge:not(.got) strong { color: var(--muted); }
-.badge-img { flex: none; width: 80px; height: 80px; }
+.badge-pic { flex: none; width: 80px; }
+.badge-img { display: block; width: 80px; height: 80px; }
+.badge-stars { display: flex; justify-content: center; gap: 2px; margin-top: 2px; color: var(--field-line); }
+.badge-stars span { display: grid; }
+.badge-stars .ico { width: 16px; height: 16px; }
+.badge-stars .on { color: #7a5600; }
+.badge-stars .on .ico { fill: #f2b705; }
 .season-row { display: flex; align-items: center; gap: 8px; }
 .season-row .grow { min-width: 0; overflow-wrap: anywhere; }
 .season-row .btn { flex: none; }

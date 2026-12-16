@@ -6,7 +6,7 @@ import {
   db, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, deleteField, onSnapshot, serverTimestamp,
 } from '../firebase.js';
 import { getState, subscribe, setCurrentGroup } from '../state.js';
-import { MAIN, canAdminGroup, groupTitle } from '../groups.js';
+import { MAIN, canAdminGroup, groupTitle, roleName } from '../groups.js';
 import { watchMembers } from '../data.js';
 import { noGroupAccess } from './admin.js';
 import { pageBand } from './page.js';
@@ -166,11 +166,11 @@ export function adminAdminsView(outlet) {
   let admins = [];
   const listEl = h('ul', { class: 'list' });
 
-  const uidInput = h('input', { type: 'text', placeholder: 'UID', autocomplete: 'off', spellcheck: false });
+  const uidInput = h('input', { type: 'text', placeholder: 'รหัสบัญชี', autocomplete: 'off', spellcheck: false });
   const nameInput = h('input', { type: 'text', maxlength: NAME_MAX, placeholder: 'ชื่อเรียก' });
   const roleSelect = h('select', { onchange: () => drawGroupPick() },
-    h('option', { value: 'coadmin' }, 'co-admin (ดูแลเฉพาะก๊วนที่เลือก)'),
-    h('option', { value: 'owner' }, 'owner (ทุกก๊วน + เพิ่ม/ลบผู้ดูแลได้)'),
+    h('option', { value: 'coadmin' }, 'แอดมินก๊วน (ดูแลเฉพาะก๊วนที่เลือก)'),
+    h('option', { value: 'owner' }, 'แอดมินหลัก (ทุกก๊วน + เพิ่ม/ลบแอดมินได้)'),
   );
   // ก๊วนที่ co-admin ใหม่จะดูแล (ค่าเริ่มต้น: ก๊วนแรก)
   let newGroups = [MAIN];
@@ -195,7 +195,7 @@ export function adminAdminsView(outlet) {
   }
   function setGroups(a, gid, on) {
     const next = on ? [...new Set([...adminGroups(a), gid])] : adminGroups(a).filter((x) => x !== gid);
-    if (!next.length) { toast('co-admin ต้องดูแลอย่างน้อย 1 ก๊วน (ถ้าไม่ให้ดูแลแล้ว กดลบแทน)', 'error'); drawList(); return; }
+    if (!next.length) { toast('แอดมินก๊วนต้องดูแลอย่างน้อย 1 ก๊วน (ถ้าไม่ให้ดูแลแล้ว กดลบแทน)', 'error'); drawList(); return; }
     attempt(() => updateDoc(doc(db, 'admins', a.id), { groups: next }), `${a.name}: อัปเดตก๊วนที่ดูแลแล้ว`);
   }
 
@@ -204,17 +204,17 @@ export function adminAdminsView(outlet) {
     const error = validateUid(uidInput.value, admins) || (nameInput.value.trim() ? null : 'กรุณาใส่ชื่อเรียก');
     if (error) return toast(error, 'error');
     const coadmin = roleSelect.value === 'coadmin';
-    if (coadmin && !newGroups.length) return toast('เลือกก๊วนที่ co-admin จะดูแลอย่างน้อย 1 ก๊วน', 'error');
+    if (coadmin && !newGroups.length) return toast('เลือกก๊วนที่แอดมินคนนี้จะดูแลอย่างน้อย 1 ก๊วน', 'error');
     const ok = await attempt(() => setDoc(doc(db, 'admins', uidInput.value.trim()), {
       name: nameInput.value.trim(),
       role: roleSelect.value,
       ...(coadmin ? { groups: newGroups } : {}),
-    }), 'เพิ่มผู้ดูแลแล้ว');
+    }), 'เพิ่มแอดมินแล้ว');
     if (ok) { uidInput.value = ''; nameInput.value = ''; roleSelect.value = 'coadmin'; newGroups = [MAIN]; drawGroupPick(); }
   }
 
   async function remove(a) {
-    if (!(await askConfirm({ title: `ลบ "${a.name}" ออกจากผู้ดูแล?`, body: 'คนนี้จะจัดการก๊วนไม่ได้อีก', ok: 'ลบผู้ดูแล', danger: true }))) return;
+    if (!(await askConfirm({ title: `ลบ "${a.name}" ออกจากแอดมิน?`, body: 'คนนี้จะจัดการก๊วนไม่ได้อีก', ok: 'ลบแอดมิน', danger: true }))) return;
     attempt(() => deleteDoc(doc(db, 'admins', a.id)), `ลบ ${a.name} แล้ว`);
   }
 
@@ -224,7 +224,7 @@ export function adminAdminsView(outlet) {
       h('div', { class: 'row between' },
         h('span', { class: 'grow' },
           h('span', { class: 'name' }, a.name || '(ไม่มีชื่อ)'), ' ',
-          h('span', { class: `pill ${a.role === 'owner' ? 'ok' : ''}` }, a.role === 'owner' ? 'owner' : 'co-admin'),
+          h('span', { class: `pill ${a.role === 'owner' ? 'ok' : ''}` }, roleName(a.role)),
           a.id === me.user?.uid ? h('span', { class: 'muted small' }, ' (คุณ)') : null,
         ),
         isOwner && a.id !== me.user?.uid
@@ -241,26 +241,26 @@ export function adminAdminsView(outlet) {
   }
 
   render(outlet,
-    pageBand(['#/admin', 'ก๊วนทั้งหมด'], 'ผู้ดูแล'),
+    pageBand(['#/admin', 'ก๊วนทั้งหมด'], 'แอดมิน'),
     h('div', { class: 'sheet' }, h('div', { class: 'card' }, listEl),
     isOwner
       ? h('form', { class: 'card stack', onsubmit: add },
-          h('h2', {}, 'เพิ่มผู้ดูแล'),
+          h('h2', {}, 'เพิ่มแอดมิน'),
           h('p', { class: 'muted small' },
-            'ให้คนที่จะเพิ่ม เปิดเมนูโปรไฟล์ → เข้าสู่ระบบสำหรับแอดมิน (Google) → เปิดหน้า "สถานะระบบ / UID" → คัดลอก UID ส่งมาให้'),
-          h('label', { class: 'field' }, h('span', {}, 'UID'), uidInput),
+            'ให้คนที่จะเพิ่ม เปิดเมนูโปรไฟล์ → เข้าสู่ระบบสำหรับแอดมิน (Google) → เปิดหน้า "สถานะระบบ" → คัดลอกรหัสบัญชีส่งมาให้'),
+          h('label', { class: 'field' }, h('span', {}, 'รหัสบัญชี'), uidInput),
           h('label', { class: 'field' }, h('span', {}, 'ชื่อเรียก'), nameInput),
           h('label', { class: 'field' }, h('span', {}, 'สิทธิ์'), roleSelect),
           groupPickEl,
-          h('button', { class: 'btn', type: 'submit' }, 'เพิ่มผู้ดูแล'),
+          h('button', { class: 'btn', type: 'submit' }, 'เพิ่มแอดมิน'),
         )
-      : h('p', { class: 'muted small' }, 'เฉพาะ owner เท่านั้นที่เพิ่ม/ลบผู้ดูแลได้')),
+      : h('p', { class: 'muted small' }, 'เฉพาะแอดมินหลักเท่านั้นที่เพิ่ม/ลบแอดมินได้')),
   );
 
   const stopAdmins = onSnapshot(
     collection(db, 'admins'),
     (snap) => { admins = snap.docs.map((d) => ({ id: d.id, ...d.data() })); drawList(); },
-    (err) => toast('โหลดรายชื่อผู้ดูแลไม่สำเร็จ: ' + errorText(err), 'error'),
+    (err) => toast('โหลดรายชื่อแอดมินไม่สำเร็จ: ' + errorText(err), 'error'),
   );
   // รายชื่อก๊วนมาทีหลังได้ → วาดตัวเลือกก๊วนใหม่
   let groupsSeen = null;

@@ -8,7 +8,7 @@ import { getState, subscribe, setCurrentGroup } from '../state.js';
 import { h, render, toast, attempt, needNet } from '../dom.js';
 import { navigate } from '../router.js';
 import { watchOpenSessions } from '../data.js';
-import { MAIN, canAdminGroup, groupTitle } from '../groups.js';
+import { MAIN, canAdminGroup, groupTitle, roleName } from '../groups.js';
 import { sessionLines } from './roster.js';
 import { pageBand, linkRow, foldRow } from './page.js';
 import { loadOwedByPerson } from '../owed-data.js';
@@ -32,7 +32,7 @@ const groupRef = (gid) => (gid === MAIN ? doc(db, 'config', 'app') : doc(db, 'gr
 /** ข้อความเมื่อเปิดหน้าก๊วนที่ไม่มีสิทธิ์ */
 export function noGroupAccess(gid) {
   return h('div', { class: 'card center stack' },
-    h('p', {}, gid ? 'คุณไม่ได้เป็นผู้ดูแลก๊วนนี้' : 'ไม่พบก๊วนนี้'),
+    h('p', {}, gid ? 'คุณไม่ได้เป็นแอดมินก๊วนนี้' : 'ไม่พบก๊วนนี้'),
     h('a', { href: '#/admin', class: 'btn secondary' }, 'กลับหน้าจัดการ'));
 }
 
@@ -60,7 +60,7 @@ export function adminHomeView(outlet) {
   // สร้างครั้งเดียว (ข้อมูลเปลี่ยน = วาดหน้าใหม่ แต่ฟอร์มที่เปิด/พิมพ์ค้างไว้ยังอยู่)
   const createRow = foldRow('edit', 'สร้างก๊วนใหม่', null, h('form', { class: 'stack', onsubmit: create },
     h('p', { class: 'muted small', style: 'margin:0' },
-      'แต่ละก๊วนมีสมาชิก / รอบ / สถิติ / เบอร์ PromptPay แยกกัน · ตั้ง co-admin ให้ดูแลเฉพาะก๊วนได้ที่หน้า "ผู้ดูแล"'),
+      'แต่ละก๊วนมีสมาชิก / รอบ / สถิติ / เบอร์ PromptPay แยกกัน · ตั้งแอดมินก๊วนให้ดูแลเฉพาะก๊วนได้ที่หน้า "แอดมิน"'),
     h('label', { class: 'field' }, h('span', {}, 'ชื่อก๊วน'), nameInput),
     createBtn));
 
@@ -74,15 +74,15 @@ export function adminHomeView(outlet) {
       return location.replace(`#/admin/g/${mine[0].id}`);
     }
     render(outlet,
-      pageBand(null, 'จัดการก๊วน', `สิทธิ์ของคุณ: ${isOwner ? 'owner (ทุกก๊วน)' : 'co-admin'}`),
+      pageBand(null, 'จัดการก๊วน', `สิทธิ์ของคุณ: ${roleName(s.adminRole)}${isOwner ? ' (ทุกก๊วน)' : ''}`),
       h('div', { class: 'sheet' },
         h('h2', {}, 'ก๊วนที่ดูแล'),
         mine.length
           ? h('ul', { class: 'list link-list' }, mine.map((g) => linkRow('users', groupTitle(g), `#/admin/g/${g.id}`)))
-          : h('p', { class: 'muted' }, 'ยังไม่ได้รับสิทธิ์ดูแลก๊วนไหน — ติดต่อ owner'),
+          : h('p', { class: 'muted' }, 'ยังไม่ได้รับสิทธิ์ดูแลก๊วนไหน — ติดต่อแอดมินหลัก'),
         h('h2', {}, 'ระบบ'),
         h('ul', { class: 'list link-list' },
-          linkRow('user', 'ผู้ดูแล (co-admin)', '#/admin/admins'),
+          linkRow('user', 'แอดมิน', '#/admin/admins'),
           isOwner ? createRow : null)),
     );
   });
@@ -217,7 +217,7 @@ export function adminGroupView(outlet, { gid }) {
       ? [h('h2', {}, 'ลบก๊วน'),
          h('div', { class: 'card stack' },
            h('p', { class: 'muted small', style: 'margin:0' },
-             'ลบก๊วนนี้พร้อมรอบ / สมาชิก / สถิติทั้งหมดของก๊วน และเอาออกจาก co-admin ที่ดูแล · กู้คืนไม่ได้'),
+             'ลบก๊วนนี้พร้อมรอบ / สมาชิก / สถิติทั้งหมดของก๊วน และเอาออกจากสิทธิ์ของแอดมินก๊วน · กู้คืนไม่ได้'),
            deleteBtn)]
       : null);
     seasonRow.sync(group);

@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MAIN, groupIdOf, inGroup, adminGroupsOf, canAdminGroup, mergeGroups, groupTitle, memberKey, adminsAfterGroupDelete,
+  MAIN, groupIdOf, inGroup, adminGroupsOf, canAdminGroup, mergeGroups, groupTitle, memberKey, adminsAfterGroupDelete, roleName,
 } from '../js/groups.js';
 
 describe('groups', () => {
@@ -14,6 +14,10 @@ describe('groups', () => {
     const docs = [{ id: 1 }, { id: 2, groupId: 'gB' }, { id: 3, groupId: MAIN }];
     assert.deepEqual(docs.filter(inGroup(MAIN)).map((d) => d.id), [1, 3]);
     assert.deepEqual(docs.filter(inGroup('gB')).map((d) => d.id), [2]);
+  });
+  it('คำเรียกสิทธิ์', () => {
+    assert.equal(roleName('owner'), 'แอดมินหลัก');
+    assert.equal(roleName('coadmin'), 'แอดมินก๊วน');
   });
   it('สิทธิ์: owner ทุกก๊วน / co-admin เดิม = ก๊วนแรก / co-admin ตาม groups', () => {
     assert.equal(adminGroupsOf({ role: 'owner' }), null);

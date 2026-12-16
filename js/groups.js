@@ -48,3 +48,6 @@ export function adminsAfterGroupDelete(admins, gid) {
     .filter((a) => a.role !== 'owner' && Array.isArray(a.groups) && a.groups.includes(gid))
     .map((a) => ({ id: a.id, groups: a.groups.filter((x) => x !== gid) }));
 }
+
+/** คำเรียกสิทธิ์บนหน้าจอ (ค่าในฐานข้อมูลยังเป็น 'owner' / 'coadmin') */
+export const roleName = (role) => (role === 'owner' ? 'แอดมินหลัก' : 'แอดมินก๊วน');

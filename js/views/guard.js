@@ -24,8 +24,8 @@ export function adminOnly(view) {
             h('h1', { class: 'center-title' }, 'หน้านี้สำหรับแอดมินเท่านั้น'),
             s.user?.isAnonymous
               ? h('button', { class: 'btn', onclick: () => attempt(signInAdmin) }, 'เข้าสู่ระบบด้วย Google')
-              : h('p', { class: 'muted' }, 'บัญชีนี้ยังไม่เป็นแอดมิน — ส่ง UID ให้ owner เพิ่มให้ ',
-                  h('a', { href: '#/status' }, 'ดู UID')),
+              : h('p', { class: 'muted' }, 'บัญชีนี้ยังไม่เป็นแอดมิน — ส่งรหัสบัญชีให้แอดมินหลักเพิ่มให้ ',
+                  h('a', { href: '#/status' }, 'ดูรหัสบัญชี')),
             h('a', { href: '#/', class: 'btn secondary' }, 'กลับหน้าแรก'),
           ),
         );
@@ -54,7 +54,7 @@ export function groupAdminOnly(view) {
         try { inner?.(); } catch (err) { console.error(err); }
         inner = null;
         return render(outlet, h('div', { class: 'card center stack' },
-          h('h1', { class: 'center-title' }, group ? 'คุณไม่ได้เป็นผู้ดูแลก๊วนนี้' : 'ไม่พบก๊วนนี้'),
+          h('h1', { class: 'center-title' }, group ? 'คุณไม่ได้เป็นแอดมินก๊วนนี้' : 'ไม่พบก๊วนนี้'),
           h('a', { href: '#/admin', class: 'btn secondary' }, 'กลับหน้าจัดการ')));
       }
       setCurrentGroup(params.gid);

@@ -60,7 +60,7 @@ export function seasonsRow(ref) {
     if (yes) save((list) => removeSeason(list, s.from), 'ลบซีซันแล้ว');
   }
 
-  const row = foldRow('refresh', 'ซีซัน', 'เริ่มนับสถิติใหม่', h('div', { class: 'stack' },
+  const row = foldRow('flag', 'ซีซัน', 'เริ่มนับสถิติใหม่', h('div', { class: 'stack' },
     listEl,
     h('form', { class: 'stack', onsubmit: start },
       h('label', { class: 'field' }, h('span', {}, 'ชื่อซีซันใหม่'), name),

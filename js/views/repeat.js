@@ -69,4 +69,4 @@ async function repeat(gid, from) {
 }
 
 export const repeatButton = (gid, from = null) =>
-  h('button', { class: 'btn block line', type: 'button', onclick: () => repeat(gid, from) }, [icon('refresh'), from ? `เปิดรอบซ้ำ ${formatThaiDate(nextWeek(from.date, todayBangkok()))}` : 'เปิดรอบซ้ำจากรอบก่อน']);
+  h('button', { class: 'btn block line', type: 'button', onclick: () => repeat(gid, from) }, [icon('calendar'), from ? `เปิดรอบซ้ำ ${formatThaiDate(nextWeek(from.date, todayBangkok()))}` : 'เปิดรอบซ้ำจากรอบก่อน']);

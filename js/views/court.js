@@ -20,5 +20,5 @@ export const courtWide = (left, right) => h('div', { class: 'court-wide' },
 
 /** ป้ายชื่อในสนามที่แตะเพื่อเปลี่ยนได้ (ไม่มี onclick = ป้ายเฉย ๆ) */
 export const courtPick = (name, sub, onclick, label) => (onclick
-  ? h('button', { class: 'court-pick', type: 'button', 'aria-label': label, onclick }, h('strong', {}, name), sub ? h('small', {}, sub) : null, icon('refresh'))
+  ? h('button', { class: 'court-pick', type: 'button', 'aria-label': label, onclick }, h('strong', {}, name), sub ? h('small', {}, sub) : null, icon('swap'))
   : h('div', { class: 'court-pick' }, h('strong', {}, name), sub ? h('small', {}, sub) : null));

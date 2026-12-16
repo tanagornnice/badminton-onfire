@@ -32,6 +32,11 @@ describe('เหรียญแบบมีระดับ', () => {
   });
 });
 
+it('จำนวนระดับของแต่ละเหรียญ (ดาวใต้รูป) — ไม่มีระดับ = ไม่มีดาว', () => {
+  const levels = Object.fromEntries(achievementsOf('a', [], { today: '2026-12-16' }).map((b) => [b.key, b.levels]));
+  assert.deepEqual(levels, { rounds: 3, wins: 3, streak: 2, pair: 2, perfect: undefined, champion: undefined });
+});
+
 describe('ชนะติดกัน', () => {
   it('นับข้ามรอบ ข้ามเกมที่ไม่มีผล', () => {
     const b = get([R(day(0), { a: 'LWW-' }), R(day(3), { a: 'WWW' })], 'streak');

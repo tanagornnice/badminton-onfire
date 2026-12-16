@@ -45,8 +45,8 @@ export function seasonChampions(rounds, seasons, today) {
 /**
  * เหรียญทั้ง 6 แบบของคนหนึ่ง
  * @param {Array<{date:string, startTime?:string, tally:object}>} rounds รอบที่ปิดแล้วของก๊วน (ลำดับใดก็ได้)
- * @returns {Array<{key, name, unit?, level:number, goal:number|null, now:number, next:number|null, date:string|null, mate?:string|null, seasons?:string[]}>}
- *   level 0 = ยังไม่ได้; goal = ระดับที่ได้แล้ว; next = ระดับถัดไป (null = สุดแล้ว/ไม่มีระดับ); date = วันที่ได้ระดับนั้น (ไม่มีระดับ = ครั้งล่าสุด)
+ * @returns {Array<{key, name, unit?, level:number, levels?:number, goal:number|null, now:number, next:number|null, date:string|null, mate?:string|null, seasons?:string[]}>}
+ *   level 0 = ยังไม่ได้; levels = มีกี่ระดับ (ไม่มีระดับ = ไม่มี field); goal = ระดับที่ได้แล้ว; next = ระดับถัดไป (null = สุดแล้ว/ไม่มีระดับ); date = วันที่ได้ระดับนั้น (ไม่มีระดับ = ครั้งล่าสุด)
  */
 export function achievementsOf(mid, rounds, { seasons = [], today }) {
   const best = { rounds: 0, wins: 0, streak: 0, pair: 0 };
@@ -82,7 +82,7 @@ export function achievementsOf(mid, rounds, { seasons = [], today }) {
   const mine = seasonChampions(rounds, seasons, today).filter((c) => c.ids.includes(mid));
   const tiered = Object.entries(TIERED).map(([key, { goals, ...info }]) => {
     const level = dates[key].length;
-    return { key, ...info, level, goal: goals[level - 1] ?? null, now: best[key], next: goals[level] ?? null, date: dates[key][level - 1] ?? null };
+    return { key, ...info, level, levels: goals.length, goal: goals[level - 1] ?? null, now: best[key], next: goals[level] ?? null, date: dates[key][level - 1] ?? null };
   });
   tiered.find((b) => b.key === 'pair').mate = [...mates].find(([, wins]) => wins === best.pair)?.[0] ?? null;
   return [

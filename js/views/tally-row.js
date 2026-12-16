@@ -18,7 +18,7 @@ export function tallyRow(gid, ref) {
     btn.textContent = ok ? 'เตรียมข้อมูล' : 'ทำต่อ';
     if (ok) toast(n ? `เตรียมข้อมูล ${n} รอบแล้ว` : 'ข้อมูลครบอยู่แล้ว');
   }
-  const row = foldRow('refresh', 'เตรียมข้อมูลเหรียญ', 'ทำครั้งเดียว สำหรับรอบเก่า', h('div', { class: 'stack' },
+  const row = foldRow('medal', 'เตรียมข้อมูลเหรียญ', 'ทำครั้งเดียว สำหรับรอบเก่า', h('div', { class: 'stack' },
     h('p', { class: 'muted small', style: 'margin:0' }, 'สรุปผลของรอบที่ปิดไปแล้ว เตรียมไว้คิดเหรียญของแต่ละคน · รอบใหม่ทำให้เองตอนปิดรอบ · ไม่แก้สกอร์หรือยอดเงิน'),
     btn));
   row.hidden = true;

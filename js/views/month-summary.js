@@ -94,7 +94,7 @@ export function monthSummaryRow(gid, groupNameOf) {
       image.out);
   }
 
-  const row = foldRow('chart', 'สรุปประจำเดือน', 'ส่งเข้ากลุ่ม LINE', body);
+  const row = foldRow('calendar', 'สรุปประจำเดือน', 'ส่งเข้ากลุ่ม LINE', body);
   row.details.addEventListener('toggle', () => { if (row.details.open) load(); });
   return row;
 }

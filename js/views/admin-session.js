@@ -227,7 +227,7 @@ export function adminSessionView(outlet, { sid }) {
   }
   // ---------- รูปแบบจัดคิว (rotate | teams) ----------
   const modeEl = h('div', { class: 'stack' });
-  const modeFold = foldRow('refresh', 'รูปแบบจัดคิว', null, modeEl);
+  const modeFold = foldRow('list', 'รูปแบบจัดคิว', null, modeEl);
   const MODES = [
     ['rotate', 'หมุนรายคน'],
     ['teams', 'ทีมคงที่ — ผู้ชนะอยู่ต่อ (สูงสุด 2 เกม)'],
@@ -310,7 +310,7 @@ export function adminSessionView(outlet, { sid }) {
       setCurrentGroup(gid);
       if (!warned && !canAdminGroup(getState(), gid)) {
         warned = true;
-        toast('คุณไม่ได้เป็นผู้ดูแลก๊วนของรอบนี้ — ดูได้อย่างเดียว', 'error');
+        toast('คุณไม่ได้เป็นแอดมินก๊วนของรอบนี้ — ดูได้อย่างเดียว', 'error');
       }
     }
     // ปิดรอบแล้ว → สรุปเงินคือสิ่งที่ admin ต้องดู → กางให้เองครั้งแรก

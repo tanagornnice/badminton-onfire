@@ -77,8 +77,8 @@ export function validateNote(raw) {
 /** UID ของ Firebase Auth (ตัวอักษร/ตัวเลข) */
 export function validateUid(raw, admins = []) {
   const uid = String(raw ?? '').trim();
-  if (!uid) return 'กรุณาใส่ UID';
-  if (!/^[A-Za-z0-9]{10,128}$/.test(uid)) return 'UID ไม่ถูกต้อง (ตัวอักษรอังกฤษ/ตัวเลข ไม่มีช่องว่าง)';
-  if (admins.some((a) => a.id === uid)) return 'UID นี้เป็น admin อยู่แล้ว';
+  if (!uid) return 'กรุณาใส่รหัสบัญชี';
+  if (!/^[A-Za-z0-9]{10,128}$/.test(uid)) return 'รหัสบัญชีไม่ถูกต้อง (ตัวอักษรอังกฤษ/ตัวเลข ไม่มีช่องว่าง)';
+  if (admins.some((a) => a.id === uid)) return 'รหัสบัญชีนี้เป็นแอดมินอยู่แล้ว';
   return null;
 }

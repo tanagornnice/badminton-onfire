@@ -2,7 +2,7 @@
 import { errorText } from '../error-text.js';
 import { db, USE_EMULATOR, collection, onSnapshot } from '../firebase.js';
 import { subscribe } from '../state.js';
-import { inGroup, groupTitle } from '../groups.js';
+import { inGroup, groupTitle, roleName } from '../groups.js';
 import { LIFF_ID } from '../liff-config.js';
 import { liffEnabled } from '../liff.js';
 import { h, render, toast } from '../dom.js';
@@ -19,7 +19,7 @@ export function statusView(outlet) {
     const userType = !s?.user ? 'กำลังเชื่อมต่อ…'
       : s.user.isAnonymous ? 'สมาชิก (anonymous)'
       : `Google: ${s.user.email || s.user.displayName || '-'}`;
-    const role = s?.isAdmin ? h('span', { class: 'pill ok' }, s.adminRole === 'owner' ? 'owner' : 'co-admin')
+    const role = s?.isAdmin ? h('span', { class: 'pill ok' }, roleName(s.adminRole))
       : s?.user && !s.user.isAnonymous ? h('span', { class: 'pill warn' }, 'ยังไม่ใช่แอดมิน')
       : h('span', { class: 'pill' }, '-');
 
@@ -29,7 +29,7 @@ export function statusView(outlet) {
         h('dl', { class: 'kv' },
           h('dt', {}, 'Backend'), h('dd', {}, USE_EMULATOR ? 'Emulator (localhost)' : 'Firebase จริง'),
           h('dt', {}, 'ผู้ใช้'), h('dd', {}, userType),
-          h('dt', {}, 'UID'), h('dd', {}, s?.user?.uid || '-'),
+          h('dt', {}, 'รหัสบัญชี'), h('dd', {}, s?.user?.uid || '-'),
           h('dt', {}, 'สิทธิ์'), h('dd', {}, role),
           h('dt', {}, 'ก๊วนปัจจุบัน'), h('dd', {}, s?.config?.groupName ? groupTitle(s.config) : '(ยังไม่ตั้งชื่อ)'),
           h('dt', {}, 'จำนวนก๊วน'), h('dd', {}, s?.groups ? String(s.groups.length) : 'กำลังโหลด…'),
@@ -50,14 +50,14 @@ export function statusView(outlet) {
       s?.user && !s.user.isAnonymous && !s.isAdmin
         ? h('div', { class: 'card stack' },
             h('p', { class: 'muted', style: 'margin:0' },
-              'บัญชีนี้ยังไม่เป็นแอดมิน — ส่ง UID นี้ให้ owner เพิ่มในหน้า "ผู้ดูแล"',
+              'บัญชีนี้ยังไม่เป็นแอดมิน — ส่งรหัสบัญชีนี้ให้แอดมินหลักเพิ่มในหน้า "แอดมิน"',
               USE_EMULATOR ? ' (emulator: หรือรัน npm run seed -- <UID>)' : ''),
             h('code', {}, s.user.uid),
             h('button', {
               class: 'btn secondary small',
               onclick: () => navigator.clipboard.writeText(s.user.uid)
-                .then(() => toast('คัดลอก UID แล้ว'), () => toast('คัดลอกไม่สำเร็จ', 'error')),
-            }, 'คัดลอก UID'),
+                .then(() => toast('คัดลอกรหัสบัญชีแล้ว'), () => toast('คัดลอกไม่สำเร็จ', 'error')),
+            }, 'คัดลอกรหัสบัญชี'),
           )
         : null,
       s?.error ? h('p', { class: 'error' }, String(s.error.message || s.error)) : null),
