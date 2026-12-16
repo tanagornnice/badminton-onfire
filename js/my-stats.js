@@ -39,18 +39,23 @@ export async function monthStatsOf(gid, mid, today, from = null) {
   return { row: rows[i] ?? null, rank: i + 1, total: rows.length, partners: partnersOf(pairs, mid, names) };
 }
 
+/**
+ * ผลย่อของทุกรอบที่ปิดแล้วของก๊วน
+ * @returns {Promise<{rounds:Array, waiting:number}>} waiting > 0 = รอบเก่ายังไม่ได้เตรียมข้อมูล คิดเหรียญไม่ได้
+ */
+export const closedRounds = (gid) => keep(`rounds|${gid}`, async () => {
+  const closed = (await groupSessions(gid)).filter((s) => s.status === 'closed' && /^\d{4}-\d{2}-\d{2}$/.test(s.date || ''));
+  const missing = closed.filter((s) => !hasTally(s));
+  if (missing.length > FILL_MAX) return { rounds: [], waiting: missing.length };
+  const rounds = await Promise.all(closed.map(async ({ id, date, startTime, tally }) => ({
+    id, date, startTime,
+    tally: hasTally({ tally }) ? tally : roundTally(...await Promise.all([read('sessions', id, 'entries'), read('sessions', id, 'games')])),
+  })));
+  return { rounds, waiting: 0 };
+});
+
 /** เหรียญของคนหนึ่ง — ข้อมูลสำหรับ badgesView */
 export async function badgesOf(gid, mid, today, seasons) {
-  const { rounds, waiting, names } = await keep(`rounds|${gid}`, async () => {
-    const [sessions, names] = await Promise.all([groupSessions(gid), memberNames()]);
-    const closed = sessions.filter((s) => s.status === 'closed' && /^\d{4}-\d{2}-\d{2}$/.test(s.date || ''));
-    const missing = closed.filter((s) => !hasTally(s));
-    if (missing.length > FILL_MAX) return { rounds: [], waiting: missing.length, names };
-    const filled = await Promise.all(closed.map(async ({ id, date, startTime, tally }) => ({
-      date, startTime,
-      tally: hasTally({ tally }) ? tally : roundTally(...await Promise.all([read('sessions', id, 'entries'), read('sessions', id, 'games')])),
-    })));
-    return { rounds: filled, waiting: 0, names };
-  });
+  const [{ rounds, waiting }, names] = await Promise.all([closedRounds(gid), memberNames()]);
   return { badges: achievementsOf(mid, rounds, { seasons, today }), names, waiting };
 }

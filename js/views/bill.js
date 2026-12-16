@@ -21,6 +21,9 @@ import { mebar } from './mebar.js';
 import { createBarMotion } from '../motion.js';
 import { showTextDialog, shareLineButton } from './announce.js';
 import { icon } from '../icons.js';
+import { closedRounds } from '../my-stats.js';
+import { roundTally, hasTally } from '../tally.js';
+import { newBadgeLine } from '../achievements.js';
 import { loadMyOwed } from '../owed-data.js';
 import { askConfirm, askOwing } from '../dialogs.js';
 import { foldRow } from './page.js';
@@ -37,6 +40,9 @@ export function billView(outlet, { sid }) {
   let gid = null;   // ก๊วนของรอบนี้ (รู้หลังโหลด session)
   let myId = null;  // "ฉันคือใคร" ของก๊วนนี้
   const busyIds = new Set();
+  let past = null;      // รอบที่ปิดแล้วของก๊วน ใช้หาเหรียญใหม่ (null = กำลังโหลด, [] = โหลดไม่ได้/ยังไม่เตรียมข้อมูล → ไม่มีบรรทัดเหรียญ)
+  let pastAsked = false;
+  let pastOk = false;
   let owed = null;      // ค้างจ่ายจากรอบก่อนของฉัน (โหลดครั้งเดียวต่อการเปิดหน้า)
   let owedFor = null;
 
@@ -46,6 +52,20 @@ export function billView(outlet, { sid }) {
     loadMyOwed(gid, myId, sid)
       .then((items) => { owed = items; draw(); })
       .catch(() => { owed = []; }); // โหลดไม่ได้ก็ไม่แสดงการ์ด (ไม่ใช่ส่วนหลักของหน้า)
+  }
+
+  /** โหลดตอนเปิดหน้า ไม่ใช่ตอนกดส่ง — หน้าแชร์ของ LINE ต้องเปิดทันทีที่แตะ; เน็ตช้าเกิน 4 วิ ส่งได้เลยโดยไม่มีบรรทัดเหรียญ */
+  function loadPast() {
+    if (pastAsked || session?.status !== 'closed') return;
+    pastAsked = true;
+    setTimeout(() => { if (!past) { past = []; draw(); } }, 4000);
+    closedRounds(gid).then(({ rounds, waiting }) => { past = rounds; pastOk = !waiting; draw(); },
+      (err) => { console.warn('โหลดเหรียญไม่สำเร็จ:', err); past = []; draw(); });
+  }
+  function badgeLine(names) {
+    if (!pastOk) return null;
+    const { id = sid, date, startTime } = session;
+    return newBadgeLine(past, { id, date, startTime, tally: hasTally(session) ? session.tally : roundTally(entries, games) }, names);
   }
 
   /** "ค้างจ่ายจากรอบก่อน" — แสดงเฉพาะตอนมียอดค้าง */
@@ -191,11 +211,15 @@ export function billView(outlet, { sid }) {
     return h('ul', { class: 'list link-list' }, qrFold);
   }
 
-  const summaryText = () => formatBillSummary({
-    groupName: getState().config?.groupName, session, entries, url: billUrl(sid),
-    results: sessionResultLine(games, new Map(entries.map((e) => [e.id, e.name]))),
-    via: payViaOf(getState().config),
-  });
+  function summaryText() {
+    const names = new Map(entries.map((e) => [e.id, e.name]));
+    return formatBillSummary({
+      groupName: getState().config?.groupName, session, entries, url: billUrl(sid),
+      results: sessionResultLine(games, names),
+      badges: badgeLine(names),
+      via: payViaOf(getState().config),
+    });
+  }
 
   async function copySummary() {
     const text = summaryText();
@@ -273,8 +297,8 @@ export function billView(outlet, { sid }) {
         breakdown,
         list,
         h('div', { class: 'grid-2 sheet-actions' },
-          shareLineButton(summaryText),
-          h('button', { class: 'btn small secondary', type: 'button', onclick: copySummary }, [icon('copy'), 'คัดลอกสรุป'])),
+          shareLineButton(summaryText, { disabled: !past }),
+          h('button', { class: 'btn small secondary', type: 'button', disabled: !past, onclick: copySummary }, [icon('copy'), 'คัดลอกสรุป'])),
         isAdmin ? h('a', { class: 'btn small secondary block', href: `#/admin/s/${sid}` }, 'จัดการรอบ') : null),
       mebar(bar, { disabled: claimBusy, onAct: (action) => setClaim(me, action === 'claim') }));
     barMotion(el, bar, entriesReady);
@@ -286,7 +310,7 @@ export function billView(outlet, { sid }) {
     const stops = [
       watchSession(sid, (s) => {
         session = s;
-        if (s) { gid = groupIdOf(s); myId = getMyMemberId(gid); setCurrentGroup(gid); loadOwed(); }
+        if (s) { gid = groupIdOf(s); myId = getMyMemberId(gid); setCurrentGroup(gid); loadOwed(); loadPast(); }
         draw();
       }, onError),
       watchEntries(sid, (list) => { entries = list; entriesReady = true; draw(); }, onError),

@@ -11,7 +11,8 @@ const TIERED = {
   pair: { icon: 'users', name: 'คู่ซี้', goals: [10, 25], unit: 'เกม' },
 };
 
-const byDate = (x, y) => `${x.date} ${x.startTime || ''}`.localeCompare(`${y.date} ${y.startTime || ''}`);
+const byDate = (x, y) => `${x.date} ${x.startTime || ''}`.localeCompare(`${y.date} ${y.startTime || ''}`)
+  || String(x.id ?? '').localeCompare(String(y.id ?? ''));
 const count = (r, mark) => r.split(mark).length - 1;
 const dayBefore = (ymd) => new Date(Date.parse(`${ymd}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
 
@@ -89,4 +90,28 @@ export function achievementsOf(mid, rounds, { seasons = [], today }) {
     { key: 'perfect', icon: 'star', name: 'คืนไร้พ่าย', level: perfect ? 1 : 0, goal: null, now: perfect, next: null, date: perfectDate },
     { key: 'champion', icon: 'trophy', name: 'แชมป์ซีซัน', level: mine.length ? 1 : 0, goal: null, now: mine.length, next: null, date: mine.at(-1)?.date ?? null, seasons: mine.map((c) => c.name) },
   ];
+}
+
+/**
+ * บรรทัด "เหรียญใหม่" ของรอบหนึ่ง — เทียบก่อนกับหลังรอบนั้น ไม่สนรอบที่เล่นหลังจากนั้น (เปิดดูย้อนหลังได้ข้อความเดิม)
+ * คืนไร้พ่ายขึ้นทุกครั้งที่ทำได้; แชมป์ซีซันไม่อยู่ในนี้ เพราะได้ตอนเริ่มซีซันใหม่ ไม่ใช่ตอนปิดรอบ
+ * @param {Array} rounds รอบที่ปิดแล้ว (มีรอบนี้ด้วยหรือไม่ก็ได้)  @param {{id, date, startTime, tally}} round
+ * @param {Map<string,string>} names id → ชื่อ
+ * @returns {string|null}
+ */
+export function newBadgeLine(rounds, round, names) {
+  const before = rounds.filter((r) => r.id !== round.id && byDate(r, round) < 0);
+  const opts = { today: round.date };
+  const people = Object.keys(round.tally.people).filter((id) => names.get(id))
+    .sort((x, y) => names.get(x).localeCompare(names.get(y), 'th'));
+  const groups = new Map();   // 'ขาประจำ 10 รอบ' → ชื่อคนที่ได้เหมือนกัน
+  for (const id of people) {
+    const old = achievementsOf(id, before, opts);
+    const got = achievementsOf(id, [...before, round], opts)
+      .filter((b, i) => (b.key === 'perfect' ? b.now > old[i].now : b.level > old[i].level))
+      .map((b) => (b.goal ? `${b.name} ${b.goal} ${b.unit}` : b.name)).join(', ');
+    if (got) groups.set(got, [...(groups.get(got) ?? []), names.get(id)]);
+  }
+  if (!groups.size) return null;
+  return `เหรียญใหม่: ${[...groups].map(([got, who]) => `${who.join(', ')} (${got})`).join(' · ')}`;
 }

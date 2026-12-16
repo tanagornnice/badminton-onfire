@@ -48,7 +48,7 @@ export function shareLineButton(getText, props = {}) {
     class: 'btn small secondary',
     type: 'button',
     ...props,
-    disabled: sharing,
+    disabled: sharing || !!props.disabled,
     onclick: async () => {
       const text = getText();
       if (!text || sharing) return;

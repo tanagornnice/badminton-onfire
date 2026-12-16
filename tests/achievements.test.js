@@ -1,7 +1,7 @@
 // รัน: npm run test:unit
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { achievementsOf, seasonChampions } from '../js/achievements.js';
+import { achievementsOf, seasonChampions, newBadgeLine } from '../js/achievements.js';
 import { ICONS } from '../js/icons.js';
 
 const day = (i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
@@ -79,6 +79,38 @@ describe('แชมป์ซีซัน', () => {
   it('ไม่มีใครได้แต้ม / ไม่มีรอบ / วันที่ซีซันใหม่เริ่มในอนาคต = ไม่มีแชมป์', () => {
     assert.deepEqual(seasonChampions([R('2026-01-05', { a: 'L-', b: '' })], seasons, '2026-12-16'), []);
     assert.deepEqual(seasonChampions([R('2026-01-05', { a: 'W' })], seasons, '2026-01-31'), []);
+  });
+});
+
+describe('newBadgeLine (บรรทัดเหรียญใหม่ในสรุป LINE)', () => {
+  const names = new Map([['a', 'คนเอ'], ['b', 'คนบี'], ['c', 'คนซี']]);
+  const past = (n, people, pairs) => Array.from({ length: n }, (_, i) => ({ id: `r${i}`, ...R(day(i), people, pairs) }));
+  const line = (rounds, people, i = 50, pairs) => newBadgeLine(rounds, { id: 'now', ...R(day(i), people, pairs) }, names);
+
+  it('คืนนี้ถึงระดับพอดี = มี; คืนอื่น = null', () => {
+    assert.equal(line(past(9, { a: '' }), { a: 'L' }), 'เหรียญใหม่: คนเอ (ขาประจำ 10 รอบ)');
+    assert.equal(line(past(8, { a: '' }), { a: 'L' }), null);
+    assert.equal(line(past(10, { a: '' }), { a: 'L' }), null);
+  });
+  it('ได้เหมือนกันรวมชื่อ ได้หลายเหรียญรวมในคนเดียว', () => {
+    assert.equal(line(past(9, { a: '', b: '', c: '' }), { a: 'L', b: 'L', c: 'WWW' }),
+      'เหรียญใหม่: คนซี (ขาประจำ 10 รอบ, คืนไร้พ่าย) · คนบี, คนเอ (ขาประจำ 10 รอบ)');
+  });
+  it('คืนไร้พ่ายขึ้นทุกครั้งที่ทำได้ แม้เคยได้แล้ว', () => {
+    assert.equal(line(past(2, { a: 'WWWD', b: 'WWW' }), { b: 'LWWW', a: 'WWW' }), 'เหรียญใหม่: คนเอ (คืนไร้พ่าย)');
+  });
+  it('ชนะติดกัน / คู่ซี้ มีคำอธิบายหน่วย', () => {
+    assert.equal(line(past(1, { a: 'LWW' }), { a: 'WWWL' }), 'เหรียญใหม่: คนเอ (เครื่องร้อน 5 เกม)');
+    assert.equal(line(past(3, { b: 'WLWLWLWLWLWL', c: 'WLWLWLWLWLWL' }, { 'b|c': 3 }), { b: 'WL', c: 'WL' }, 50, { 'b|c': 1 }),
+      'เหรียญใหม่: คนซี, คนบี (คู่ซี้ 10 เกม)');
+  });
+  it('เปิดสรุปของรอบเก่า: รอบหลังจากนั้นไม่มีผล และรอบเดียวกันในรายการไม่นับซ้ำ', () => {
+    const all = past(20, { a: '' });
+    assert.equal(newBadgeLine(all, all[9], names), 'เหรียญใหม่: คนเอ (ขาประจำ 10 รอบ)');
+    assert.equal(newBadgeLine(all, all[12], names), null);
+  });
+  it('ไม่รู้ชื่อ = ข้าม', () => {
+    assert.equal(line([], { zz: 'WWW' }), null);
   });
 });
 
