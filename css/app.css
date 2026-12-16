@@ -677,9 +677,9 @@ a.owed-row .ico { color: var(--muted); }
   .live .pair { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
   .live .ct:last-child:nth-child(odd) { grid-column: auto; }
   .live .ct:last-child:nth-child(odd) .court-field.empty { height: 272px; }
-  .live > .sheet { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr; gap: 0 28px; }
+  .live > .sheet { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: repeat(5, auto) 1fr; gap: 0 28px; }
   .live > .sheet > * { grid-column: 1; }
-  .live > .sheet > [data-flip="s-queue"] { grid-column: 2; grid-row: 1 / span 5; }
+  .live > .sheet > [data-flip="s-queue"] { grid-column: 2; grid-row: 1 / span 6; }
 }
 
 /* ---------- หน้าแรก / คิวสด / บันทึก QR ---------- */
@@ -742,3 +742,15 @@ body:has(.board) main { flex: 1 1 0; min-height: 0; max-width: none; padding: 0;
   body:has(.board) { height: auto; min-height: 100dvh; overflow: visible; }
   .board-courts { grid-template-columns: repeat(min(var(--cols), 2), minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: 360px; padding: 12px 16px 16px; gap: 14px; }
 }
+
+/* ---------- ทายผลข้างสนาม (js/views/guess.js) ---------- */
+.guess { display: grid; gap: 6px; margin-top: 10px; }
+.guess p, .guess-line { margin: 0; font-size: 0.9rem; line-height: 1.45; text-align: center; }
+.ct > .guess-line { margin-top: 10px; overflow-wrap: anywhere; }
+.guess p span, .guess-line span, .guess-btn span, .bct .board-guess span { display: inline-block; }
+.guess-btn {
+  min-height: 44px; padding: 6px 10px; border: 2px solid var(--on-court); border-radius: 14px; background: transparent; color: #fff;
+  font: inherit; font-size: 0.95rem; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; cursor: pointer;
+}
+.guess-btn.on { background: #fff; border-color: #fff; color: var(--court-deep); }
+.board .board-guess { flex: none; margin-top: 8px; font-size: clamp(0.95rem, min(4.2cqw, 5.4cqh), 1.6rem); line-height: 1.35; text-align: center; }

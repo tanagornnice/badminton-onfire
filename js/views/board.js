@@ -4,7 +4,7 @@ import { errorText } from '../error-text.js';
 import { afterSignIn, setCurrentGroup } from '../state.js';
 import { groupIdOf } from '../groups.js';
 import { h, render, toast } from '../dom.js';
-import { watchSession, watchEntries, watchGames } from '../data.js';
+import { watchSession, watchEntries, watchGames, watchGuesses } from '../data.js';
 import { buildQueue, freeCourts } from '../queue-state.js';
 import { suggestNextGame } from '../pairing.js';
 import { teamQueue } from '../team-queue.js';
@@ -16,6 +16,7 @@ import { createWake } from '../wake.js';
 import { icon } from '../icons.js';
 import { courtField } from './court.js';
 import { storyTeller, storyLine, revengeText } from './story.js';
+import { splitLine } from './guess.js';
 
 const REDRAW_MS = 30_000;   // อัปเดตเวลาที่เล่น
 
@@ -23,6 +24,7 @@ export function boardView(outlet, { sid }) {
   let session;
   let entries = [];
   let games = [];
+  let guesses = null;
   let gotEntries = false;
   let gotGames = false;
   let timer = null;
@@ -55,7 +57,7 @@ export function boardView(outlet, { sid }) {
       field.append(h('div', { class: 'bscore' }, side(0), side(1)));
       field.setAttribute('aria-label', `${field.getAttribute('aria-label')} สกอร์ ${sets.map((s) => s.join('–')).join(', ')}`);
     }
-    return box(formatElapsed(Date.now() - toMillis(game.startedAt)), field, storyLine(stories, game.teamA, game.teamB, name));
+    return box(formatElapsed(Date.now() - toMillis(game.startedAt)), field, storyLine(stories, game.teamA, game.teamB, name), splitLine(guesses, game, 'board-guess'));
   }
 
   /** รายชื่อคนรอเท่าที่พอในบรรทัด แล้วต่อด้วย "และอีก n คน" (เรียกหลังวางบนหน้าแล้ว) */
@@ -121,6 +123,7 @@ export function boardView(outlet, { sid }) {
       }, onError),
       watchEntries(sid, (list) => { entries = list; gotEntries = true; draw(); }, onError),
       watchGames(sid, (list) => { games = list; gotGames = true; draw(); }, onError),
+      watchGuesses(sid, (list) => { guesses = list; draw(); }),
     ];
     return () => stops.forEach((s) => s());
   });

@@ -4,7 +4,7 @@
 // ก๊วนที่ตั้ง payVia = 'khunthong': จ่ายที่บิลขุนทองในกลุ่ม LINE, QR + "ฉันโอนแล้ว" พับไว้, admin มีปุ่มคัดลอกไปสร้างบิล / ติ๊กทั้งรอบ
 // Week 4: สมาชิกกด "ฉันโอนแล้ว" (paidClaimedAt) → admin เห็นป้าย แล้วติ๊กยืนยันเอง
 import { errorText } from '../error-text.js';
-import { db, doc, updateDoc, writeBatch, serverTimestamp } from '../firebase.js';
+import { db, doc, collection, getDocs, updateDoc, writeBatch, serverTimestamp } from '../firebase.js';
 import { afterSignIn, getState, subscribe, setCurrentGroup } from '../state.js';
 import { groupIdOf, canAdminGroup, groupTitle } from '../groups.js';
 import { h, render, toast, attempt, copyText, needNet } from '../dom.js';
@@ -24,6 +24,7 @@ import { icon } from '../icons.js';
 import { closedRounds } from '../my-stats.js';
 import { roundTally, hasTally } from '../tally.js';
 import { newBadgeLine } from '../achievements.js';
+import { bestGuessLine } from '../guesses.js';
 import { loadMyOwed } from '../owed-data.js';
 import { askConfirm, askOwing } from '../dialogs.js';
 import { foldRow } from './page.js';
@@ -46,6 +47,7 @@ export function billView(outlet, { sid }) {
   let myId = null;  // "ฉันคือใคร" ของก๊วนนี้
   const busyIds = new Set();
   let past = null;      // รอบที่ปิดแล้วของก๊วน ใช้หาเหรียญใหม่ (null = กำลังโหลด, [] = โหลดไม่ได้/ยังไม่เตรียมข้อมูล → ไม่มีบรรทัดเหรียญ)
+  let guesses = [];     // คำทายของรอบ (โหลดครั้งเดียวพร้อม past; ไม่ได้ = ไม่มีบรรทัดนักทาย)
   let pastAsked = false;
   let pastOk = false;
   let owed = null;      // ค้างจ่ายจากรอบก่อนของฉัน (โหลดครั้งเดียวต่อการเปิดหน้า)
@@ -64,7 +66,9 @@ export function billView(outlet, { sid }) {
     if (pastAsked || session?.status !== 'closed') return;
     pastAsked = true;
     setTimeout(() => { if (!past) { past = []; draw(); } }, 4000);
-    closedRounds(gid).then(({ rounds, waiting }) => { past = rounds; pastOk = !waiting; draw(); },
+    const loadGuesses = getDocs(collection(db, 'sessions', sid, 'guesses'))
+      .then((snap) => { guesses = snap.docs.map((d) => ({ id: d.id, ...d.data() })); }, (err) => console.warn('โหลดคำทายไม่สำเร็จ:', err));
+    Promise.all([closedRounds(gid), loadGuesses]).then(([{ rounds, waiting }]) => { past = rounds; pastOk = !waiting; draw(); },
       (err) => { console.warn('โหลดเหรียญไม่สำเร็จ:', err); past = []; draw(); });
   }
   function badgeLine(names) {
@@ -231,6 +235,7 @@ export function billView(outlet, { sid }) {
       groupName: getState().config?.groupName, session, entries, url: billUrl(sid),
       results: sessionResultLine(games, names),
       badges: badgeLine(names),
+      guesses: bestGuessLine(guesses, games, names),
       via: payViaOf(getState().config),
     });
   }

@@ -27,6 +27,8 @@ rules_version = '2';
 // โปรไฟล์สมาชิก (อนุมัติ 2026-12-15): members.profile + รูปใหญ่ที่ memberPhotos/{id}
 //  - ใครที่ signed in แก้ได้เฉพาะชื่อที่ active และผูก LINE แล้ว — คุมได้แค่รูปแบบ/ขนาด (ตัวตนเช็คที่ระดับแอป เหมือน lineKey)
 //  - admin ของก๊วนล้างได้
+// ทายผลข้างสนาม (อนุมัติ 2026-12-17): sessions/{sid}/guesses/{memberId} = { picks: {gameId: 'A'|'B'}, last, at }
+//  - คนที่มาแล้วและไม่ได้อยู่ในเกมนั้น ทาย/เปลี่ยนใจได้ 5 นาทีแรกและก่อนมีสกอร์ (ตัวตนเช็คที่ระดับแอป เหมือนการลงชื่อ)
 service cloud.firestore {
   match /databases/{db}/documents {
 
@@ -307,6 +309,29 @@ service cloud.firestore {
           && (request.resource.data.get('winner', null) == resource.data.get('winner', null)
               || (resource.data.get('winner', null) == null && request.resource.data.winner == 'draw'))
         ));
+      }
+
+      // ทายผลข้างสนาม: แก้ได้ทีละเกม (เกมใน last) — เวลาต้องตรงกับ GUESS_MS ใน js/guesses.js
+      match /guesses/{mid} {
+        allow read: if signedIn();
+        allow create, update: if signedIn() && sessionOpen(sid)
+          && shapeOk(request.resource.data, resource == null ? {} : resource.data.picks)
+          && guesserOk(get(/databases/$(db)/documents/sessions/$(sid)/entries/$(mid)).data)
+          && gameOk(get(/databases/$(db)/documents/sessions/$(sid)/games/$(request.resource.data.last)).data);
+        allow delete: if isSessionAdmin(sid);
+
+        function shapeOk(d, before) {
+          return d.keys().hasOnly(['picks', 'last', 'at'])
+            && d.at == request.time && d.last is string && d.picks is map
+            && d.picks[d.last] in ['A', 'B']
+            && d.picks.diff(before).affectedKeys().hasOnly([d.last]);
+        }
+        function guesserOk(e) { return e.status in ['arrived', 'resting'] && e.isGuest == false; }
+        function gameOk(g) {
+          return g.status == 'playing' && g.get('scoreA', null) == null
+            && request.time < g.startedAt + duration.value(5, 'm')
+            && !(mid in g.teamA) && !(mid in g.teamB);
+        }
       }
 
       // ล็อกคอร์ท (Week 2, Q1-A): courtLocks/{courtId} = { gameId: string | null }

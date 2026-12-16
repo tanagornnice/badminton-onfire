@@ -85,7 +85,7 @@ export function khunthongBill(session, entries) {
 }
 
 /** สรุปสำหรับวางใน LINE (spec ข้อ 7) */
-export function formatBillSummary({ groupName, session, entries, url, results = null, badges = null, via = 'promptpay' }) {
+export function formatBillSummary({ groupName, session, entries, url, results = null, badges = null, guesses = null, via = 'promptpay' }) {
   const bill = computeBill(session, entries);
   const unpaid = bill.payers.filter((e) => !e.paid).map((e) => e.name);
   const lines = [
@@ -96,6 +96,7 @@ export function formatBillSummary({ groupName, session, entries, url, results = 
   ];
   if (results) lines.push(`🏆 ${results}`); // ผลเล่นของรอบ (stats.sessionResultLine)
   if (badges) lines.push(`🏅 ${badges}`);   // เหรียญใหม่ของรอบ (achievements.newBadgeLine)
+  if (guesses) lines.push(`🎯 ${guesses}`); // นักทายของรอบ (guesses.bestGuessLine)
   if (via === 'khunthong') {
     if (unpaid.length) lines.push('จ่ายที่บิลขุนทองในกลุ่ม');
     if (url) lines.push(`ดูยอด: ${url}`);

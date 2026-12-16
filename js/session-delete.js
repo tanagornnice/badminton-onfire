@@ -3,7 +3,7 @@
 // รอบปกติ (≤ ~60 docs) จบใน batch เดียว = ลบพร้อมกันทั้งหมดหรือไม่ลบเลย
 import { db, doc, collection, getDocs, writeBatch } from './firebase.js';
 
-const SUBCOLLECTIONS = ['entries', 'games', 'courtLocks'];
+const SUBCOLLECTIONS = ['entries', 'games', 'courtLocks', 'guesses'];
 const BATCH_LIMIT = 450; // Firestore จำกัด 500 ต่อ batch — เผื่อไว้
 
 export class DeleteBlocked extends Error {}

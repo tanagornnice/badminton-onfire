@@ -107,6 +107,10 @@ describe('formatBillSummary (spec ข้อ 7)', () => {
     const text = formatBillSummary({ groupName: 'ก', session, entries, url: 'U', results: 'เล่น 12 เกม · ชนะเยอะสุด: คน3 (5)' });
     assert.deepEqual(text.split('\n').slice(-3), ['ยังไม่จ่าย: คน1, คน2', '🏆 เล่น 12 เกม · ชนะเยอะสุด: คน3 (5)', 'จ่ายผ่าน: U']);
   });
+  it('มีนักทาย → ต่อจากเหรียญ ก่อนลิงก์', () => {
+    const lines = formatBillSummary({ groupName: 'ก', session, entries, url: 'U', badges: 'B', guesses: 'ทายแม่นสุด: คน1 (ถูก 1 จาก 1)' }).split('\n');
+    assert.deepEqual(lines.slice(-3), ['🏅 B', '🎯 ทายแม่นสุด: คน1 (ถูก 1 จาก 1)', 'จ่ายผ่าน: U']);
+  });
   it('มีเหรียญใหม่ → ต่อจากผลเล่น ก่อนลิงก์', () => {
     const text = formatBillSummary({ groupName: 'ก', session, entries, url: 'U', results: 'เล่น 12 เกม', badges: 'เหรียญใหม่: คน3 (คืนไร้พ่าย)' });
     assert.deepEqual(text.split('\n').slice(-3), ['🏆 เล่น 12 เกม', '🏅 เหรียญใหม่: คน3 (คืนไร้พ่าย)', 'จ่ายผ่าน: U']);

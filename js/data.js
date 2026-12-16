@@ -54,6 +54,15 @@ export function watchOpenSessions(gid, cb, onError) {
   );
 }
 
+/** ฟังคำทายของรอบ: cb(guesses[]) — โหลดไม่ได้ก็แค่ไม่มีช่องทาย ไม่รบกวนหน้าหลัก */
+export function watchGuesses(sid, cb) {
+  return onSnapshot(
+    collection(db, 'sessions', sid, 'guesses'),
+    (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data(SNAP) }))),
+    (err) => console.warn('โหลดคำทายไม่สำเร็จ:', err),
+  );
+}
+
 /** ฟัง games ทั้งหมดของรอบ: cb(games[]) */
 export function watchGames(sid, cb, onError) {
   return onSnapshot(

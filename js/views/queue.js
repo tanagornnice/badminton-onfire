@@ -7,7 +7,7 @@ import { groupIdOf, canAdminGroup } from '../groups.js';
 import { h, render, toast, attempt, needNet } from '../dom.js';
 import { outbox } from '../outbox.js';
 import { stamp } from '../offline.js';
-import { watchSession, watchEntries, watchGames, watchMembers } from '../data.js';
+import { watchSession, watchEntries, watchGames, watchMembers, watchGuesses } from '../data.js';
 import { buildQueue, freeCourts } from '../queue-state.js';
 import { suggestNextGame } from '../pairing.js';
 import { endGame, setScore, gameErrorMessage } from '../games.js';
@@ -26,6 +26,7 @@ import { courtField } from './court.js';
 import { personTag } from './avatar.js';
 import { icon } from '../icons.js';
 import { storyTeller, storyLine, revengeText } from './story.js';
+import { guessBox, guessBoard, saveGuess } from './guess.js';
 import { teamQueue, teamOf, MAX_STREAK } from '../team-queue.js';
 import { teamGamesText, playingHolder } from './teams.js';
 
@@ -35,6 +36,7 @@ export function queueView(outlet, { sid }) {
   let session;
   let entries = [];
   let games = [];
+  let guesses = null;       // คำทาย (null = ยังโหลดไม่ได้ → ไม่มีช่องทาย)
   let gotEntries = false;   // ข้อมูลมาครบหรือยัง (ก่อนครบ = ไม่ขยับ)
   let gotGames = false;
   let busy = false;
@@ -156,6 +158,7 @@ export function queueView(outlet, { sid }) {
     };
     const isAdmin = canAdminGroup(getState(), gid);
     const isOpen = session.status === 'open';
+    const me = entries.find((e) => e.id === myId);
     const teamsMode = session.queueMode === 'teams';
     const teams = teamsMode ? (session.teams || []) : [];
     const tq = teamsMode ? teamQueue(teams, q.people, games, freeCourts(session, games)) : null;
@@ -182,6 +185,7 @@ export function queueView(outlet, { sid }) {
         head(c.id, formatElapsed(ms)),
         courtField({ teamA: g.teamA, teamB: g.teamB, nameOf: name, myId }),
         storyLine(stories, g.teamA, g.teamB, name),
+        isOpen ? guessBox({ guesses, game: g, me, nameOf: name, onPick: (side) => saveGuess(sid, myId, g, side) }) : null,
         hd ? holdLine(hd.team, hd.streak) : null,
         liveScoreText(g) ? h('p', { class: 'ct-note' }, h('b', {}, liveScoreText(g))) : null,
         isStaleGame(ms) ? h('p', { class: 'ct-note' }, h('span', { class: 'pill warn' }, [icon('clock'), 'ลืมจบเกม?'])) : null,
@@ -261,6 +265,7 @@ export function queueView(outlet, { sid }) {
         isAdmin && isOpen ? h('a', { class: 'btn secondary block', href: `#/admin/s/${sid}/queue` }, 'จัดคิว') : null),
       h('div', { class: 'sheet' },
         !isOpen ? null : teamsMode ? teamWaiting() : [nextSection(), waiting()],
+        guessBoard(guesses, games, new Map(entries.map((e) => [e.id, e.name])), myId),
         h('div', { 'data-flip': 's-shuttle' }, shuttleCard(session)),
         awakeSwitch(),
         isOpen ? h('a', { class: 'btn secondary board-open', href: `#/s/${encodeURIComponent(sid)}/board` }, 'เปิดจอข้างสนาม') : null,
@@ -290,6 +295,7 @@ export function queueView(outlet, { sid }) {
       }, onError),
       watchEntries(sid, (list) => { entries = list; gotEntries = true; draw(); }, onError),
       watchGames(sid, (list) => { games = list; gotGames = true; draw(); }, onError),
+      watchGuesses(sid, (list) => { guesses = list; draw(); }),
     ];
     const timer = setInterval(draw, 30000); // อัปเดตเวลา
     const stopState = subscribe(() => draw()); // สิทธิ์ admin มาทีหลังได้

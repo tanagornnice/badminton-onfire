@@ -1020,3 +1020,61 @@ describe('ตัวนับลูกขนไก่ (2026-12-14)', () => {
     await assertSucceeds(updateDoc(doc(owner(), 'sessions/s1'), { shuttlesUsed: 5 }));
   });
 });
+
+describe('ทายผลข้างสนาม (guesses)', () => {
+  const ago = (min) => Timestamp.fromMillis(Date.now() - min * 60_000);
+  const game = (over = {}) => ({
+    court: 1, teamA: ['p1', 'p2'], teamB: ['p3', 'p4'], status: 'playing', startedAt: ago(1), endedAt: null, endedBy: null, ...over,
+  });
+  const seedGuess = () => seed(async (db) => {
+    await setDoc(doc(db, 'sessions/s1/games/now'), game());
+    await setDoc(doc(db, 'sessions/s1/games/now2'), game({ court: 2 }));
+    await setDoc(doc(db, 'sessions/s1/games/late'), game({ startedAt: ago(6) }));
+    await setDoc(doc(db, 'sessions/s1/games/scored'), game({ scoreA: 21, scoreB: 5 }));
+    await setDoc(doc(db, 'sessions/s1/games/over'), game({ status: 'done', endedAt: PAST }));
+    await setDoc(doc(db, 'sessions/s2/games/now'), game());
+    await setDoc(doc(db, 'sessions/s2/entries/a1'), existingEntry({ name: 'a1', status: 'arrived', arrivedAt: PAST }));
+    await setDoc(doc(db, 'sessions/s1/entries/guest_1'), existingEntry({ name: 'แขก', isGuest: true, status: 'arrived', arrivedAt: PAST }));
+    await setDoc(doc(db, 'sessions/s1/guesses/r1'), { picks: { over: 'A', late: 'A', now2: 'A' }, last: 'now2', at: PAST });
+  });
+  beforeEach(async () => { await testEnv.clearFirestore(); await seedGuess(); });
+  const pick = (db, mid, gid, side, { sid = 's1', ...over } = {}) => setDoc(doc(db, `sessions/${sid}/guesses/${mid}`),
+    { picks: { [gid]: side }, last: gid, at: serverTimestamp(), ...over }, { merge: true });
+
+  it('คนที่มาแล้ว/พักอยู่ ทายได้ เปลี่ยนใจได้ ทายเกมอื่นต่อได้', async () => {
+    await assertSucceeds(pick(anon(), 'a1', 'now', 'A'));
+    await assertSucceeds(pick(anon(), 'a1', 'now', 'B'));
+    await assertSucceeds(pick(anon(), 'a1', 'now2', 'A'));
+    await assertSucceeds(pick(anon(), 'r1', 'now', 'B'));
+    const snap = await getDoc(doc(anon(), 'sessions/s1/guesses/a1'));
+    assert.deepEqual(snap.data().picks, { now: 'B', now2: 'A' });
+  });
+  it('เกิน 5 นาที / มีสกอร์แล้ว / จบแล้ว / ไม่มีเกมนี้ → ไม่ได้', async () => {
+    for (const gid of ['late', 'scored', 'over', 'none']) await assertFails(pick(anon(), 'a1', gid, 'A'));
+  });
+  it('คนในเกม / แขก / ยังไม่มา / กลับแล้ว / ยกเลิก / ไม่อยู่ในรอบ → ไม่ได้', async () => {
+    for (const mid of ['p1', 'p4', 'guest_1', 'm2', 'l1', 'c1', 'm1']) await assertFails(pick(anon(), mid, 'now', 'A'));
+  });
+  it('รอบปิดแล้ว / ไม่ได้ sign in → ไม่ได้', async () => {
+    await assertFails(pick(anon(), 'a1', 'now', 'A', { sid: 's2' }));
+    await assertFails(pick(noAuth(), 'a1', 'now', 'A'));
+  });
+  it('ค่าผิดรูปแบบ → ไม่ได้', async () => {
+    await assertFails(pick(anon(), 'a1', 'now', 'draw'));
+    await assertFails(pick(anon(), 'a1', 'now', 'A', { at: PAST }));
+    await assertFails(pick(anon(), 'a1', 'now', 'A', { extra: 1 }));
+    await assertFails(pick(anon(), 'a1', 'now', 'A', { last: 'now2' }));
+    await assertFails(setDoc(doc(anon(), 'sessions/s1/guesses/a1'), { picks: 'A', last: 'now', at: serverTimestamp() }));
+  });
+  it('แก้คำทายเกมอื่นพ่วง / ลบคำทายเก่า → ไม่ได้', async () => {
+    await assertFails(pick(anon(), 'r1', 'now', 'A', { picks: { now: 'A', over: 'B' } }));
+    await assertFails(pick(anon(), 'a1', 'now', 'A', { picks: { now: 'A', over: 'B' } }));
+    await assertFails(setDoc(doc(anon(), 'sessions/s1/guesses/r1'), { picks: { now: 'A' }, last: 'now', at: serverTimestamp() }));
+    await assertFails(deleteDoc(doc(anon(), 'sessions/s1/guesses/r1')));
+  });
+  it('อ่านได้เมื่อ sign in; admin ลบได้ (ตอนลบรอบ)', async () => {
+    await assertSucceeds(getDoc(doc(anon(), 'sessions/s1/guesses/r1')));
+    await assertFails(getDoc(doc(noAuth(), 'sessions/s1/guesses/r1')));
+    await assertSucceeds(deleteDoc(doc(owner(), 'sessions/s1/guesses/r1')));
+  });
+});
