@@ -2,6 +2,7 @@
 import { h } from '../dom.js';
 import { parseSets, gameWinner, gameResult, hasSet2, SCORE_MAX } from '../stats.js';
 import { toMillis } from '../roster.js';
+import { rollInput, openModal, closeModal } from '../motion.js';
 
 /**
  * กล่องกรอกสกอร์แบบป้ายคะแนน (ธีมคอร์ทแบด ขั้น 4): เริ่ม 0–0, กด +/− หรือแตะตัวเลขเพื่อพิมพ์
@@ -76,10 +77,15 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, requireWi
         class: 'score-num', 'aria-label': `แต้ม ${teamLabel}${suffix}`, value: String(value ?? 0),
         onfocus: (e) => e.target.select(), oninput: () => refresh(),
       });
-      const step = (d) => { input.value = String(clamp(num(input) + d)); refresh(); };
+      const step = (d) => {
+        const was = num(input);
+        input.value = String(clamp(was + d));
+        rollInput(input, was, num(input));
+        refresh();
+      };
       const sideEl = h('div', { class: 'score-side' },
         h('span', { class: 'score-team', title: teamLabel }, teamLabel),
-        input,
+        h('div', { class: 'score-cell' }, input),
         h('div', { class: 'score-steps' },
           h('button', { class: 'btn secondary', type: 'button', 'aria-label': `ลดแต้ม ${teamLabel}${suffix}`, onclick: () => step(-1) }, '−'),
           h('button', { class: 'btn', type: 'button', 'aria-label': `เพิ่มแต้ม ${teamLabel}${suffix}`, onclick: () => step(1) }, '+')));
@@ -139,7 +145,7 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, requireWi
       }
       // ทุกโหมด: 2 เซ็ตเสมอ → winner 'draw' (rules ยอมรับเฉพาะ 1–1); นอกนั้นเหมือนเดิม
       result = { score: r.score, winner: requireWinner ? winner : (res === 'draw' ? 'draw' : null) };
-      dialog.close();
+      closeModal(dialog);
     };
 
     const dialog = h('dialog', { class: 'text-dialog score-dialog' },
@@ -155,16 +161,14 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, requireWi
           h('div', { class: 'row' }, pickA, pickB)) : null,
         err,
         h('div', { class: 'row score-actions' },
-          h('button', { class: 'btn secondary', type: 'button', onclick: () => dialog.close() }, 'ยกเลิก'),
+          h('button', { class: 'btn secondary', type: 'button', onclick: () => closeModal(dialog) }, 'ยกเลิก'),
           // โฟกัสแรกที่ปุ่มยืนยัน — ไม่ให้คีย์บอร์ดมือถือเด้งขึ้นทันทีที่เปิด
           h('button', { class: 'btn grow', type: 'submit', autofocus: true }, okLabel))),
     );
     refresh();
-    const cancel = () => dialog.close();   // เปลี่ยนหน้า = ยกเลิก (เหมือน js/dialogs.js)
+    const cancel = () => closeModal(dialog);   // เปลี่ยนหน้า = ยกเลิก (เหมือน js/dialogs.js)
     window.addEventListener('hashchange', cancel);
-    dialog.addEventListener('close', () => { window.removeEventListener('hashchange', cancel); dialog.remove(); resolve(result); });
-    document.body.append(dialog);
-    dialog.showModal();
+    openModal(dialog, () => { window.removeEventListener('hashchange', cancel); resolve(result); });
   });
 }
 

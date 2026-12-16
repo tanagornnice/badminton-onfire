@@ -8,6 +8,7 @@ import { tabState, LAST_SID_KEY } from './tabbar.js';
 import { roundLine, manageHref, currentRound, onRoundChange } from './header.js';
 import { icon } from './icons.js';
 import { h, render } from './dom.js';
+import { slidePill, startFolds } from './motion.js';
 import { homeView, groupsView, groupHomeView } from './views/home.js';
 import { statusView } from './views/status.js';
 import { sessionView } from './views/session.js';
@@ -68,11 +69,13 @@ function drawTabbar() {
   if (t.sid && t.sid !== lastSid) {
     try { localStorage.setItem(LAST_SID_KEY, t.sid); } catch { /* ไม่เป็นไร */ }
   }
-  tabbar.hidden = !t.visible;
-  document.body.classList.toggle('has-tabbar', t.visible);
-  render(tabbar, t.items.map((it) => h('a', {
-    class: `tab${it.active ? ' on' : ''}`, href: it.href, 'aria-current': it.active ? 'page' : null,
-  }, icon(it.icon), h('span', {}, it.label))));
+  slidePill(tabbar, () => {
+    tabbar.hidden = !t.visible;
+    document.body.classList.toggle('has-tabbar', t.visible);
+    render(tabbar, t.items.map((it) => h('a', {
+      class: `tab${it.active ? ' on' : ''}`, href: it.href, 'aria-current': it.active ? 'page' : null,
+    }, icon(it.icon), h('span', {}, it.label))));
+  });
 }
 window.addEventListener('hashchange', drawTabbar);
 drawTabbar();
@@ -113,6 +116,7 @@ setNotFound((outlet) => {
   );
 });
 
+startFolds();
 startAppState();
 startRouter(document.getElementById('app'));
 

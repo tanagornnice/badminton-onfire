@@ -15,6 +15,7 @@ import { qrSvg } from '../qr.js';
 import { getMyMemberId } from '../me.js';
 import { payBar } from '../my-bar.js';
 import { mebar } from './mebar.js';
+import { createBarMotion } from '../motion.js';
 import { showTextDialog, shareLineButton } from './announce.js';
 import { icon } from '../icons.js';
 import { loadMyOwed } from '../owed-data.js';
@@ -67,6 +68,8 @@ export function billView(outlet, { sid }) {
   }
 
   const el = h('div');
+  const barMotion = createBarMotion();
+  let entriesReady = false;
   render(outlet, el);
 
   // QR วาดใหม่เฉพาะตอนยอด/เบอร์เปลี่ยน (ไม่ต้องสร้างทุก snapshot)
@@ -172,6 +175,7 @@ export function billView(outlet, { sid }) {
           : h('span', { class: `pill small ${e.paid ? 'ok' : claimed(e) ? 'info' : 'warn'}` }, e.paid ? 'จ่ายแล้ว' : claimed(e) ? 'แจ้งโอนแล้ว' : 'ค้าง')))),
     );
 
+    const bar = payBar(me);
     render(el,
       h('div', { class: 'band' },
         h('h1', { class: 'sr-only' }, 'จ่ายเงิน'),
@@ -187,7 +191,8 @@ export function billView(outlet, { sid }) {
           shareLineButton(summaryText),
           h('button', { class: 'btn small secondary', type: 'button', onclick: copySummary }, [icon('copy'), 'คัดลอกสรุป'])),
         isAdmin ? h('a', { class: 'btn small secondary block', href: `#/admin/s/${sid}` }, 'จัดการรอบ') : null),
-      mebar(payBar(me), { disabled: claimBusy, onAct: (action) => setClaim(me, action === 'claim') }));
+      mebar(bar, { disabled: claimBusy, onAct: (action) => setClaim(me, action === 'claim') }));
+    barMotion(el, bar, entriesReady);
   }
   draw();
 
@@ -199,10 +204,13 @@ export function billView(outlet, { sid }) {
         if (s) { gid = groupIdOf(s); myId = getMyMemberId(gid); setCurrentGroup(gid); loadOwed(); }
         draw();
       }, onError),
-      watchEntries(sid, (list) => { entries = list; draw(); }, onError),
+      watchEntries(sid, (list) => { entries = list; entriesReady = true; draw(); }, onError),
       watchGames(sid, (list) => { games = list; }, onError), // ไม่ต้องวาดใหม่ — ใช้ตอนกดส่ง/คัดลอก
       subscribe(() => draw()), // config (เบอร์/ชื่อก๊วน) + สิทธิ์ admin มาทีหลังได้
     ];
+    const onShow = () => { if (!document.hidden) draw(); };   // กลับมาเปิดจอ → เล่นสิ่งที่เปลี่ยนไประหว่างนั้น
+    document.addEventListener('visibilitychange', onShow);
+    stops.push(() => document.removeEventListener('visibilitychange', onShow));
     return () => stops.forEach((s) => s());
   });
 }

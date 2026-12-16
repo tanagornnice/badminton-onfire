@@ -20,6 +20,7 @@ import { resolveMe, lineStep } from '../line-key.js';
 import { courtCount } from '../line-text.js';
 import { signupList } from './roster.js';
 import { mebar, askRest } from './mebar.js';
+import { createBarMotion, createNumberMotion, createRowMotion, calm } from '../motion.js';
 import { welcomeView } from './welcome.js';
 import { copyAnnouncementButton, shareAnnouncementButton } from './announce.js';
 
@@ -30,6 +31,7 @@ export function sessionView(outlet, { sid }) {
   let entries = [];
   let entriesReady = false;
   let games = [];
+  let gamesReady = false;
   let members = null;    // null = กำลังโหลด (สมาชิกทุกก๊วน — ใช้ผ่าน groupMembers())
   let gid = null;        // ก๊วนของรอบนี้ (รู้หลังโหลด session)
   let myId = null;       // "ฉันคือใคร" ของก๊วนนี้ (จำแยกต่อก๊วน)
@@ -56,6 +58,13 @@ export function sessionView(outlet, { sid }) {
   const sheetEl = h('div', { class: 'sheet' }, meEl, shareEl, rosterEl);
   const barEl = h('div');
   render(outlet, headerEl, sheetEl, barEl);
+  const barMotion = createBarMotion();
+  const countMotion = createNumberMotion();
+  let signedHere = false;   // ฉันกดลงชื่อจากเครื่องนี้ → พาไปดูแถวของตัวเอง
+  const rowMotion = createRowMotion((row) => {
+    if (signedHere) row.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+    signedHere = false;
+  });
 
   // ---------- เลือกชื่อ ----------
   const search = h('input', {
@@ -205,6 +214,7 @@ export function sessionView(outlet, { sid }) {
     if (error) return toast(error, 'error');
     const note = noteInput.value.trim();
     const ref = doc(db, 'sessions', sid, 'entries', me.id);
+    signedHere = true;
     run(() => (entry
       // เคยลงแล้วยกเลิก → ลงใหม่ต่อท้าย (rules บังคับ signedAt = เวลา server)
       ? updateDoc(ref, { status: 'signed', signedAt: serverTimestamp(), note })
@@ -212,7 +222,7 @@ export function sessionView(outlet, { sid }) {
           name: me.name, level: me.level, isGuest: false, status: 'signed', note,
           signedAt: serverTimestamp(), arrivedAt: null, gameOffset: 0, waitSince: null, paid: false,
         })), 'ลงชื่อแล้ว')
-      .then((ok) => { if (ok) noteInput.value = ''; });
+      .then((ok) => { if (ok) noteInput.value = ''; else signedHere = false; });
   }
 
   async function cancel(me) {
@@ -293,18 +303,23 @@ export function sessionView(outlet, { sid }) {
     if (session === undefined) return render(headerEl, h('p', { class: 'muted center' }, 'กำลังโหลด…'));
     if (session === null) return render(headerEl, h('div', { class: 'card center' }, h('p', {}, 'ไม่พบรอบนี้'), h('a', { href: '#/', class: 'btn secondary' }, 'กลับหน้าแรก')));
     const { big, text } = rosterLead(session, entriesReady ? entries : null);
+    const [count, seats] = big.split('/');
+    const countEl = h('span', {}, count);
     render(headerEl, h('div', { class: 'band' },
       h('h1', { class: 'sr-only' }, 'ลงชื่อ'),
-      h('div', { class: 'band-big' }, big),
+      h('div', { class: 'band-big' }, countEl, `/${seats}`),
       h('p', {}, text),
       h('p', { class: 'band-sub' }, `${session.venue} · ${courtCount(session).text}`)));
+    countMotion(countEl, entriesReady ? Number(count) : null);
   }
   function drawBar() {
     const me = !picking && !binding && (line === 'off' || line === 'ready') && entriesReady
       ? groupMembers()?.find((m) => m.id === myId && m.active) : null;
-    render(barEl, session && me ? mebar(signBar({ me, entries, games, session }), {
+    const bar = session && me ? signBar({ me, entries, games, session }) : null;
+    render(barEl, bar ? mebar(bar, {
       disabled: busy, onAct: (action) => act(action, me, entries.find((e) => e.id === me.id)),
     }) : null);
+    barMotion(barEl, bar, entriesReady && gamesReady && members != null);
   }
   function drawMe() {
     sheetEl.hidden = !session;
@@ -328,6 +343,7 @@ export function sessionView(outlet, { sid }) {
   function drawRoster() {
     if (!session || !entriesReady) return render(rosterEl);
     render(rosterEl, signupList(entries, session.capacity, { myId, members: new Map((members ?? []).map((m) => [m.id, m])) }));
+    rowMotion(rosterEl, { id: myId, listed: Boolean(rosterEl.querySelector('.roster-row.me')) });
   }
   function drawAll() { drawHeader(); drawMe(); drawRoster(); }
   drawAll();
@@ -351,12 +367,15 @@ export function sessionView(outlet, { sid }) {
         reconcile();
       }, onError),
       watchEntries(sid, (list) => { entries = list; entriesReady = true; drawAll(); }, onError),
-      watchGames(sid, (list) => { games = list; drawMe(); }, onError),
+      watchGames(sid, (list) => { games = list; gamesReady = true; drawMe(); }, onError),
       onSnapshot(collection(db, 'members'),
         (snap) => { members = snap.docs.map((d) => ({ id: d.id, ...d.data() })); drawMe(); drawRoster(); reconcile(); }, onError),
     ];
     window.addEventListener('pageshow', onPageShow);
     stops.push(() => window.removeEventListener('pageshow', onPageShow));
+    const onShow = () => { if (!document.hidden) drawAll(); };   // กลับมาเปิดจอ → เล่นสิ่งที่เปลี่ยนไประหว่างนั้น
+    document.addEventListener('visibilitychange', onShow);
+    stops.push(() => document.removeEventListener('visibilitychange', onShow));
     if (line === 'pending') startLine();
     return () => stops.forEach((stop) => stop());
   });

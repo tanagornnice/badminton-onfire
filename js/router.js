@@ -1,6 +1,8 @@
 // hash router แบบง่าย: route('/s/:sid', view)
 // view(outlet, params) วาดลงใน outlet และคืนฟังก์ชัน cleanup (เช่น ยกเลิก onSnapshot) ได้
 
+import { pageIn } from './motion.js';
+
 const routes = [];
 let notFound = null;
 let cleanup = null;
@@ -43,6 +45,6 @@ function renderRoute() {
 
 export function startRouter(outlet) {
   outletEl = outlet;
-  window.addEventListener('hashchange', renderRoute);
+  window.addEventListener('hashchange', () => { renderRoute(); pageIn(outlet); });
   renderRoute();
 }

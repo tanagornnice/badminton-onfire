@@ -3,6 +3,7 @@ import { h, attempt } from '../dom.js';
 import { icon } from '../icons.js';
 import { shuttleCount, canDecrement, canIncrement, shuttleLastText } from '../shuttle.js';
 import { bumpShuttle } from '../shuttle-data.js';
+import { createNumberMotion } from '../motion.js';
 
 /**
  * @param {string} sid
@@ -11,6 +12,7 @@ import { bumpShuttle } from '../shuttle-data.js';
  * @returns {(session) => HTMLElement}
  */
 export function createShuttleCard(sid, who, redraw) {
+  const countMotion = createNumberMotion();
   let busy = false; // กันกดเบิ้ล (นิ้วแตะซ้ำ) ช่วงสั้น ๆ เท่านั้น
   const bump = (delta) => {
     if (busy) return;
@@ -24,9 +26,11 @@ export function createShuttleCard(sid, who, redraw) {
     const n = shuttleCount(session);
     const open = session.status === 'open';
     const last = shuttleLastText(session.shuttleLast);
+    const num = h('span', { class: 'shuttle-num' }, String(n));
+    queueMicrotask(() => { if (num.isConnected) countMotion(num, n); });   // หลังหน้าแปะการ์ดลงจอแล้ว
     return h('div', { class: 'card shuttle-card' },
       h('div', { class: 'row between' },
-        h('h2', { class: 'shuttle-title', 'aria-live': 'polite' }, 'ลูกที่ใช้ไป ', h('span', { class: 'shuttle-num' }, String(n)), ' ลูก'),
+        h('h2', { class: 'shuttle-title', 'aria-live': 'polite' }, 'ลูกที่ใช้ไป ', num, ' ลูก'),
         open ? h('div', { class: 'row shuttle-btns' },
           h('button', {
             class: 'btn secondary', type: 'button', 'aria-label': 'ลด 1 ลูก',

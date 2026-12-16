@@ -3,6 +3,7 @@ import { h, toast, copyText } from '../dom.js';
 import { shareToLine } from '../line-share.js';
 import { formatAnnouncement } from '../line-text.js';
 import { icon } from '../icons.js';
+import { openModal, closeModal } from '../motion.js';
 
 /** คัดลอกอัตโนมัติไม่ได้ → แสดงข้อความในกล่องให้กดค้างคัดลอกเอง (ขึ้นบรรทัดใหม่ครบ) */
 export function showTextDialog(text) {
@@ -11,11 +12,9 @@ export function showTextDialog(text) {
   const dialog = h('dialog', { class: 'text-dialog' },
     h('p', { style: 'margin-top:0' }, 'คัดลอกอัตโนมัติไม่ได้ — กดค้างที่ข้อความแล้วเลือก "คัดลอก"'),
     ta,
-    h('button', { class: 'btn', type: 'button', onclick: () => dialog.close() }, 'ปิด'),
+    h('button', { class: 'btn', type: 'button', onclick: () => closeModal(dialog) }, 'ปิด'),
   );
-  dialog.addEventListener('close', () => dialog.remove());
-  document.body.append(dialog);
-  dialog.showModal();
+  openModal(dialog);
   ta.select();
 }
 

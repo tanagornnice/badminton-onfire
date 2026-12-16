@@ -18,7 +18,7 @@ export function mebar(bar, { disabled = false, onAct }) {
   if (!bar) return null;
   const [ic, label] = BTN[bar.action] || [];
   return h('section', { class: 'mebar', 'aria-label': 'สถานะของฉัน' },
-    bar.big ? h('span', { class: 'mebar-big' }, h('span', { class: 'sr-only' }, 'ลำดับ '), bar.big) : null,
+    bar.big ? h('span', { class: 'mebar-big' }, h('span', { class: 'sr-only' }, 'ลำดับ '), h('span', { class: 'mebar-num' }, bar.big)) : null,
     h('div', { class: 'grow' }, h('strong', {}, bar.title), h('span', {}, bar.sub)),
     label ? h('button', { class: 'btn', type: 'button', disabled, onclick: () => onAct(bar.action) }, ic ? icon(ic) : null, label) : null);
 }

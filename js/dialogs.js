@@ -2,21 +2,20 @@
 // (ใน LINE in-app browser ตัวเดิมขึ้นชื่อโดเมนเป็นหัว และหน้าตาไม่เข้ากับแอป)
 // Esc / แตะนอกกล่อง / ปุ่มยกเลิก = ยกเลิก
 import { h } from './dom.js';
+import { openModal, closeModal } from './motion.js';
 
 /** เปิด <dialog> แล้วคืน Promise ของผลตอนปิด */
 function openDialog(build) {
   return new Promise((resolve) => {
     let result;
-    const done = (value) => { result = value; dialog.close(); };
-    const dialog = h('dialog', { class: 'text-dialog app-dialog' }, build(done, () => dialog.close()));
+    const close = () => closeModal(dialog);
+    const done = (value) => { if (dialog.open) { result = value; close(); } };
+    const dialog = h('dialog', { class: 'text-dialog app-dialog' }, build(done, close));
     // แตะพื้นหลัง (นอกกล่อง) = ยกเลิก
-    dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+    dialog.addEventListener('click', (e) => { if (e.target === dialog) close(); });
     // เปลี่ยนหน้า (เช่น กดย้อนกลับ) = ยกเลิก — กล่องของหน้าเก่าต้องไม่ค้างทับหน้าใหม่
-    const cancel = () => dialog.close();
-    window.addEventListener('hashchange', cancel);
-    dialog.addEventListener('close', () => { window.removeEventListener('hashchange', cancel); dialog.remove(); resolve(result); });
-    document.body.append(dialog);
-    dialog.showModal();
+    window.addEventListener('hashchange', close);
+    openModal(dialog, () => { window.removeEventListener('hashchange', close); resolve(result); });
   });
 }
 

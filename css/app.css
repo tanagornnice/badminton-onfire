@@ -247,7 +247,8 @@ a.person:hover .name { text-decoration: underline; }
 .fold-row > summary { cursor: pointer; list-style: none; }
 .fold-row > summary::-webkit-details-marker { display: none; }
 .fold-row > summary > .ico:last-child { transition: transform 150ms ease; }
-.fold-row[open] > summary > .ico:last-child { transform: rotate(90deg); }
+.fold-row[open]:not(.closing) > summary > .ico:last-child { transform: rotate(90deg); }
+.folding { overflow: hidden; overflow: visible clip; }
 .fold-body { padding: 4px 0 18px; }
 .fold-body .card { border: 0; border-radius: 0; padding: 0; margin: 0; }
 .profile-form textarea { min-height: 76px; }
@@ -262,7 +263,12 @@ a.person:hover .name { text-decoration: underline; }
 .name-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
 .name-grid .btn { border-radius: var(--radius-sm); padding: 6px 10px; }
 .text-dialog { width: min(92vw, 480px); border: 0; border-radius: 24px; padding: 20px; box-shadow: 0 24px 60px rgba(8, 40, 20, 0.3); }
-.text-dialog::backdrop { background: rgba(8, 32, 18, 0.5); }
+.text-dialog::backdrop { background: rgba(8, 32, 18, 0.5); animation: scrim-in 200ms ease-out; }
+@keyframes scrim-in { from { opacity: 0; } }
+/* กล่องที่ปิดแล้ว กำลังเล่นภาพออก (closeModal ใน js/motion.js) */
+.dialog-scrim { position: fixed; inset: 0; z-index: 60; background: rgba(8, 32, 18, 0.5); pointer-events: none; }
+.dialog-out { display: block; position: fixed; inset: 0; z-index: 61; height: fit-content; pointer-events: none; }
+:where(.dialog-out) { max-height: calc(100% - 6px - 2em); overflow: auto; }
 .text-dialog textarea { margin-bottom: 12px; }
 .app-dialog-title { display: block; font-size: 1.15rem; color: var(--court-ink); }
 .app-dialog-body { margin: 0; color: var(--muted); white-space: pre-line; }
@@ -335,7 +341,7 @@ textarea { min-height: 120px; resize: vertical; line-height: 1.45; }
 details.card > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
 details.card > summary::-webkit-details-marker { display: none; }
 details.card > summary::before { content: '›'; display: inline-block; width: 1em; font-size: 1.3rem; color: var(--court); transition: transform 150ms ease; }
-details.card[open] > summary::before { transform: rotate(90deg); }
+details.card[open]:not(.closing) > summary::before { transform: rotate(90deg); }
 .history-row .row { flex-wrap: nowrap; }
 
 /* ไอคอน SVG (js/icons.js) — แทน emoji */
@@ -453,6 +459,20 @@ button.court-pick:hover { background: var(--court-soft); }
   background: var(--me); color: var(--me-ink);
 }
 .mebar-big { font-size: 2.5rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.mebar { overflow: hidden; }
+/* ---- การเคลื่อนไหว (js/motion.js) ---- */
+.mebar-old { position: absolute; inset: 0; display: flex; align-items: center; gap: 12px; padding: inherit; pointer-events: none; }
+.roll { position: relative; display: inline-block; clip-path: inset(0); }
+.roll > * { display: inline-block; }
+.roll > .roll-old { position: absolute; inset: 0; }
+.score-cell { position: relative; display: grid; justify-items: center; width: 100%; }
+.score-cell:has(.score-roll) .score-num { color: transparent; }
+.score-roll { position: absolute; inset: 0; display: grid; place-content: center; font-size: 4.5rem; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; text-align: center; pointer-events: none; }
+.score-dialog.two .score-roll { font-size: 3rem; }
+#queue-list { position: relative; }
+#queue-list > .row-out { position: absolute; left: 0; right: 0; border-bottom: 0; pointer-events: none; }
+.ring { position: absolute; z-index: 2; inset: -5px; width: calc(100% + 10px); height: calc(100% + 10px); overflow: visible; pointer-events: none; }
+.ring rect { fill: none; stroke: var(--me); stroke-width: 5; stroke-dasharray: 1; }
 .mebar .grow > * { display: block; line-height: 1.35; }
 .mebar .grow > strong { font-size: 1.05rem; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .mebar .grow > span { font-size: 0.875rem; overflow-wrap: anywhere; }
@@ -506,10 +526,12 @@ body.has-tabbar:has(.mebar) #toasts { bottom: calc(150px + env(safe-area-inset-b
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   min-height: 56px; border-radius: 14px; color: #cdeeda; text-decoration: none; font-size: 0.82rem; font-weight: 600; line-height: 1.4;
 }
-.tabbar .tab .ico { box-sizing: border-box; width: 48px; height: 30px; padding: 3px 12px; margin: 0; border-radius: 999px; transition: background-color 150ms ease; }
+.tabbar .tab .ico { box-sizing: border-box; width: 48px; height: 30px; padding: 3px 12px; margin: 0; border-radius: 999px; }
 .tabbar .tab:hover { color: #fff; }
 .tabbar .tab.on { color: #fff; }
 .tabbar .tab.on .ico { background: var(--court); }
+.tabbar.sliding .tab.on .ico { background: none; }
+.tab-pill { position: absolute; z-index: -1; width: 48px; height: 30px; border-radius: 999px; background: var(--court); }
 .tabbar :focus-visible { outline-offset: -3px; }
 body.has-tabbar { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
 body.has-tabbar #toasts { bottom: calc(82px + env(safe-area-inset-bottom)); }

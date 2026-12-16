@@ -1,5 +1,7 @@
 // ตัวช่วยสร้าง DOM — ใช้ textContent เสมอ (ห้าม innerHTML กับข้อมูลจากผู้ใช้ เช่น ชื่อ/หมายเหตุ)
 
+import { anim, calm } from './motion.js';
+
 /**
  * h('button', { class: 'btn', onclick: fn }, 'ข้อความ', childNode)
  * props: class, style (string), on<event> (function), dataset (object), อื่น ๆ → attribute/property
@@ -34,7 +36,10 @@ export function toast(message, type = 'ok') {
   }
   const item = h('div', { class: `toast ${type}` }, message);
   box.append(item);
-  setTimeout(() => item.remove(), type === 'error' ? 5000 : 2500);
+  anim(item, calm() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(20px)' }, { opacity: 1, transform: 'none' }], 240);
+  setTimeout(() => {
+    anim(item, [{ opacity: 1 }, { opacity: 0 }], 150, { fill: 'both', easing: 'ease-in' }).finished.finally(() => item.remove());
+  }, type === 'error' ? 5000 : 2500);
 }
 
 /** รัน async action พร้อมจัดการ error → toast; คืน true ถ้าสำเร็จ */
