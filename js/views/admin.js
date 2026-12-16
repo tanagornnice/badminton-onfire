@@ -17,6 +17,7 @@ import { formatBaht, payViaOf } from '../cost.js';
 import { shareLineButton } from './announce.js';
 import { repeatButton } from './repeat.js';
 import { monthSummaryRow } from './month-summary.js';
+import { statsResetRow } from './stats-reset.js';
 import { icon } from '../icons.js';
 import { deleteGroup, countGroupData } from '../group-delete.js';
 import { DeleteBlocked } from '../session-delete.js';
@@ -174,6 +175,7 @@ export function adminGroupView(outlet, { gid }) {
   }
   const owedEl = foldRow('wallet', 'ยอดค้างจ่าย', '10 รอบล่าสุด', owedBody);
   owedEl.details.addEventListener('toggle', () => { if (owedEl.details.open && owedRows == null) loadOwed(); });
+  const resetRow = statsResetRow(() => groupRef(gid));
   const page = h('div', {},
     pageBand(['#/admin', 'ก๊วนทั้งหมด'], 'จัดการก๊วน', null,
       h('a', { class: 'btn block', href: `#/admin/g/${gid}/session/new` }, '+ เปิดรอบใหม่'),
@@ -187,6 +189,7 @@ export function adminGroupView(outlet, { gid }) {
         owedEl,
         monthSummaryRow(gid, groupNameOf),
         linkRow('chart', 'สถิติของก๊วน', `#/g/${gid}/stats`),
+        resetRow,
         foldRow('edit', 'ตั้งค่าก๊วน', 'ชื่อ วิธีเก็บเงิน PromptPay จำนวนคนต่อรอบ', h('form', { class: 'stack', onsubmit: save },
           h('label', { class: 'field' }, h('span', {}, 'ชื่อก๊วน'), groupName),
           h('label', { class: 'field' }, h('span', {}, 'เก็บเงินผ่าน'), payVia),
@@ -214,6 +217,7 @@ export function adminGroupView(outlet, { gid }) {
              'ลบก๊วนนี้พร้อมรอบ / สมาชิก / สถิติทั้งหมดของก๊วน และเอาออกจาก co-admin ที่ดูแล · กู้คืนไม่ได้'),
            deleteBtn)]
       : null);
+    resetRow.sync(group);
     if (filledFor !== gid) {
       filledFor = gid;
       groupName.value = group.groupName || '';

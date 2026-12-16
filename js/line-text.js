@@ -15,6 +15,12 @@ export function formatThaiDate(ymd) {
   return `${TH_WEEKDAY[weekday]} ${d} ${TH_MONTH[m - 1]}`;
 }
 
+/** '2026-12-16' → '16 ธ.ค. 2569' */
+export function thaiDateYear(ymd) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return `${d} ${TH_MONTH[m - 1]} ${y + 543}`;
+}
+
 /** '17:00' → '17.00' */
 export const formatTime = (hhmm) => String(hhmm).replace(':', '.');
 

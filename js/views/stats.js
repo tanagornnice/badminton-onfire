@@ -6,11 +6,12 @@
 // สถิติรวม (เดือนนี้/ทั้งหมด) ไม่รวมแขก (Q5) และอ่านแบบครั้งเดียว (getDocs) ไม่ฟัง realtime เพื่อประหยัด read
 import { errorText } from '../error-text.js';
 import { db, collection, getDocs } from '../firebase.js';
-import { afterSignIn, setCurrentGroup } from '../state.js';
+import { afterSignIn, setCurrentGroup, subscribe } from '../state.js';
 import { groupIdOf, inGroup } from '../groups.js';
 import { h, render, toast } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
-import { playerStats, statsRows, rankLead, sessionsInRange, shuttleUsageLine } from '../stats.js';
+import { playerStats, statsRows, rankLead, sessionsInRange, shuttleUsageLine, statsFromOf } from '../stats.js';
+import { thaiDateYear } from '../line-text.js';
 import { getMyMemberId } from '../me.js';
 import { icon } from '../icons.js';
 
@@ -82,31 +83,41 @@ export function statsView(outlet, { range = 'month', gid }) {
   const show = (lead, sheet) => render(outlet, band(tabs(range, { gid }), lead), sheet);
   const note = (cls, text) => h('div', { class: 'sheet' }, h('p', { class: cls }, text));
   show(null, note('muted center', 'กำลังโหลด…'));
-  let cancelled = false;
+  let turn = 0;   // วันเริ่มนับเปลี่ยนระหว่างโหลด / ออกจากหน้า → ทิ้งผลเก่า
 
-  async function load() {
+  async function load(from) {
+    const mine = ++turn;
     const [sessSnap, memSnap] = await Promise.all([
       getDocs(collection(db, 'sessions')),
       getDocs(collection(db, 'members')),
     ]);
     const all = sessSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter(inGroup(gid));
-    const sessions = sessionsInRange(all, range, todayBangkok());
+    const sessions = sessionsInRange(all, range, todayBangkok(), from);
     const names = new Map(memSnap.docs.map((d) => [d.id, d.data().name]));
     const gameSnaps = await Promise.all(sessions.map((s) => getDocs(collection(db, 'sessions', s.id, 'games'))));
     const games = gameSnaps.flatMap((snap) => snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-    if (cancelled) return;
+    if (mine !== turn) return;
     const rows = statsRows(playerStats(games, { excludeGuests: true }), names);
     const done = games.filter((g) => g.status === 'done').length;
     const shuttles = shuttleUsageLine(sessions);
-    show(rankLead(rows, myId), statsSheet(rows, myId, `${sessions.length} รอบ · ${done} เกม · ไม่รวมแขก`, shuttles));
+    // แท็บเดือนนี้: บอกวันเริ่มนับเฉพาะเดือนที่รีเซ็ต (เดือนถัดไปนับครบเดือนอยู่แล้ว)
+    const since = from && (range === 'all' || from.slice(0, 7) >= todayBangkok().slice(0, 7)) ? ` · นับตั้งแต่ ${thaiDateYear(from)}` : '';
+    show(rankLead(rows, myId), statsSheet(rows, myId, `${sessions.length} รอบ · ${done} เกม · ไม่รวมแขก${since}`, shuttles));
   }
 
   return afterSignIn(() => {
-    load().catch((err) => {
-      console.error(err);
-      if (!cancelled) show(null, note('error', 'โหลดสถิติไม่สำเร็จ: ' + errorText(err)));
+    let loadedFrom;   // undefined = ยังไม่โหลด (รอค่าตั้งก๊วน)
+    const stop = subscribe((s) => {
+      if (!s.groups) return;
+      const from = statsFromOf(s.groups.find((g) => g.id === gid));
+      if (from === loadedFrom) return;
+      loadedFrom = from;
+      load(from).catch((err) => {
+        console.error(err);
+        if (loadedFrom === from && turn) show(null, note('error', 'โหลดสถิติไม่สำเร็จ: ' + errorText(err)));
+      });
     });
-    return () => { cancelled = true; };
+    return () => { stop(); turn = NaN; loadedFrom = NaN; };
   });
 }
 
