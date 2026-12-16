@@ -26,9 +26,7 @@ export function createShuttleCard(sid, who, redraw) {
     const last = shuttleLastText(session.shuttleLast);
     return h('div', { class: 'card shuttle-card' },
       h('div', { class: 'row between' },
-        h('div', {},
-          h('div', { class: 'muted small' }, 'ลูกขนไก่ที่ใช้ไป'),
-          h('div', { class: 'shuttle-num', 'aria-live': 'polite' }, String(n), h('span', { class: 'shuttle-unit' }, ' ลูก'))),
+        h('h2', { class: 'shuttle-title', 'aria-live': 'polite' }, 'ลูกที่ใช้ไป ', h('span', { class: 'shuttle-num' }, String(n)), ' ลูก'),
         open ? h('div', { class: 'row shuttle-btns' },
           h('button', {
             class: 'btn secondary', type: 'button', 'aria-label': 'ลด 1 ลูก',

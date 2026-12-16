@@ -1,0 +1,29 @@
+// Unit test: js/header.js — บรรทัดย่อยบนหัวจอ + ปลายทางปุ่มจัดการ
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { roundLine, manageHref } from '../js/header.js';
+
+const S = { id: 'a b', date: '2026-12-20', startTime: '17:00', endTime: '19:00' };
+
+describe('roundLine', () => {
+  it('หน้าของรอบนั้น (สมาชิกและ admin) → วันเวลา', () => {
+    for (const p of ['/s/a%20b', '/s/a%20b/queue', '/admin/s/a%20b/queue']) {
+      assert.equal(roundLine(p, S), 'อา. 20 ธ.ค. 17.00–19.00');
+    }
+  });
+  it('หน้าอื่น / รอบอื่น / ยังไม่มีข้อมูล → ว่าง (ไม่โชว์วันเวลาของรอบเก่า)', () => {
+    assert.equal(roundLine('/me', S), '');
+    assert.equal(roundLine('/s/other/queue', S), '');
+    assert.equal(roundLine('/s/a%20b', null), '');
+  });
+});
+
+describe('manageHref', () => {
+  it('หน้ารอบที่ดูแล → จัดการรอบนั้น', () => assert.equal(manageHref('/s/a%20b/queue', S, true), '#/admin/s/a%20b'));
+  it('ไม่ได้ดูแลก๊วนนี้ / หน้าอื่น → หน้าจัดการก๊วน', () => {
+    assert.equal(manageHref('/s/a%20b', S, false), '#/admin');
+    assert.equal(manageHref('/me', S, true), '#/admin');
+    assert.equal(manageHref('/s/other', S, true), '#/admin');
+    assert.equal(manageHref('/admin/s/a%20b', S, true), '#/admin');
+  });
+});

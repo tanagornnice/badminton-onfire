@@ -1,4 +1,4 @@
-// แถบเมนูล่างสำหรับสมาชิก: ลงชื่อ / สถิติ / [คิวสด = ปุ่มกลาง] / จ่ายเงิน / โปรไฟล์ (ของฉัน)
+// แถบเมนูล่างสำหรับสมาชิก: ลงชื่อ / สถิติ / คิวสด / จ่ายเงิน / โปรไฟล์ (ของฉัน)
 // - เปลี่ยนก๊วน: แตะชื่อก๊วนบนหัว หรือปุ่มในหน้าโปรไฟล์ของฉัน
 // - ผูกกับ "รอบล่าสุดที่เปิดดู" (จำใน localStorage) เพราะ 3 แท็บต้องรู้ว่าเป็นรอบไหน
 // - ซ่อนในหน้า admin (#/admin…) — admin ใช้ปุ่ม "จัดการ" ด้านบนเหมือนเดิม
@@ -12,7 +12,7 @@ export const LAST_SID_KEY = 'badminton.lastSid';
  * @param {string} path เช่น '/s/abc/queue'
  * @param {string|null} lastSid รอบล่าสุดที่จำไว้
  * @param {string|null} myId สมาชิกที่เป็น "ฉัน" ในก๊วนปัจจุบัน
- * @returns {{visible:boolean, sid:string|null, items:Array<{key:string,label:string,icon:string,href:string,active:boolean,center?:boolean}>}}
+ * @returns {{visible:boolean, sid:string|null, items:Array<{key:string,label:string,icon:string,href:string,active:boolean}>}}
  */
 export function tabState(path, lastSid = null, myId = null) {
   if (path === '/admin' || path.startsWith('/admin/')) return { visible: false, sid: null, items: [] };
@@ -32,8 +32,7 @@ export function tabState(path, lastSid = null, myId = null) {
   const items = [
     { key: 'signup', label: 'ลงชื่อ', icon: 'list', href: s || home },
     { key: 'stats', label: 'สถิติ', icon: 'chart', href: s ? `${s}/stats` : gid ? `${home}/stats` : '#/stats' },
-    // ปุ่มกลาง (วงกลมเขียวนูน) — คิวสด
-    { key: 'queue', label: 'คิวสด', icon: 'shuttle', href: s ? `${s}/queue` : home, center: true },
+    { key: 'queue', label: 'คิวสด', icon: 'shuttle', href: s ? `${s}/queue` : home },
     { key: 'pay', label: 'จ่ายเงิน', icon: 'wallet', href: s ? `${s}/bill` : home },
     { key: 'profile', label: 'โปรไฟล์', icon: 'user', href: '#/me' },
   ].map((t) => ({ ...t, active: t.key === active }));

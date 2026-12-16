@@ -9,9 +9,8 @@ import { afterSignIn, setCurrentGroup } from '../state.js';
 import { groupIdOf, inGroup } from '../groups.js';
 import { h, render, toast } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
-import { playerStats, statsRows, sessionsInRange, shuttleUsageLine } from '../stats.js';
+import { playerStats, statsRows, rankLead, sessionsInRange, shuttleUsageLine } from '../stats.js';
 import { getMyMemberId } from '../me.js';
-import { sessionSummary } from './roster.js';
 import { icon } from '../icons.js';
 
 const todayBangkok = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
@@ -36,25 +35,15 @@ const detail = (r) => [
   r.games > r.scored ? `ไม่มีสกอร์ ${r.games - r.scored}` : null,
 ].filter(Boolean).join(' · ');
 
-/** แท่นรับรางวัล 3 อันดับแรก (เรียง 2–1–3 ให้อันดับ 1 อยู่กลาง) */
-function podium(top, myId) {
-  const pod = (r, rank) => h('div', { class: `pod${rank === 1 ? ' first' : ''}${r.id === myId ? ' me' : ''}` },
-    h('div', { class: 'pod-rank' }, `อันดับ ${rank}`),
-    h('div', { class: 'pod-name', title: r.name }, r.name),
-    h('div', { class: 'pod-pct' }, pct(r)),
-    h('div', { class: 'pod-wl' }, [`ชนะ ${r.wins}`, r.draws ? `เสมอ ${r.draws}` : null, `แพ้ ${r.losses}`].filter(Boolean).join(' · ')));
-  return h('div', { class: 'podium' }, pod(top[1], 2), pod(top[0], 1), pod(top[2], 3));
-}
-
 /** รายชื่อ + แถบ %ชนะ — แตะแถวเพื่อดูรายละเอียด */
-function statsList(rows, myId, startRank) {
-  return h('div', { class: 'card stat-list' },
+function statsList(rows, myId) {
+  return h('section', { class: 'card stat-list' },
     // หัวคอลัมน์ — ให้ "1–1–0" อ่านเป็น ชนะ–เสมอ–แพ้ ไม่ใช่สกอร์
     h('div', { class: 'srow-head small muted', 'aria-hidden': 'true' },
       h('span', {}, ''), h('span', {}, 'ชื่อ'), h('span', {}, 'ชนะ–เสมอ–แพ้'), h('span', {}, '%ชนะ')),
-    rows.map((r, i) => h('details', { class: `srow${r.id === myId ? ' me' : ''}` },
+    rows.map((r, i) => h('details', { class: `srow${r.id === myId ? ' me' : ''}`, 'data-id': r.id },
       h('summary', {},
-        h('span', { class: 'srank muted' }, String(startRank + i)),
+        h('span', { class: 'srank muted' }, String(i + 1)),
         h('span', { class: 'sname' },
           r.id === myId ? h('strong', {}, r.name) : r.name,
           h('span', { class: 'bar', 'aria-hidden': 'true' }, h('i', { style: `width:${r.winRate ?? 0}%` }))),
@@ -64,14 +53,22 @@ function statsList(rows, myId, startRank) {
     h('p', { class: 'legend' }, 'ชนะ–เสมอ–แพ้ นับเกมที่กรอกสกอร์หรือเลือกทีมที่ชนะ · แตะแถวเพื่อดูจำนวนเกมและแต้ม +/−'));
 }
 
-/** สถิติทั้งหน้า: โพเดียม (เมื่อ 3 อันดับแรกชนะอย่างน้อยคนละ 1 เกม) + รายชื่อที่เหลือ */
-function statsBody(rows, myId) {
-  if (!rows.length) return h('div', { class: 'card center' }, h('p', { class: 'muted' }, 'ยังไม่มีเกมที่จบในช่วงนี้'));
-  const withPodium = rows.length >= 3 && rows[2].wins > 0; // ไม่ให้คนที่ยังไม่ชนะขึ้นโพเดียม
-  const rest = withPodium ? rows.slice(3) : rows;
-  return h('div', {},
-    withPodium ? podium(rows.slice(0, 3), myId) : null,
-    rest.length ? statsList(rest, myId, withPodium ? 4 : 1) : null);
+/** พื้นเขียวบนสุด: แท็บช่วงเวลา + อันดับของฉัน */
+function band(tabsEl, lead) {
+  return h('div', { class: 'band' },
+    h('h1', { class: 'sr-only' }, 'สถิติ'),
+    tabsEl,
+    lead ? h('div', { class: 'rank-lead' },
+      lead.big ? h('div', { class: 'band-big' }, h('span', { class: 'sr-only' }, 'ชนะ '), lead.big) : null,
+      h('div', { class: 'grow' }, h('strong', {}, lead.title), lead.sub ? h('p', {}, lead.sub.replace(/ (\d)/g, '\u00a0$1')) : null)) : null);
+}
+
+/** แผ่นขาว: สรุปของช่วงนี้ + อันดับทุกคน */
+function statsSheet(rows, myId, meta, shuttles) {
+  return h('div', { class: 'sheet' },
+    h('p', { class: 'muted stat-meta' }, meta),
+    shuttles ? h('p', { class: 'row shuttle-usage' }, [icon('shuttle'), shuttles]) : null,
+    rows.length ? [statsList(rows, myId), footnote()] : null);
 }
 
 const footnote = () => h('p', { class: 'muted small' },
@@ -81,9 +78,9 @@ const footnote = () => h('p', { class: 'muted small' },
 export function statsView(outlet, { range = 'month', gid }) {
   const myId = getMyMemberId(gid);
   setCurrentGroup(gid);
-  const el = h('div');
-  render(outlet, h('h1', {}, [icon('chart'), 'สถิติ']), tabs(range, { gid }), el);
-  render(el, h('p', { class: 'muted center' }, 'กำลังโหลด…'));
+  const show = (lead, sheet) => render(outlet, band(tabs(range, { gid }), lead), sheet);
+  const note = (cls, text) => h('div', { class: 'sheet' }, h('p', { class: cls }, text));
+  show(null, note('muted center', 'กำลังโหลด…'));
   let cancelled = false;
 
   async function load() {
@@ -100,18 +97,13 @@ export function statsView(outlet, { range = 'month', gid }) {
     const rows = statsRows(playerStats(games, { excludeGuests: true }), names);
     const done = games.filter((g) => g.status === 'done').length;
     const shuttles = shuttleUsageLine(sessions);
-    render(el,
-      h('p', { class: 'muted', style: 'margin-top:-4px' },
-        `${range === 'all' ? 'ทั้งหมด' : 'เดือนนี้'} · ${sessions.length} รอบ · ${done} เกม · ไม่รวมแขก`),
-      shuttles && h('p', { class: 'row shuttle-usage' }, [icon('shuttle'), shuttles]),
-      statsBody(rows, myId),
-      footnote());
+    show(rankLead(rows, myId), statsSheet(rows, myId, `${sessions.length} รอบ · ${done} เกม · ไม่รวมแขก`, shuttles));
   }
 
   return afterSignIn(() => {
     load().catch((err) => {
       console.error(err);
-      if (!cancelled) render(el, h('p', { class: 'error' }, 'โหลดสถิติไม่สำเร็จ: ' + err.message));
+      if (!cancelled) show(null, note('error', 'โหลดสถิติไม่สำเร็จ: ' + err.message));
     });
     return () => { cancelled = true; };
   });
@@ -124,23 +116,19 @@ export function sessionStatsView(outlet, { sid }) {
   let session;
   let entries = [];
   let games = [];
-  const tabsEl = h('div');
-  const el = h('div');
-  render(outlet, h('h1', {}, [icon('chart'), 'สถิติ']), tabsEl, el);
 
   function draw() {
-    render(tabsEl, gid ? tabs('session', { sid, gid }) : null);
-    if (session === undefined) return render(el, h('p', { class: 'muted center' }, 'กำลังโหลด…'));
-    if (session === null) return render(el, h('p', { class: 'error' }, 'ไม่พบรอบนี้'));
+    if (session === undefined) return render(outlet, h('p', { class: 'muted center' }, 'กำลังโหลด…'));
+    if (session === null) return render(outlet, h('p', { class: 'error' }, 'ไม่พบรอบนี้'));
     const names = new Map(entries.map((e) => [e.id, e.isGuest ? `${e.name} (แขก)` : e.name]));
     const rows = statsRows(playerStats(games), names);
     const done = games.filter((g) => g.status === 'done').length;
     const shuttles = shuttleUsageLine([session]);
-    render(el,
-      h('p', { class: 'muted', style: 'margin-top:-4px' }, `${sessionSummary(session)} · ${done} เกม`),
-      shuttles && h('p', { class: 'row shuttle-usage' }, [icon('shuttle'), shuttles]),
-      statsBody(rows, myId),
-      footnote());
+    // วาดใหม่ทุกครั้งที่ข้อมูลขยับ → แถวที่แตะเปิดไว้ต้องยังเปิดอยู่
+    const opened = new Set([...outlet.querySelectorAll('.srow[open]')].map((d) => d.dataset.id));
+    render(outlet, band(tabs('session', { sid, gid }), rankLead(rows, myId)),
+      statsSheet(rows, myId, `${session.venue} · ${done} เกม`, shuttles));
+    for (const d of outlet.querySelectorAll('.srow')) d.open = opened.has(d.dataset.id);
   }
   draw();
 

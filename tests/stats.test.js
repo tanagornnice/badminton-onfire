@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  parseScore, isValidScore, gameWinner, resultWinner, playerStats, statsRows, sessionsInRange, SCORE_MAX,
+  parseScore, isValidScore, gameWinner, resultWinner, playerStats, statsRows, rankLead, sessionsInRange, SCORE_MAX,
   parseSets, hasSet2, gameResult, sessionResultLine, shuttleUsageLine,
 } from '../js/stats.js';
 
@@ -315,5 +315,23 @@ describe('shuttleUsageLine (ยอดลูกต่อช่วงเวลา,
   });
   it('จำนวนมากใส่คอมมา', () => {
     assert.equal(shuttleUsageLine([closed(600), closed(600)]), 'ใช้ลูก 1,200 ลูก (จาก 2 รอบที่ปิดแล้ว) · เฉลี่ย 600 ลูก/รอบ');
+  });
+});
+
+describe('rankLead (อันดับของฉันบนหัวหน้าสถิติ)', () => {
+  const row = (id, x) => ({ id, name: id, games: 3, wins: 0, draws: 0, losses: 0, winRate: null, ...x });
+  const rows = [row('ก', { wins: 3, winRate: 100 }), row('ข', { wins: 1, draws: 1, losses: 1, winRate: 33 }), row('ค', { games: 2 })];
+  it('มีผลแพ้ชนะ → %ชนะ + อันดับ', () => {
+    assert.deepEqual(rankLead(rows, 'ข'), { big: '33%', title: 'ข อยู่อันดับ 2 จาก 3 คน', sub: 'ชนะ 1 · เสมอ 1 · แพ้ 1' });
+    assert.equal(rankLead(rows, 'ก').sub, 'ชนะ 3 · แพ้ 0');
+  });
+  it('เล่นแล้วแต่ไม่มีผล → ไม่บอกอันดับ', () => {
+    assert.deepEqual(rankLead(rows, 'ค'), { big: null, title: 'ค เล่นแล้ว 2 เกม', sub: 'ยังไม่มีเกมที่บันทึกผลแพ้ชนะ' });
+  });
+  it('ยังไม่มีเกม / ไม่รู้ว่าคือใคร', () => {
+    assert.equal(rankLead(rows, 'ง').title, 'คุณยังไม่มีเกมในช่วงนี้');
+    assert.equal(rankLead(rows, null), null);
+    assert.equal(rankLead([], 'ก').title, 'ยังไม่มีเกมที่จบในช่วงนี้');
+    assert.equal(rankLead([], null).title, 'ยังไม่มีเกมที่จบในช่วงนี้');
   });
 });

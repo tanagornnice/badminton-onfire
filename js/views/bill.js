@@ -13,7 +13,8 @@ import { formatThaiDate } from '../line-text.js';
 import { promptpayPayload, formatPhoneTarget } from '../promptpay.js';
 import { qrSvg } from '../qr.js';
 import { getMyMemberId } from '../me.js';
-import { sessionSummary } from './roster.js';
+import { payBar } from '../my-bar.js';
+import { mebar } from './mebar.js';
 import { showTextDialog, shareLineButton } from './announce.js';
 import { icon } from '../icons.js';
 import { loadMyOwed } from '../owed-data.js';
@@ -48,9 +49,9 @@ export function billView(outlet, { sid }) {
     const meNow = session?.status === 'closed' && session.perHead > 0 ? payersOf(entries).find((e) => e.id === myId) : null;
     const due = meNow && !meNow.paid ? Math.round(session.perHead * 100) : 0;
     const grand = (Math.round(total * 100) + due) / 100;
-    return h('div', { class: 'card owed-card' },
+    return h('section', { class: 'card owed-card' },
       h('div', { class: 'row between' },
-        h('strong', {}, session?.status === 'open' ? 'ค้างจ่ายจากรอบก่อน' : 'ค้างจ่ายรอบอื่น'),
+        h('h2', {}, session?.status === 'open' ? 'ค้างจ่ายจากรอบก่อน' : 'ค้างจ่ายรอบอื่น'),
         h('span', { class: 'pill warn' }, `รวม ${formatBaht(total)} บาท`)),
       h('ul', { class: 'list' }, owed.map((i) => h('li', {},
         h('a', { class: 'row between owed-row', href: `#/s/${i.sid}/bill` },
@@ -123,9 +124,10 @@ export function billView(outlet, { sid }) {
       return render(el, h('div', { class: 'card center' }, h('p', {}, 'ไม่พบรอบนี้'), h('a', { href: '#/', class: 'btn secondary' }, 'กลับหน้าแรก')));
     }
     if (session.status !== 'closed' || session.perHead == null) {
-      return render(el, h('h1', {}, [icon('wallet'), 'จ่ายเงิน']),
-        h('div', { class: 'card' }, h('p', { class: 'muted', style: 'margin:0' }, 'ยังไม่ได้ปิดรอบ — admin จะสรุปยอดหลังเล่นเสร็จ')),
-        owedCard());
+      return render(el,
+        h('div', { class: 'band' }, h('h1', { class: 'sr-only' }, 'จ่ายเงิน'),
+          h('div', { class: 'band-mid' }, 'ยังไม่มียอด'), h('p', {}, 'admin จะสรุปยอดหลังเล่นเสร็จ')),
+        h('div', { class: 'sheet' }, owedCard(), h('p', { class: 'muted', style: 'margin:0' }, 'ยอดของรอบนี้และ QR สำหรับจ่ายจะขึ้นที่หน้านี้')));
     }
 
     const isAdmin = canAdminGroup(getState(), gid);
@@ -135,37 +137,32 @@ export function billView(outlet, { sid }) {
     const me = payers.find((e) => e.id === myId);
     const claimCount = payers.filter(claimed).length;
 
-    // ---- ยอด + QR ----
-    const amountCard = h('div', { class: 'card stack center' },
-      h('div', { class: 'muted' }, 'คนละ'),
-      h('div', { class: 'big-amount' }, `${formatBaht(session.perHead)} บาท`),
-      me ? h('div', { class: 'stack', style: 'align-items:center' },
-        me.paid
-          ? h('span', { class: 'pill ok' }, [icon('check'), `${me.name} — จ่ายแล้ว`])
-          : claimed(me)
-            ? h('span', { class: 'pill info' }, `${me.name} — แจ้งโอนแล้ว รอ admin ยืนยัน`)
-            : h('span', { class: 'pill warn' }, `${me.name} — ยังไม่ได้จ่าย`),
-        me.paid ? null : claimed(me)
-          ? h('button', { class: 'btn small secondary', type: 'button', disabled: claimBusy, onclick: () => setClaim(me, false) }, 'ยกเลิกการแจ้ง')
-          : h('button', { class: 'btn', type: 'button', disabled: claimBusy, onclick: () => setClaim(me, true) }, [icon('send'), 'ฉันโอนแล้ว'])) : null,
-      session.perHead > 0
-        ? (formatPhoneTarget(phone)
-            ? h('div', { class: 'stack' },
-                qrBlock(phone, session.perHead),
-                h('p', { class: 'muted small', style: 'margin:0' },
-                  `สแกนด้วยแอปธนาคาร (PromptPay ${phone.slice(0, 3)}-xxx-${phone.slice(-4)}) · โอนแล้วกด "ฉันโอนแล้ว" หรือแจ้ง admin`))
-            : h('p', { class: 'muted small' }, 'admin ยังไม่ได้ตั้งเบอร์ PromptPay (หน้าจัดการ → ตั้งค่าก๊วน)'))
-        : null,
-    );
+    // ---- QR ----
+    const qr = session.perHead > 0
+      ? h('section', { class: 'card center' },
+          formatPhoneTarget(phone)
+            ? [qrBlock(phone, session.perHead),
+                h('p', { class: 'muted small', style: 'margin:4px 0 0' }, `สแกนด้วยแอปธนาคาร PromptPay ${phone.slice(0, 3)}-xxx-${phone.slice(-4)}`)]
+            : h('p', { class: 'muted', style: 'margin:0' }, 'admin ยังไม่ได้ตั้งเบอร์ PromptPay (หน้าจัดการ → ตั้งค่าก๊วน)'))
+      : null;
+
+    // ---- ที่มาของยอด ----
+    const line = (label, value) => h('li', { class: 'row between' }, h('span', {}, label), h('strong', {}, value));
+    const breakdown = h('section', { class: 'card' },
+      h('h2', {}, 'คิดจาก'),
+      h('ul', { class: 'list bill-lines' },
+        line('ค่าคอร์ท', formatBaht(session.courtFee)),
+        line(`ลูก ${formatBaht(session.shuttleCount)} × ${formatBaht(session.shuttlePrice)}`, formatBaht(session.shuttleCount * session.shuttlePrice)),
+        line(`หาร ${payers.length} คนที่มาเล่น (ปัดขึ้น)`, `${formatBaht(session.perHead)} บาท`)));
 
     // ---- รายชื่อ ----
-    const list = h('div', { class: 'card' },
+    const list = h('section', { class: 'card' },
       h('div', { class: 'row between' },
-        h('strong', {}, `จ่ายแล้ว ${paidCount}/${payers.length}`),
+        h('h2', {}, `จ่ายแล้ว ${paidCount}/${payers.length} คน`),
         paidCount === payers.length ? h('span', { class: 'pill ok' }, 'ครบแล้ว') : h('span', { class: 'pill warn' }, `ค้าง ${payers.length - paidCount}`)),
       claimCount ? h('p', { class: 'muted small', style: 'margin:4px 0 0' }, [icon('send'), `แจ้งโอนแล้ว ${claimCount} คน${isAdmin ? ' — เช็คยอดเข้าแล้วติ๊กยืนยัน' : ' (รอ admin ยืนยัน)'}`]) : null,
       h('ol', { class: 'list roster-list' }, payers.map((e, i) => h('li', { class: `roster-row${e.id === myId ? ' me' : ''}` },
-        h('span', { class: 'idx' }, `${i + 1}.`),
+        h('span', { class: 'idx' }, String(i + 1)),
         h('span', { class: 'grow' }, h('span', { class: 'name' }, e.name), e.isGuest ? h('span', { class: 'muted small' }, ' (แขก)') : null,
           isAdmin && claimed(e) ? h('span', { class: 'pill small info', style: 'margin-left:6px' }, [icon('send'), 'แจ้งโอนแล้ว']) : null),
         isAdmin
@@ -176,18 +173,21 @@ export function billView(outlet, { sid }) {
     );
 
     render(el,
-      h('h1', {}, [icon('wallet'), 'จ่ายเงิน']),
-      h('p', { class: 'muted', style: 'margin-top:-6px' }, sessionSummary(session)),
-      h('div', { class: 'row', style: 'margin-bottom:12px' },
-        h('button', { class: 'btn small secondary', type: 'button', onclick: copySummary }, [icon('copy'), 'คัดลอกสรุป']),
-        shareLineButton(summaryText),
-        isAdmin ? h('a', { class: 'btn small secondary', href: `#/admin/s/${sid}` }, 'จัดการรอบ') : null),
-      amountCard,
-      owedCard(),
-      list,
-      h('p', { class: 'muted small' },
-        `(ค่าคอร์ท ${formatBaht(session.courtFee)} + ลูก ${formatBaht(session.shuttleCount)}×${formatBaht(session.shuttlePrice)}) บาท ÷ ${payers.length} คนที่มาเล่น · ปัดขึ้นเป็นบาทเต็ม`),
-    );
+      h('div', { class: 'band' },
+        h('h1', { class: 'sr-only' }, 'จ่ายเงิน'),
+        h('div', { class: 'band-big' }, formatBaht(session.perHead), h('span', { class: 'band-unit' }, ' บาท')),
+        h('p', {}, !me ? 'ต่อคน' : me.paid ? [icon('check'), `${me.name} จ่ายแล้ว`]
+          : claimed(me) ? `${me.name} แจ้งโอนแล้ว รอ admin ยืนยัน` : `${me.name} ยังไม่ได้จ่าย`)),
+      h('div', { class: 'sheet' },
+        qr,
+        owedCard(),
+        breakdown,
+        list,
+        h('div', { class: 'grid-2 sheet-actions' },
+          shareLineButton(summaryText),
+          h('button', { class: 'btn small secondary', type: 'button', onclick: copySummary }, [icon('copy'), 'คัดลอกสรุป'])),
+        isAdmin ? h('a', { class: 'btn small secondary block', href: `#/admin/s/${sid}` }, 'จัดการรอบ') : null),
+      mebar(payBar(me), { disabled: claimBusy, onAct: (action) => setClaim(me, action === 'claim') }));
   }
   draw();
 

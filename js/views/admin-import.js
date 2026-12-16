@@ -8,7 +8,8 @@ import { watchSession, watchEntries } from '../data.js';
 import { parseLineList } from '../line-text.js';
 import { planImport } from '../import-plan.js';
 import { LEVELS } from '../validate.js';
-import { sessionSummary } from './roster.js';
+import { courtCount } from '../line-text.js';
+import { pageBand } from './page.js';
 
 const byThaiName = (a, b) => a.name.localeCompare(b.name, 'th');
 
@@ -86,7 +87,7 @@ export function adminImportView(outlet, { sid }) {
           h('div', {},
             h('span', { class: 'name' }, item.name),
             item.note ? h('span', { class: 'muted' }, ` (${item.note})`) : null,
-            item.waitlist ? h('span', { class: 'pill small' }, ' waitlist') : null,
+            item.waitlist ? h('span', { class: 'pill small' }, 'สำรอง') : null,
           ),
           isUnknown ? unknownControl(item, index) : null,
           !isUnknown && writing.has(index)
@@ -148,22 +149,20 @@ export function adminImportView(outlet, { sid }) {
 
   function drawHeader() {
     render(headerEl,
-      h('p', {}, h('a', { href: `#/admin/s/${sid}`, class: 'back' }, '‹ จัดการรอบ')),
-      h('h1', {}, 'วางรายชื่อจาก LINE'),
-      session ? h('p', { class: 'muted', style: 'margin-top:-6px' }, sessionSummary(session))
-        : session === null ? h('p', { class: 'error' }, 'ไม่พบรอบนี้') : null,
+      pageBand([`#/admin/s/${sid}`, 'จัดการรอบ'], 'วางรายชื่อจาก LINE',
+        session ? `${session.venue} · ${courtCount(session).text}` : session === null ? 'ไม่พบรอบนี้' : null),
     );
   }
 
   render(outlet,
     headerEl,
-    h('div', { class: 'card stack' },
-      textarea,
+    h('div', { class: 'sheet' }, h('div', { class: 'card stack' },
+      h('label', { class: 'field' }, h('span', {}, 'ข้อความจากกลุ่ม LINE'), textarea),
       h('p', { class: 'muted small', style: 'margin:0' },
-        'บรรทัดที่ขึ้นต้นด้วยเลข เช่น "1. รุ่ง 17.30" = ชื่อ + หมายเหตุ · หลังบรรทัด closed = waitlist'),
+        'บรรทัดที่ขึ้นต้นด้วยเลข เช่น "1. รุ่ง 17.30" = ชื่อ + หมายเหตุ · หลังบรรทัด closed = สำรอง'),
       parseBtn,
     ),
-    resultEl,
+    resultEl),
   );
   drawHeader();
 

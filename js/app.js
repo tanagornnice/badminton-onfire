@@ -1,12 +1,13 @@
 // entry point: เริ่ม state + router + แถบด้านบน
-import { USE_EMULATOR, signInAdmin, signOutAdmin } from './firebase.js';
+import { USE_EMULATOR } from './firebase.js';
 import { startAppState, subscribe, getState } from './state.js';
-import { groupTitle } from './groups.js';
+import { groupTitle, groupIdOf, canAdminGroup } from './groups.js';
 import { getMyMemberId } from './me.js';
 import { route, setNotFound, startRouter, currentPath } from './router.js';
 import { tabState, LAST_SID_KEY } from './tabbar.js';
+import { roundLine, manageHref, currentRound, onRoundChange } from './header.js';
 import { icon } from './icons.js';
-import { h, render, toast } from './dom.js';
+import { h, render } from './dom.js';
 import { homeView, groupsView, groupHomeView } from './views/home.js';
 import { statusView } from './views/status.js';
 import { sessionView } from './views/session.js';
@@ -30,44 +31,33 @@ if (USE_EMULATOR) {
 // ---------- แถบด้านบน ----------
 const brand = document.getElementById('brand');
 const topnav = document.getElementById('topnav');
+const subline = document.getElementById('subline');
 
-async function run(action) {
-  try {
-    await action();
-  } catch (err) {
-    // ปิด popup เอง ไม่ต้องแจ้ง
-    if (err?.code !== 'auth/popup-closed-by-user' && err?.code !== 'auth/cancelled-popup-request') {
-      toast('ทำรายการไม่สำเร็จ: ' + (err?.message || err), 'error');
-    }
-  }
-}
-
-subscribe((s) => {
+function drawHeader() {
+  const s = getState();
   const name = groupTitle(s.config);
   brand.textContent = name;
   document.title = name === 'ตบกัน' ? name : `${name} · ตบกัน`;   // แท็บ/ประวัติเห็นชื่อแอปเสมอ
   // หลายก๊วน: กดชื่อก๊วน = ไปหน้าเลือกก๊วน / ก๊วนเดียว = หน้าแรก
   brand.setAttribute('href', (s.groups?.length ?? 0) > 1 ? '#/groups' : '#/');
 
-  if (!s.user) return render(topnav);
-  if (s.user.isAnonymous) {
-    render(topnav, h('button', { class: 'btn small', onclick: () => run(signInAdmin) }, 'Admin'));
-  } else {
-    render(topnav,
-      s.isAdmin ? h('a', { href: '#/admin', class: 'btn small' }, 'จัดการ') : null,
-      h('button', { class: 'btn small', onclick: () => run(signOutAdmin) }, 'ออกจากระบบ'),
-    );
-  }
-});
-
-// ---------- คำทักทายบนหัว (ตามเวลาเครื่อง) ----------
-const greetEl = document.getElementById('greet');
-function drawGreeting() {
-  const hr = new Date().getHours();
-  greetEl.textContent = 'สวัสดี' + (hr >= 5 && hr < 12 ? 'ตอนเช้า' : hr < 16 && hr >= 12 ? 'ตอนบ่าย' : hr >= 16 && hr < 19 ? 'ตอนเย็น' : 'ตอนค่ำ');
+  const path = currentPath();
+  const round = currentRound();
+  subline.textContent = roundLine(path, round) || greeting();   // หน้าที่ไม่ผูกกับรอบ → คำทักทาย
+  // ปุ่ม "จัดการ" เห็นเฉพาะ admin — เข้า/ออกระบบแอดมินอยู่ในหน้าโปรไฟล์ (#/me)
+  render(topnav, s.isAdmin && path !== '/admin'
+    ? h('a', { href: manageHref(path, round, round && canAdminGroup(s, groupIdOf(round))), class: 'btn small' }, 'จัดการ') : null);
 }
-drawGreeting();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) drawGreeting(); });
+
+/** คำทักทายตามเวลาเครื่อง */
+function greeting() {
+  const hr = new Date().getHours();
+  return 'สวัสดี' + (hr >= 5 && hr < 12 ? 'ตอนเช้า' : hr < 16 && hr >= 12 ? 'ตอนบ่าย' : hr >= 16 && hr < 19 ? 'ตอนเย็น' : 'ตอนค่ำ');
+}
+subscribe(drawHeader);
+onRoundChange(drawHeader);
+window.addEventListener('hashchange', drawHeader);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) drawHeader(); });
 
 // ---------- แถบเมนูล่าง (สมาชิก) ----------
 const tabbar = document.getElementById('tabbar');
@@ -81,7 +71,7 @@ function drawTabbar() {
   tabbar.hidden = !t.visible;
   document.body.classList.toggle('has-tabbar', t.visible);
   render(tabbar, t.items.map((it) => h('a', {
-    class: `tab${it.center ? ' center' : ''}${it.active ? ' on' : ''}`, href: it.href, 'aria-current': it.active ? 'page' : null,
+    class: `tab${it.active ? ' on' : ''}`, href: it.href, 'aria-current': it.active ? 'page' : null,
   }, icon(it.icon), h('span', {}, it.label))));
 }
 window.addEventListener('hashchange', drawTabbar);

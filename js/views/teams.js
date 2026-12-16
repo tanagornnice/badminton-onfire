@@ -35,16 +35,22 @@ export function teamGamesText(team, games) {
 }
 
 /**
- * ป้ายผู้ครองเดิมของเกมที่กำลังเล่น (ทีมในเกมนี้ที่ชนะคอร์ทนี้มาก่อน) — ไม่มี = null
+ * ผู้ครองเดิมของเกมที่กำลังเล่น (ทีมในเกมนี้ที่ชนะคอร์ทนี้มาก่อน) → {team, streak} / ไม่มี = null
  * ใช้ courtHolders (จากเกมที่จบแล้ว) ตรง ๆ เพราะทีมที่กำลังเล่นไม่อยู่ใน tq.holders
  */
-export function playingHolderNote(game, teams, games, nameOf) {
+export function playingHolder(game, teams, games) {
   if (!game.teamAId) return null;
   const hd = courtHolders(games, teams).get(game.court);
   if (!hd || (hd.teamId !== game.teamAId && hd.teamId !== game.teamBId)) return null;
   const team = teams.find((t) => t.id === hd.teamId);
-  if (!team) return null;
+  return team ? { team, streak: hd.streak } : null;
+}
+
+/** ป้ายของ playingHolder (หน้าจัดคิว) */
+export function playingHolderNote(game, teams, games, nameOf) {
+  const hd = playingHolder(game, teams, games);
+  if (!hd) return null;
   return h('div', { class: 'row' },
     h('span', { class: 'pill small ok' }, holderText(game.court, hd.streak)),
-    h('span', { class: 'small' }, teamLabel(team, nameOf)));
+    h('span', { class: 'small' }, teamLabel(hd.team, nameOf)));
 }

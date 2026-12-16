@@ -4,7 +4,7 @@
 // มีเน็ต → โหลดใหม่จาก network เสมอ (deploy แล้วเห็นของใหม่ทันที) แล้วเก็บสำเนาลง cache
 // ไม่มีเน็ต/ช้าเกิน → ใช้สำเนาใน cache
 // เพิ่มไฟล์ใหม่ในแอป → ต้องเพิ่มใน SHELL ด้วย (tests/sw.test.js เช็คให้)
-const CACHE = 'badminton-shell-v28';
+const CACHE = 'badminton-shell-v29';
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const NETWORK_TIMEOUT_MS = 6000;
 
@@ -13,6 +13,12 @@ const SHELL = [
   'index.html',
   'manifest.webmanifest',
   'css/app.css',
+  'fonts/k2d-latin-500-normal.woff2',
+  'fonts/k2d-thai-500-normal.woff2',
+  'fonts/k2d-latin-700-normal.woff2',
+  'fonts/k2d-thai-700-normal.woff2',
+  'fonts/k2d-latin-800-normal.woff2',
+  'fonts/k2d-thai-800-normal.woff2',
   'fonts/kanit-latin-400-normal.woff2',
   'fonts/kanit-thai-400-normal.woff2',
   'fonts/kanit-latin-500-normal.woff2',
@@ -38,6 +44,8 @@ const SHELL = [
   'js/icons.js',
   'js/tabbar.js',
   'js/groups.js',
+  'js/header.js',
+  'js/my-bar.js',
   'js/games.js',
   'js/import-plan.js',
   'js/line-text.js',
@@ -74,6 +82,8 @@ const SHELL = [
   'js/views/guard.js',
   'js/views/home.js',
   'js/views/queue.js',
+  'js/views/mebar.js',
+  'js/views/page.js',
   'js/views/roster.js',
   'js/views/score.js',
   'js/views/session.js',

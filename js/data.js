@@ -1,6 +1,7 @@
 // listener ของรอบ / entries (ใช้ร่วมกันระหว่างหน้าสมาชิกและหน้า admin)
 import { db, doc, collection, query, where, onSnapshot } from './firebase.js';
 import { inGroup } from './groups.js';
+import { rememberRound } from './header.js';
 
 /** ฟังสมาชิกของก๊วน gid: cb(members[]) — กรองฝั่ง client (สมาชิกเดิมไม่มี groupId) */
 export function watchMembers(gid, cb, onError) {
@@ -19,7 +20,11 @@ const SNAP = { serverTimestamps: 'estimate' };
 export function watchSession(sid, cb, onError) {
   return onSnapshot(
     doc(db, 'sessions', sid),
-    (snap) => cb(snap.exists() ? { id: snap.id, ...snap.data(SNAP) } : null),
+    (snap) => {
+      const session = snap.exists() ? { id: snap.id, ...snap.data(SNAP) } : null;
+      rememberRound(session);   // หัวจอโชว์วันเวลาของรอบที่เปิดดู
+      cb(session);
+    },
     onError,
   );
 }

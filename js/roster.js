@@ -33,15 +33,18 @@ export function splitRoster(entries, capacity) {
 }
 
 /**
- * บรรทัดแรกของการ์ดต้อนรับ
+ * ตัวเลขใหญ่ + ข้อความบนหน้าลงชื่อ
  * @param {{status:string, capacity:number}} session
- * @param {Array|null} entries null = รายชื่อยังไม่โหลด → คืน null (ไม่โชว์ "ลงแล้ว 0" ผิด ๆ)
+ * @param {Array|null} entries null = รายชื่อยังไม่โหลด (ไม่โชว์ 0 ผิด ๆ)
+ * @returns {{big:string, text:string}}
  */
-export function welcomeHeadline(session, entries) {
-  if (session.status !== 'open') return 'รอบนี้ปิดแล้ว';
-  if (!entries) return null;
-  const { confirmed, free, full } = splitRoster(entries, session.capacity);
-  return full ? 'เต็มแล้ว · ลงชื่อเข้ารายชื่อสำรองได้' : `ว่าง ${free} ที่ · ลงแล้ว ${confirmed.length}/${session.capacity}`;
+export function rosterLead(session, entries) {
+  if (!entries) return { big: `–/${session.capacity}`, text: 'กำลังโหลดรายชื่อ…' };
+  const { confirmed, waitlist, free, full } = splitRoster(entries, session.capacity);
+  const text = session.status !== 'open' ? 'รอบนี้ปิดแล้ว'
+    : !full ? `ลงชื่อแล้ว ว่างอีก ${free} ที่`
+    : waitlist.length ? `เต็มแล้ว มีสำรอง ${waitlist.length} คน` : 'เต็มแล้ว ลงชื่อเป็นสำรองได้';
+  return { big: `${confirmed.length}/${session.capacity}`, text };
 }
 
 /** เกมที่เล่นนานเกินนี้ถือว่าน่าจะลืมกด "จบเกม" */

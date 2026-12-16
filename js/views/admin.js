@@ -8,7 +8,8 @@ import { h, render, toast, attempt } from '../dom.js';
 import { navigate } from '../router.js';
 import { watchOpenSessions } from '../data.js';
 import { MAIN, canAdminGroup, groupTitle } from '../groups.js';
-import { sessionSummary } from './roster.js';
+import { sessionLines } from './roster.js';
+import { pageBand, linkRow, foldRow } from './page.js';
 import { loadOwedByPerson } from '../owed-data.js';
 import { formatOwedSummary } from '../owed.js';
 import { formatBaht } from '../cost.js';
@@ -51,12 +52,12 @@ export function adminHomeView(outlet) {
     if (ok) { nameInput.value = ''; navigate(`/admin/g/${ref.id}`); }
   }
 
-  const createForm = h('form', { class: 'card stack', onsubmit: create },
-    h('h2', { style: 'margin-top:0' }, 'สร้างก๊วนใหม่'),
+  // สร้างครั้งเดียว (ข้อมูลเปลี่ยน = วาดหน้าใหม่ แต่ฟอร์มที่เปิด/พิมพ์ค้างไว้ยังอยู่)
+  const createRow = foldRow('edit', 'สร้างก๊วนใหม่', null, h('form', { class: 'stack', onsubmit: create },
     h('p', { class: 'muted small', style: 'margin:0' },
       'แต่ละก๊วนมีสมาชิก / รอบ / สถิติ / เบอร์ PromptPay แยกกัน · ตั้ง co-admin ให้ดูแลเฉพาะก๊วนได้ที่หน้า "ผู้ดูแล"'),
     h('label', { class: 'field' }, h('span', {}, 'ชื่อก๊วน'), nameInput),
-    createBtn);
+    createBtn));
 
   return subscribe((s) => {
     if (!s.groups) return render(outlet, h('p', { class: 'muted center' }, 'กำลังโหลด…'));
@@ -68,15 +69,16 @@ export function adminHomeView(outlet) {
       return location.replace(`#/admin/g/${mine[0].id}`);
     }
     render(outlet,
-      h('h1', {}, 'จัดการก๊วน'),
-      h('p', { class: 'muted small' }, `สิทธิ์ของคุณ: ${isOwner ? 'owner (ทุกก๊วน)' : 'co-admin'}`),
-      mine.length
-        ? h('div', { class: 'menu' }, mine.map((g) => h('a', { class: 'card', href: `#/admin/g/${g.id}` },
-            h('strong', {}, groupTitle(g)))))
-        : h('div', { class: 'card' }, h('p', { class: 'muted', style: 'margin:0' }, 'ยังไม่ได้รับสิทธิ์ดูแลก๊วนไหน — ติดต่อ owner')),
-      isOwner ? createForm : null,
-      h('nav', { class: 'menu' },
-        h('a', { class: 'card', href: '#/admin/admins' }, 'ผู้ดูแล (co-admin)')),
+      pageBand(null, 'จัดการก๊วน', `สิทธิ์ของคุณ: ${isOwner ? 'owner (ทุกก๊วน)' : 'co-admin'}`),
+      h('div', { class: 'sheet' },
+        h('h2', {}, 'ก๊วนที่ดูแล'),
+        mine.length
+          ? h('ul', { class: 'list link-list' }, mine.map((g) => linkRow('users', groupTitle(g), `#/admin/g/${g.id}`)))
+          : h('p', { class: 'muted' }, 'ยังไม่ได้รับสิทธิ์ดูแลก๊วนไหน — ติดต่อ owner'),
+        h('h2', {}, 'ระบบ'),
+        h('ul', { class: 'list link-list' },
+          linkRow('user', 'ผู้ดูแล (co-admin)', '#/admin/admins'),
+          isOwner ? createRow : null)),
     );
   });
 }
@@ -131,10 +133,10 @@ export function adminGroupView(outlet, { gid }) {
     }
   }
 
-  const sessionsEl = h('div', { class: 'menu' }, h('p', { class: 'muted' }, 'กำลังโหลด…'));
+  const sessionsEl = h('div', {}, h('p', { class: 'muted' }, 'กำลังโหลด…'));
 
   // ---- ยอดค้างจ่ายข้ามรอบ (10 รอบล่าสุดที่ปิดแล้ว) — โหลดเมื่อกดเปิด ----
-  const owedBody = h('div', { class: 'stack', style: 'margin-top:8px' });
+  const owedBody = h('div', { class: 'stack' });
   let owedRows = null;
   const groupNameOf = () => getState().groups?.find((g) => g.id === gid)?.groupName || '';
   async function loadOwed() {
@@ -155,35 +157,26 @@ export function adminGroupView(outlet, { gid }) {
         shareLineButton(() => formatOwedSummary(groupNameOf(), owedRows || [])),
         h('button', { class: 'btn small secondary', type: 'button', onclick: loadOwed }, [icon('refresh'), 'โหลดใหม่'])));
   }
-  const owedEl = h('details', { class: 'card', ontoggle: (e) => { if (e.target.open && owedRows == null) loadOwed(); } },
-    h('summary', {}, 'ยอดค้างจ่าย (10 รอบล่าสุด)'), owedBody);
-  const titleEl = h('p', { class: 'muted', style: 'margin-top:-6px' });
+  const owedEl = foldRow('wallet', 'ยอดค้างจ่าย', '10 รอบล่าสุด', owedBody);
+  owedEl.details.addEventListener('toggle', () => { if (owedEl.details.open && owedRows == null) loadOwed(); });
   const page = h('div', {},
-    h('p', {}, h('a', { href: '#/admin', class: 'back' }, '‹ ก๊วนทั้งหมด')),
-    h('h1', {}, 'จัดการก๊วน'),
-    titleEl,
-    h('div', { class: 'row between' },
+    pageBand(['#/admin', 'ก๊วนทั้งหมด'], 'จัดการก๊วน', null,
+      h('a', { class: 'btn block', href: `#/admin/g/${gid}/session/new` }, '+ เปิดรอบใหม่')),
+    h('div', { class: 'sheet' },
       h('h2', {}, 'รอบที่เปิดอยู่'),
-      h('a', { class: 'btn small', href: `#/admin/g/${gid}/session/new` }, '+ เปิดรอบใหม่'),
-    ),
-    sessionsEl,
-    h('h2', {}, 'เก็บเงิน'),
-    owedEl,
-    h('h2', {}, 'ข้อมูลก๊วน'),
-    h('nav', { class: 'menu' },
-      h('a', { class: 'card', href: `#/admin/g/${gid}/members` }, 'สมาชิก (เพิ่ม / ระดับ / ปิดใช้งาน)'),
-      h('a', { class: 'card', href: `#/g/${gid}/stats` }, 'สถิติของก๊วน'),
-    ),
-    h('h2', {}, 'ตั้งค่าก๊วน'),
-    h('form', { class: 'card stack', onsubmit: save },
-      h('label', { class: 'field' }, h('span', {}, 'ชื่อก๊วน'), groupName),
-      h('label', { class: 'field' },
-        h('span', {}, 'เบอร์ PromptPay (มือถือ 10 หลัก — ใช้สร้าง QR รับเงิน)'), phone),
-      h('label', { class: 'field' }, h('span', {}, 'จำนวนคนต่อรอบ (ค่าเริ่มต้นตอนเปิดรอบ)'), capacity),
-      saveBtn,
-    ),
-    deleteEl,
-  );
+      sessionsEl,
+      h('h2', {}, 'ก๊วนนี้'),
+      h('ul', { class: 'list link-list' },
+        linkRow('users', 'สมาชิก', `#/admin/g/${gid}/members`, 'เพิ่ม ระดับมือ ปิดใช้งาน'),
+        owedEl,
+        linkRow('chart', 'สถิติของก๊วน', `#/g/${gid}/stats`),
+        foldRow('edit', 'ตั้งค่าก๊วน', 'ชื่อ PromptPay จำนวนคนต่อรอบ', h('form', { class: 'stack', onsubmit: save },
+          h('label', { class: 'field' }, h('span', {}, 'ชื่อก๊วน'), groupName),
+          h('label', { class: 'field' },
+            h('span', {}, 'เบอร์ PromptPay (มือถือ 10 หลัก — ใช้สร้าง QR รับเงิน)'), phone),
+          h('label', { class: 'field' }, h('span', {}, 'จำนวนคนต่อรอบ (ค่าเริ่มต้นตอนเปิดรอบ)'), capacity),
+          saveBtn))),
+      deleteEl));
 
   let stopSessions = null;
   const stopState = subscribe((s) => {
@@ -195,7 +188,6 @@ export function adminGroupView(outlet, { gid }) {
       return render(outlet, noGroupAccess(group ? gid : null));
     }
     setCurrentGroup(gid);
-    titleEl.textContent = groupTitle(group);
     render(deleteEl, s.adminRole === 'owner' && gid !== MAIN
       ? [h('h2', {}, 'ลบก๊วน'),
          h('div', { class: 'card stack' },
@@ -213,7 +205,7 @@ export function adminGroupView(outlet, { gid }) {
     if (!stopSessions) {
       stopSessions = watchOpenSessions(gid,
         (sessions) => render(sessionsEl, sessions.length
-          ? sessions.map((x) => h('a', { class: 'card', href: `#/admin/s/${x.id}` }, sessionSummary(x)))
+          ? h('ul', { class: 'list link-list' }, sessions.map((x) => linkRow('shuttle', ...sessionLines(x, `#/admin/s/${x.id}`))))
           : h('p', { class: 'muted' }, 'ยังไม่มีรอบที่เปิดอยู่')),
         (err) => render(sessionsEl, h('p', { class: 'error' }, err.message)));
     }

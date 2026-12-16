@@ -10,9 +10,12 @@ import { h, render, toast, attempt } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
 import { closeSection } from './admin-close.js';
 import { deleteSession, DeleteBlocked } from '../session-delete.js';
-import { formatThaiDate } from '../line-text.js';
+import { formatThaiDate, courtCount } from '../line-text.js';
 import { LEVELS, NAME_MAX, validateSession, validateGuestName, validateNote } from '../validate.js';
-import { rosterView, sessionSummary } from './roster.js';
+import { rosterView } from './roster.js';
+import { pageBand, linkRow, foldRow } from './page.js';
+import { shuttleCount } from '../shuttle.js';
+import { formatBaht } from '../cost.js';
 import { copyAnnouncementButton, shareAnnouncementButton } from './announce.js';
 import { icon } from '../icons.js';
 import { askConfirm } from '../dialogs.js';
@@ -83,21 +86,19 @@ export function newSessionView(outlet, { gid }) {
   }
 
   render(outlet,
-    h('p', {}, h('a', { href: `#/admin/g/${gid}`, class: 'back' }, '‹ จัดการก๊วน')),
-    h('h1', {}, 'เปิดรอบใหม่'),
-    h('form', { class: 'card stack', onsubmit: create },
+    pageBand([`#/admin/g/${gid}`, 'จัดการก๊วน'], 'เปิดรอบใหม่'),
+    h('div', { class: 'sheet' }, h('form', { class: 'card stack', onsubmit: create },
       field('วันที่', date),
       h('div', { class: 'grid-2' }, field('เวลาเริ่ม', startTime), field('เวลาจบ', endTime)),
       field('สนาม', venue),
       h('div', { class: 'grid-2' }, field('จำนวนคอร์ท', courts), field('จุกี่คน', capacity)),
       submit,
-    ),
+    )),
   );
 }
 
 // ---------------- จัดการรอบ ----------------
 export function adminSessionView(outlet, { sid }) {
-  const backEl = h('p', {}, h('a', { href: '#/admin', class: 'back' }, '‹ จัดการก๊วน'));
   let warned = false;
   let session;      // undefined = กำลังโหลด, null = ไม่พบ
   let entries = [];
@@ -105,10 +106,7 @@ export function adminSessionView(outlet, { sid }) {
 
   const headerEl = h('div');
   const close = closeSection(sid, () => ({ session, entries, games }), { heading: false });
-  // ส่วนที่ไม่ได้ใช้ระหว่างเล่น → พับไว้ (เปิดเองเมื่อต้องใช้) ลดของบนหน้าตอนจัดคิวหน้างาน
-  const fold = (title, ...body) => h('details', { class: 'fold' }, h('summary', {}, title), ...body);
-  const closeTitle = h('span', {}, 'จบคืนนี้ — ปิดรอบ + คิดเงิน');
-  const closeFold = fold(closeTitle, close.el);
+  const closeFold = foldRow('wallet', '', null, close.el);
   let closeAutoOpened = false;
   const rosterEl = h('div');
   const deleteEl = h('div');
@@ -137,12 +135,11 @@ export function adminSessionView(outlet, { sid }) {
   function drawDelete() {
     if (!session) return render(deleteEl);
     const playing = games.some((g) => g.status === 'playing');
-    render(deleteEl, h('div', { class: 'card stack' },
-      h('p', { class: 'muted small', style: 'margin:0' },
-        playing ? 'ยังมีเกมกำลังเล่น — จบเกมก่อนถึงจะลบได้' : 'ใช้กับรอบทดสอบ / เปิดผิด · ลบรายชื่อ เกม และยอดเงินของรอบนี้ทั้งหมด กู้คืนไม่ได้'),
-      h('button', { class: 'btn danger', type: 'button', disabled: deleting || playing, onclick: removeSession },
+    render(deleteEl,
+      h('button', { class: 'btn danger block', type: 'button', disabled: deleting || playing, onclick: removeSession },
         deleting ? 'กำลังลบ…' : [icon('trash'), 'ลบรอบนี้']),
-    ));
+      h('p', { class: 'muted small' },
+        playing ? 'ยังมีเกมกำลังเล่น — จบเกมก่อนถึงจะลบได้' : 'ใช้กับรอบทดสอบ / เปิดผิด · ลบรายชื่อ เกม และยอดเงินของรอบนี้ทั้งหมด กู้คืนไม่ได้'));
   }
 
   // ฟอร์มเพิ่มแขก
@@ -195,8 +192,11 @@ export function adminSessionView(outlet, { sid }) {
   }
 
   // ---------- แก้ข้อมูลรอบ (Q7) ----------
-  let editing = false;
+  // ฟอร์มสร้างตอนเปิดแถว → ข้อมูลที่เข้ามาระหว่างพิมพ์ไม่เขียนทับ
   const editEl = h('div');
+  const editFold = foldRow('edit', 'แก้ข้อมูลรอบ', 'วันที่ เวลา สนาม จำนวนคน', editEl);
+  const closeEdit = () => { editFold.details.open = false; };
+  editFold.details.addEventListener('toggle', () => render(editEl, editFold.details.open && session ? editForm() : null));
   function editForm() {
     const date = h('input', { type: 'date', value: session.date, required: true });
     const startTime = h('input', { type: 'time', value: session.startTime, required: true });
@@ -216,7 +216,7 @@ export function adminSessionView(outlet, { sid }) {
       const active = entries.filter((x) => x.status !== 'cancelled').length;
       if (Number(form.capacity) < session.capacity && active > Number(form.capacity)
         && !(await askConfirm({
-          title: `ลดเหลือ ${form.capacity} คน?`, body: `${active - Number(form.capacity)} คนท้ายจะตกไป waitlist`, ok: 'ลดจำนวน',
+          title: `ลดเหลือ ${form.capacity} คน?`, body: `${active - Number(form.capacity)} คนท้ายจะตกไปเป็นสำรอง`, ok: 'ลดจำนวน',
         }))) return;
       save.disabled = true;
       const ok = await attempt(() => updateDoc(doc(db, 'sessions', sid), {
@@ -224,37 +224,29 @@ export function adminSessionView(outlet, { sid }) {
         venue: form.venue.trim(), capacity: Number(form.capacity),
       }), 'บันทึกข้อมูลรอบแล้ว');
       save.disabled = false;
-      if (ok) { editing = false; drawEdit(); }
+      if (ok) closeEdit();
     }
-    return h('form', { class: 'card stack', onsubmit: submit },
+    return h('form', { class: 'stack', onsubmit: submit },
       field('วันที่', date),
       h('div', { class: 'grid-2' }, field('เวลาเริ่ม', startTime), field('เวลาจบ', endTime)),
       field('สนาม', venue),
       field('จุกี่คน', capacity),
       h('div', { class: 'row' }, save,
-        h('button', { class: 'btn secondary', type: 'button', onclick: () => { editing = false; drawEdit(); } }, 'ยกเลิก')),
+        h('button', { class: 'btn secondary', type: 'button', onclick: closeEdit }, 'ยกเลิก')),
     );
   }
-  function drawEdit() {
-    if (!session) return render(editEl);
-    render(editEl, editing ? editForm() : null);
-  }
-
   // ---------- รูปแบบจัดคิว (rotate | teams) ----------
-  const modeEl = h('div');
+  const modeEl = h('div', { class: 'stack' });
+  const modeFold = foldRow('refresh', 'รูปแบบจัดคิว', null, modeEl);
   const MODES = [
     ['rotate', 'แบบเดิม (หมุนรายคน)'],
     ['teams', 'ทีมคงที่ — ผู้ชนะอยู่ต่อ (สูงสุด 2 เกม)'],
   ];
-  function modeCard() {
+  function drawMode() {
     const current = session.queueMode === 'teams' ? 'teams' : 'rotate';
-    if (session.status !== 'open') {
-      return h('div', { class: 'card stack' },
-        h('strong', {}, 'รูปแบบจัดคิว'),
-        h('span', { class: 'muted small' }, MODES.find(([v]) => v === current)[1]));
-    }
-    return h('div', { class: 'card stack' },
-      h('strong', {}, 'รูปแบบจัดคิว'),
+    modeFold.setText('รูปแบบจัดคิว', MODES.find(([v]) => v === current)[1]);
+    if (session.status !== 'open') return render(modeEl, h('p', { class: 'muted small' }, 'รอบปิดแล้ว เปลี่ยนไม่ได้'));
+    render(modeEl,
       ...MODES.map(([value, label]) => h('label', { class: 'row mode-choice' },
         h('input', {
           type: 'radio', name: 'queueMode', value, checked: value === current,
@@ -269,60 +261,44 @@ export function adminSessionView(outlet, { sid }) {
     );
   }
 
+  const guestFold = foldRow('user', 'เพิ่มแขก', 'เฉพาะรอบนี้', h('form', { class: 'stack', onsubmit: addGuest },
+    field('ชื่อ', guestName),
+    h('div', { class: 'grid-2' }, field('ระดับมือ', guestLevel), field('หมายเหตุ', guestNote)),
+    h('p', { class: 'muted small', style: 'margin-bottom:0' }, 'แขกจ่ายเท่าสมาชิก · ลงชื่อต่อท้าย (ถ้าเต็มจะเป็นสำรอง)'),
+    guestBtn));
+  const sheetEl = h('div', { class: 'sheet' },
+    h('h2', {}, 'รอบนี้'),
+    h('ul', { class: 'list link-list' }, closeFold, editFold, modeFold),
+    h('h2', {}, 'คนและประกาศ'),
+    h('ul', { class: 'list link-list' },
+      guestFold,
+      linkRow('import', 'วางรายชื่อจาก LINE', `#/admin/s/${sid}/import`),
+      foldRow('send', 'ส่งประกาศเข้า LINE', null, h('div', { class: 'grid-2 sheet-actions' },
+        shareAnnouncementButton(() => ({ session, entries })), copyAnnouncementButton(() => ({ session, entries })))),
+      linkRow('list', 'หน้าลงชื่อ (สมาชิก)', `#/s/${sid}`)),
+    rosterEl,
+    deleteEl);
+
   function draw() {
-    if (session === undefined) return render(headerEl, h('p', { class: 'muted' }, 'กำลังโหลด…'));
-    if (session === null) {
-      render(rosterEl);
-      return render(headerEl, h('p', { class: 'error' }, 'ไม่พบรอบนี้'));
-    }
+    sheetEl.hidden = !session;
+    if (session === undefined) return render(headerEl, h('p', { class: 'muted center' }, 'กำลังโหลด…'));
+    if (session === null) return render(headerEl, h('p', { class: 'error' }, 'ไม่พบรอบนี้'));
     const cancelled = entries.filter((e) => e.status === 'cancelled').length;
-    render(headerEl,
-      h('h1', {}, 'จัดการรอบ'),
-      h('div', { class: 'card stack' },
-        h('div', { class: 'row between' },
-          h('strong', {}, sessionSummary(session)),
-          h('span', { class: `pill ${session.status === 'open' ? 'ok' : ''}` }, session.status === 'open' ? 'เปิดอยู่' : 'ปิดแล้ว'),
-        ),
-        // งานหลักหน้างาน = จัดคิว → ปุ่มเดียวที่เด่น
-        h('a', { class: 'btn block', href: `#/admin/s/${sid}/queue` }, [icon('shuttle'), 'จัดคิวหน้างาน']),
-        h('div', { class: 'row' },
-          h('a', { class: 'btn small secondary', href: `#/s/${sid}` }, 'หน้าลงชื่อ (สมาชิก)'),
-          editing ? null : h('button', {
-            class: 'btn small secondary', type: 'button', onclick: () => { editing = true; drawEdit(); draw(); },
-          }, [icon('edit'), 'แก้ข้อมูลรอบ']),
-        ),
-        // งานเกี่ยวกับ LINE รวมไว้ที่เดียว
-        h('details', { class: 'line-menu' },
-          h('summary', {}, 'ประกาศ / รายชื่อจาก LINE'),
-          h('div', { class: 'row' },
-            copyAnnouncementButton(() => ({ session, entries })),
-            shareAnnouncementButton(() => ({ session, entries })),
-            h('a', { class: 'btn small secondary', href: `#/admin/s/${sid}/import` }, [icon('import'), 'วางรายชื่อจาก LINE']))),
-      ),
-    );
-    render(modeEl, modeCard());
+    const closed = session.status !== 'open';
+    render(headerEl, pageBand([`#/admin/g/${groupIdOf(session)}`, 'จัดการก๊วน'], 'จัดการรอบ',
+      `${session.venue} · ${courtCount(session).text}${closed ? ' · ปิดแล้ว' : ''}`,
+      // งานหลักหน้างาน = จัดคิว → ปุ่มเดียวที่เด่น
+      h('a', { class: 'btn block', href: `#/admin/s/${sid}/queue` }, [icon('shuttle'), 'จัดคิวหน้างาน'])));
+    closeFold.setText(closed ? 'สรุปเงิน' : 'จบคืนนี้ ปิดรอบ + คิดเงิน',
+      closed && session.perHead != null ? `คนละ ${formatBaht(session.perHead)} บาท` : `ลูกที่ใช้ไป ${shuttleCount(session)} ลูก`);
+    drawMode();
     render(rosterEl,
       rosterView(entries, session.capacity, { actions: entryActions }),
       cancelled ? h('p', { class: 'muted small' }, `ยกเลิกแล้ว ${cancelled} คน (ไม่แสดง)`) : null,
     );
   }
 
-  render(outlet,
-    backEl,
-    headerEl,
-    modeEl,
-    editEl,
-    fold('เพิ่มแขก (เฉพาะรอบนี้)',
-      h('form', { class: 'card stack', onsubmit: addGuest },
-        field('ชื่อ', guestName),
-        h('div', { class: 'grid-2' }, field('ระดับมือ', guestLevel), field('หมายเหตุ', guestNote)),
-        h('p', { class: 'muted small', style: 'margin:0' }, 'แขกจ่ายเท่าสมาชิก · ลงชื่อต่อท้าย (ถ้าเต็มจะเข้า waitlist)'),
-        guestBtn,
-      )),
-    rosterEl,
-    closeFold,
-    fold('ลบรอบ', deleteEl),
-  );
+  render(outlet, headerEl, sheetEl);
   draw();
 
   const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error');
@@ -331,18 +307,14 @@ export function adminSessionView(outlet, { sid }) {
     if (s) {
       const gid = groupIdOf(s);
       setCurrentGroup(gid);
-      render(backEl, h('a', { href: `#/admin/g/${gid}`, class: 'back' }, '‹ จัดการก๊วน'));
       if (!warned && !canAdminGroup(getState(), gid)) {
         warned = true;
         toast('คุณไม่ได้เป็นผู้ดูแลก๊วนของรอบนี้ — ดูได้อย่างเดียว', 'error');
       }
     }
     // ปิดรอบแล้ว → สรุปเงินคือสิ่งที่ admin ต้องดู → กางให้เองครั้งแรก
-    if (s) {
-      render(closeTitle, s.status === 'closed' ? 'สรุปเงิน' : 'จบคืนนี้ — ปิดรอบ + คิดเงิน');
-      if (s.status === 'closed' && !closeAutoOpened) { closeAutoOpened = true; closeFold.open = true; }
-    }
-    draw(); close.draw(); drawDelete(); if (!editing) drawEdit();
+    if (s?.status === 'closed' && !closeAutoOpened) { closeAutoOpened = true; closeFold.details.open = true; }
+    draw(); close.draw(); drawDelete();
   }, onError);
   const stopEntries = watchEntries(sid, (list) => { entries = list; draw(); close.draw(); drawDelete(); }, onError);
   const stopGames = watchGames(sid, (list) => { games = list; close.draw(); drawDelete(); }, onError);

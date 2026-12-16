@@ -7,7 +7,8 @@ import { pairTeams, teamOf, teamState, teamStateRank, swapPlayers, applyTeamPick
 import { LEVELS } from '../validate.js';
 import { teamLabel, holderText, teamStatePill, teamGamesText } from './teams.js';
 import { icon } from '../icons.js';
-import { askConfirm } from '../dialogs.js';
+import { askConfirm, askPick } from '../dialogs.js';
+import { courtWide, courtPick } from './court.js';
 
 const PLAYING_MSG = 'ทีมนี้กำลังเล่นอยู่ — รอจบเกมก่อน';
 
@@ -20,7 +21,6 @@ export function createTeamsPanel({ sid, run, btn, redraw, toggleCourt }) {
   let selected = [];          // entryId ที่แตะเลือกไว้ (สลับคน / จับคู่เอง)
   let preview = null;         // { teams, leftover } หลังกด "แบ่งทีม" (ยังไม่บันทึก)
   const pick = new Map();     // court → teamId ที่ admin เลือกแทน (ฝั่งที่ไม่ใช่ผู้ครอง)
-  const choosing = new Set(); // court ที่เปิด dropdown "เลือกทีมอื่น" อยู่
 
   const save = (teams, okMsg) => run(() => updateDoc(doc(db, 'sessions', sid), { teams }), okMsg);
   const teamBusy = (q, team) => team.players.some((id) => q.people.get(id)?.busy);
@@ -137,7 +137,7 @@ export function createTeamsPanel({ sid, run, btn, redraw, toggleCourt }) {
       ? `เลือก ${nameOf(selected[0])} แล้ว — แตะคนในทีมอื่นหรือในรอคู่เพื่อสลับ (แตะซ้ำ = ยกเลิก)`
       : 'แตะชื่อเพื่อสลับคนระหว่างทีม หรือแตะ 2 คนในรอคู่เพื่อจับคู่เอง';
 
-    const previewBox = preview ? h('div', { class: 'card stack team-preview' },
+    const previewBox = preview ? h('div', { class: 'stack team-preview' },
       h('strong', {}, `ทีมใหม่ ${preview.teams.length} ทีม`),
       h('ol', { class: 'list' }, preview.teams.map((t) => h('li', {}, teamLabel(t, nameOf)))),
       preview.leftover.length
@@ -147,18 +147,17 @@ export function createTeamsPanel({ sid, run, btn, redraw, toggleCourt }) {
         btn([icon('check'), 'ยืนยัน'], () => confirmPreview(ctx), 'btn'),
         btn('ยกเลิก', () => { preview = null; redraw(); }))) : null;
 
-    return h('div', {},
-      h('h2', {}, 'ทีม'),
-      h('div', { class: 'card stack' },
+    return h('section', { class: 'card stack' },
+        h('h2', {}, `ทีม ${teams.length} ทีม`),
         h('p', { class: 'muted small', style: 'margin:0' }, hint),
         teams.length ? h('ul', { class: 'list team-list' }, rows) : h('p', { class: 'muted small', style: 'margin:0' }, 'ยังไม่มีทีม'),
-        h('strong', {}, `รอคู่ (${tq.unpaired.length})`),
+        h('strong', {}, `รอคู่ ${tq.unpaired.length} คน`),
         unpaired.length ? h('div', { class: 'row' }, unpaired) : h('p', { class: 'muted small', style: 'margin:0' }, 'ไม่มีคนรอคู่'),
         h('div', { class: 'row' },
           // รองจาก "ยืนยัน" ของคอร์ท — ไม่ใช่ปุ่มหลักของหน้า
           btn('แบ่งทีม', () => autoPair(ctx)),
           canPair ? btn(`จับคู่ ${nameOf(selected[0])} + ${nameOf(selected[1])}`, () => pairSelected(ctx)) : null),
-        previewBox));
+        previewBox);
   }
 
   // ---------- การ์ดคอร์ทว่าง (ข้อเสนอทีม) ----------
@@ -179,45 +178,37 @@ export function createTeamsPanel({ sid, run, btn, redraw, toggleCourt }) {
    * @param {{court, teamA, teamB, holder, chosen, options}|undefined} sug  จาก resolveSuggestions
    */
   function freeCourtCard({ tq, nameOf }, court, sug) {
-    const head = h('div', { class: 'row between' },
-      h('strong', {}, `คอร์ท ${court}`), h('span', { class: 'pill warn' }, 'ว่าง'));
+    const closeBtn = btn(`ปิดคอร์ท ${court}`, () => toggleCourt(court, false), 'btn small line');
     if (!sug) {
       pick.delete(court);
-      choosing.delete(court);
-      return h('div', { class: 'card stack' }, head,
-        h('p', { class: 'muted', style: 'margin:0' }, 'รอทีมเพิ่ม'),
-        btn(`ปิดคอร์ท ${court}`, () => toggleCourt(court, false)));
+      return h('section', { class: 'court-free' },
+        h('h2', {}, `คอร์ท ${court} ว่าง`), h('p', {}, 'รอทีมเพิ่ม'), h('div', { class: 'row' }, closeBtn));
     }
     const { teamA, teamB, chosen, options } = sug;
+    const choose = async () => {
+      const id = await askPick({
+        title: `เปลี่ยนทีมคู่แข่ง คอร์ท ${court}`,
+        options: options.filter((t) => t.id !== teamB.id).map((t) => ({ value: t.id, label: teamLabel(t, nameOf) })),
+      });
+      if (id) { pick.set(court, id); redraw(); }
+    };
+    const canChoose = options.length > 1;
 
-    const holderBadge = sug.holder
-      ? h('span', { class: 'pill small ok' }, holderText(court, tq.holders.get(court)?.streak ?? 0))
-      : null;
-    const sideB = choosing.has(court)
-      ? h('select', {
-        class: 'compact',
-        'aria-label': `เลือกทีมคู่แข่ง คอร์ท ${court}`,
-        onchange: (e) => { pick.set(court, e.target.value); choosing.delete(court); redraw(); },
-      }, options.map((t) => h('option', { value: t.id, selected: t.id === teamB.id }, teamLabel(t, nameOf))))
-      : h('strong', {}, teamLabel(teamB, nameOf));
-
-    return h('div', { class: 'card stack' }, head,
-      h('div', { class: 'muted small' }, chosen ? 'ทีมที่คุณเลือกเอง' : 'ระบบเสนอ'),
-      h('div', { class: 'teams' },
-        h('div', { class: 'stack' }, h('strong', {}, teamLabel(teamA, nameOf)), holderBadge),
-        h('div', { class: 'vs' }, 'vs'),
-        h('div', { class: 'stack' }, sideB)),
-      h('div', { class: 'row' },
-        btn([icon('check'), 'ยืนยัน'], () => run(async () => {
-          await createGame(sid, court, teamA.players, teamB.players, { teamAId: teamA.id, teamBId: teamB.id });
-          pick.delete(court);
-          choosing.delete(court);
-        }, `เริ่มเกมคอร์ท ${court}`), 'btn'),
-        options.length > 1 && !choosing.has(court)
-          ? btn('เลือกทีมอื่น', () => { choosing.add(court); redraw(); })
-          : null,
-        chosen ? btn('กลับไปใช้ที่ระบบเสนอ', () => { pick.delete(court); redraw(); }) : null,
-        btn(`ปิดคอร์ท ${court}`, () => toggleCourt(court, false))));
+    return h('section', { class: 'court-free' },
+      h('div', { class: 'row between' },
+        h('h2', {}, `คอร์ท ${court} ว่าง`),
+        h('span', { class: 'band-sub' }, chosen ? 'ทีมที่คุณเลือกเอง' : 'ระบบเสนอ')),
+      courtWide(
+        courtPick(teamLabel(teamA, nameOf), sug.holder ? holderText(court, tq.holders.get(court)?.streak ?? 0) : null),
+        courtPick(teamLabel(teamB, nameOf), null, canChoose ? choose : null, `เปลี่ยนทีม ${teamLabel(teamB, nameOf)}`)),
+      canChoose ? h('p', { class: 'band-sub' }, 'แตะทีมขวาเพื่อเปลี่ยนทีม') : null,
+      btn([icon('check'), `ยืนยัน ลงคอร์ท ${court}`], () => run(async () => {
+        await createGame(sid, court, teamA.players, teamB.players, { teamAId: teamA.id, teamBId: teamB.id });
+        pick.delete(court);
+      }, `เริ่มเกมคอร์ท ${court}`), 'btn block'),
+      h('div', { class: 'grid-2' },
+        chosen ? btn('ใช้ที่ระบบเสนอ', () => { pick.delete(court); redraw(); }, 'btn small line') : null,
+        closeBtn));
   }
 
   return { teamsSection, resolveSuggestions, freeCourtCard };

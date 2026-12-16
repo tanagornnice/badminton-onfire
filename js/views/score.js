@@ -34,11 +34,6 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, requireWi
 
     const refresh = () => {
       err.hidden = true;
-      for (const bd of two ? [b1, b2] : [b1]) {
-        const x = num(bd.a.input), y = num(bd.b.input);
-        bd.a.side.classList.toggle('lead', x > y);
-        bd.b.side.classList.toggle('lead', y > x);
-      }
       const r = current();
       const res = r.ok && r.score ? gameResult(r.score) : null;
       const twoSets = Boolean(r.ok && r.score && r.score.scoreA2 != null);
@@ -54,6 +49,7 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, requireWi
         pickLabel.textContent = twoSets ? 'ทีมที่ชนะ — คิดจากผล 2 เซ็ตให้แล้ว' : 'ทีมที่ชนะ';
         paintPick();
       }
+      dialog.classList.toggle('two', two);
       set2Btn.hidden = two;
       set2Wrap.hidden = !two;
       title1.hidden = !two;
@@ -91,7 +87,7 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, requireWi
     };
     const board = (va, vb, setNo) => {
       const a = side(va, teamA, setNo), b = side(vb, teamB, setNo);
-      return { a, b, el: h('div', { class: 'scoreboard' }, a.side, h('span', { class: 'score-dash', 'aria-hidden': 'true' }, '–'), b.side) };
+      return { a, b, el: h('div', { class: 'scoreboard' }, a.side, b.side) };
     };
     // ปุ่มเลือกทีมชนะ (เฉพาะ requireWinner) — เลือกเองไม่เรียก refresh เพื่อไม่ให้ทับด้วยสกอร์
     const paintPick = () => {
@@ -112,7 +108,7 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, requireWi
     const title1 = h('div', { class: 'set-title' }, 'เซ็ตที่ 1');
 
     const set2Btn = h('button', {
-      class: 'btn small secondary set2-add', type: 'button',
+      class: 'btn secondary block', type: 'button',
       onclick: () => { two = true; refresh(); }, // ไม่ focus ช่องตัวเลข — คีย์บอร์ดมือถือจะบังปุ่ม +/−
     }, '+ เซ็ตที่ 2');
     const set2Wrap = h('div', { class: 'stack', style: 'gap:6px' },
@@ -148,7 +144,7 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, requireWi
 
     const dialog = h('dialog', { class: 'text-dialog score-dialog' },
       h('form', { class: 'stack', onsubmit: submit },
-        h('strong', {}, title),
+        h('h2', {}, title),
         title1,
         b1.el,
         hint,
@@ -158,13 +154,15 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, requireWi
           pickLabel,
           h('div', { class: 'row' }, pickA, pickB)) : null,
         err,
-        h('div', { class: 'row' },
+        h('div', { class: 'row score-actions' },
+          h('button', { class: 'btn secondary', type: 'button', onclick: () => dialog.close() }, 'ยกเลิก'),
           // โฟกัสแรกที่ปุ่มยืนยัน — ไม่ให้คีย์บอร์ดมือถือเด้งขึ้นทันทีที่เปิด
-          h('button', { class: 'btn', type: 'submit', autofocus: true }, okLabel),
-          h('button', { class: 'btn secondary', type: 'button', onclick: () => dialog.close() }, 'ยกเลิก'))),
+          h('button', { class: 'btn grow', type: 'submit', autofocus: true }, okLabel))),
     );
     refresh();
-    dialog.addEventListener('close', () => { dialog.remove(); resolve(result); });
+    const cancel = () => dialog.close();   // เปลี่ยนหน้า = ยกเลิก (เหมือน js/dialogs.js)
+    window.addEventListener('hashchange', cancel);
+    dialog.addEventListener('close', () => { window.removeEventListener('hashchange', cancel); dialog.remove(); resolve(result); });
     document.body.append(dialog);
     dialog.showModal();
   });
@@ -210,6 +208,6 @@ export function gameHistory(games, nameOf, { myId = null, onEdit = null, open = 
       h('div', {}, team(g.teamA || [], w === 'A'), h('span', { class: 'muted' }, ' vs '), team(g.teamB || [], w === 'B')));
   });
   return h('details', { class: 'card', open, ontoggle: onToggle ? (e) => onToggle(e.target.open) : null },
-    h('summary', {}, h('strong', {}, `เกมที่จบแล้ว (${done.length})`)),
+    h('summary', {}, h('strong', {}, `เกมที่จบแล้ว ${done.length} เกม`)),
     items.length ? h('ul', { class: 'list' }, items) : h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'ยังไม่มีเกมที่จบ'));
 }

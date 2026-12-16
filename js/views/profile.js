@@ -4,6 +4,7 @@
 import { afterSignIn, getState, subscribe, setCurrentGroup } from '../state.js';
 import { groupIdOf } from '../groups.js';
 import { h, render, toast, attempt } from '../dom.js';
+import { signInAdmin, signOutAdmin } from '../firebase.js';
 import { LEVELS, LEVEL_NAMES } from '../validate.js';
 import { getMyMemberId } from '../me.js';
 import { liffEnabled, initLiff } from '../liff.js';
@@ -11,26 +12,48 @@ import { BIO_MAX, HANDS, SPOTS, profileLine, validateProfile, canEditProfile } f
 import { watchMember, loadLargePhoto, saveProfile } from '../profile-data.js';
 import { readPhoto } from '../photo.js';
 import { avatar } from './avatar.js';
+import { linkRow } from './page.js';
 import { icon } from '../icons.js';
 
 const SAVE_WAIT_MS = 8000;   // เน็ตหลุด: Firestore รอจนกว่าจะส่งได้ — ไม่ให้ฟอร์มค้างตาม
 
-const changeGroupBtn = () => ((getState().groups?.length ?? 0) > 1
-  ? h('a', { class: 'btn secondary', href: '#/groups' }, [icon('users'), 'เปลี่ยนก๊วน']) : null);
+const changeGroup = () => ((getState().groups?.length ?? 0) > 1 ? linkRow('users', 'เปลี่ยนก๊วน', '#/groups') : null);
 
 /** ยังไม่รู้ว่าฉันคือใครในก๊วนนี้ → พาไปเลือกชื่อ */
-const unknownMe = () => h('div', { class: 'card center stack' },
-  h('p', {}, 'ยังไม่รู้ว่าคุณคือใครในก๊วนนี้ เปิดรอบแล้วเลือกชื่อที่หน้าลงชื่อก่อน'),
-  h('div', { class: 'row profile-actions' }, h('a', { class: 'btn', href: '#/' }, 'ไปหน้าลงชื่อ'), changeGroupBtn()));
+const unknownMe = (account) => [
+  h('div', { class: 'band' },
+    h('h1', { class: 'band-mid' }, 'โปรไฟล์'),
+    h('p', {}, 'ยังไม่รู้ว่าคุณคือใครในก๊วนนี้')),
+  h('div', { class: 'sheet' },
+    h('p', { style: 'margin-top:0' }, 'เปิดรอบแล้วเลือกชื่อที่หน้าลงชื่อก่อน'),
+    h('a', { class: 'btn block', href: '#/' }, 'ไปหน้าลงชื่อ'),
+    h('ul', { class: 'list link-list' }, changeGroup()),
+    account)];
+
+/** เข้า/ออกระบบแอดมิน (Google) — ปิดหน้าต่าง Google เอง ไม่ต้องแจ้ง */
+async function adminAuth(action) {
+  try { await action(); } catch (err) {
+    if (err?.code !== 'auth/popup-closed-by-user' && err?.code !== 'auth/cancelled-popup-request') {
+      toast('ทำรายการไม่สำเร็จ: ' + (err?.message || err), 'error');
+    }
+  }
+}
+const adminAccount = (s) => (!s.user ? null : h('p', { class: 'center admin-account' },
+  s.user.isAnonymous
+    ? h('button', { class: 'btn small secondary', type: 'button', onclick: () => adminAuth(signInAdmin) }, 'เข้าสู่ระบบสำหรับแอดมิน')
+    : h('button', { class: 'btn small secondary', type: 'button', onclick: () => adminAuth(signOutAdmin) }, 'ออกจากระบบแอดมิน')));
 
 export function myProfileView(outlet) {
   const mid = getMyMemberId(getState().groupId);
-  if (mid) return profileView(outlet, { mid, mine: true });
-  return subscribe(() => render(outlet, h('h1', {}, [icon('user'), 'โปรไฟล์']), unknownMe()));
+  const account = h('div');
+  const stopAccount = subscribe((s) => render(account, adminAccount(s)));
+  const stopBody = mid ? profileView(outlet, { mid, mine: true, account })
+    : subscribe(() => render(outlet, unknownMe(account)));
+  return () => { stopAccount(); stopBody?.(); };
 }
 
-/** mine = เปิดจากเมนูล่าง (ไม่มีปุ่มกลับ) */
-export function profileView(outlet, { mid, mine = false }) {
+/** mine = เปิดจากเมนูล่าง (ไม่มีปุ่มกลับ), account = ปุ่มเข้า/ออกระบบแอดมินท้ายหน้า */
+export function profileView(outlet, { mid, mine = false, account = null }) {
   let member;            // undefined = กำลังโหลด, null = ไม่พบ
   let large = null;      // รูปใหญ่ของ largeFor
   let largeFor = null;   // รูปเล็กที่รูปใหญ่ชุดนี้คู่กัน (เปลี่ยนรูป → โหลดใหม่)
@@ -64,24 +87,28 @@ export function profileView(outlet, { mid, mine = false }) {
   function draw() {
     if (editing || gone) return;
     if (member === undefined) return render(el, h('p', { class: 'muted center' }, 'กำลังโหลด…'));
-    if (member === null && mine) return render(el, unknownMe());
+    if (member === null && mine) return render(el, unknownMe(account));
     if (member === null) return render(el, back(), h('div', { class: 'card center' }, h('p', {}, 'ไม่พบสมาชิกคนนี้')));
     const p = member.profile;
     const gid = groupIdOf(member);
     const line = profileLine(p);
     const canEdit = canEditProfile({ usesLine: liffEnabled(), myId: getMyMemberId(gid), member });
-    render(el, back(),
-      h('div', { class: 'card profile-card' },
-        avatar({ name: member.name, photo: large || p?.photo }, { size: 'lg' }),
-        h('h1', {}, member.name),
-        h('span', { class: 'pill' }, `${LEVELS[member.level] || '-'} · ${LEVEL_NAMES[member.level] || '-'}`),
+    render(el,
+      h('div', { class: 'band' }, back(),
+        h('div', { class: 'profile-head' },
+          avatar({ name: member.name, photo: large || p?.photo }, { size: 'lg' }),
+          h('div', { class: 'grow' },
+            h('h1', { class: 'band-mid' }, member.name),
+            h('p', {}, `ระดับ ${LEVELS[member.level] || '-'} · ${LEVEL_NAMES[member.level] || '-'}`)))),
+      h('div', { class: 'sheet' },
         p?.bio ? h('p', { class: 'profile-bio' }, p.bio) : null,
-        line ? h('p', { class: 'muted' }, line) : null,
-        !p?.bio && !line ? h('p', { class: 'muted' }, canEdit ? 'ใส่รูปและแนะนำตัวให้เพื่อนในก๊วนรู้จัก' : 'ยังไม่ได้แนะนำตัว') : null,
-        h('div', { class: 'row profile-actions' },
-          canEdit ? h('button', { class: 'btn', type: 'button', disabled: opening, onclick: openForm }, [icon('edit'), 'แก้โปรไฟล์']) : null,
-          h('a', { class: 'btn secondary', href: `#/g/${encodeURIComponent(gid)}/stats` }, [icon('chart'), 'ดูสถิติ']),
-          getMyMemberId(gid) === mid ? changeGroupBtn() : null)));
+        line ? h('p', { class: 'muted', style: 'margin:0' }, line) : null,
+        !p?.bio && !line ? h('p', { class: 'muted', style: 'margin:0' }, canEdit ? 'ใส่รูปและแนะนำตัวให้เพื่อนในก๊วนรู้จัก' : 'ยังไม่ได้แนะนำตัว') : null,
+        canEdit ? h('button', { class: 'btn block profile-edit', type: 'button', disabled: opening, onclick: openForm }, [icon('edit'), 'แก้โปรไฟล์']) : null,
+        h('ul', { class: 'list link-list' },
+          linkRow('chart', 'ดูสถิติ', `#/g/${encodeURIComponent(gid)}/stats`),
+          getMyMemberId(gid) === mid ? changeGroup() : null),
+        account));
   }
 
   /** ชื่อที่เครื่องจำไว้อาจไม่ใช่บัญชี LINE ที่เข้าอยู่ → เช็คกับ lineKey ก่อนเปิดฟอร์ม */
@@ -158,21 +185,21 @@ export function profileView(outlet, { mid, mine = false }) {
 
     function close() {
       editing = false; loadLarge(); draw();
-      el.querySelector('.profile-actions .btn')?.focus({ preventScroll: true });
+      el.querySelector('.profile-edit')?.focus({ preventScroll: true });
     }
 
     sync();
-    const title = h('h1', { tabindex: '-1', style: 'outline:none' }, [icon('edit'), 'แก้โปรไฟล์']);
+    const title = h('h1', { class: 'band-mid', tabindex: '-1', style: 'outline:none' }, 'แก้โปรไฟล์');
     render(el,
-      title,
-      h('form', { class: 'card stack profile-form', onsubmit: save },
+      h('div', { class: 'band' }, title),
+      h('div', { class: 'sheet' }, h('form', { class: 'card stack profile-form', onsubmit: save },
         preview,
         h('div', { class: 'row profile-actions' }, pickBtn, removeBtn, file),
         h('label', { class: 'field' }, h('span', {}, `แนะนำตัว (ไม่เกิน ${BIO_MAX} ตัวอักษร)`), bio),
         h('label', { class: 'field' }, h('span', {}, 'มือที่ถนัด'), hand),
         h('label', { class: 'field' }, h('span', {}, 'ตำแหน่งที่ชอบ'), spot),
         h('p', { class: 'muted small' }, 'คนที่เปิดเว็บนี้ได้ อาจเห็นรูปและข้อมูลนี้ อย่าใส่เบอร์โทรหรือที่อยู่'),
-        h('div', { class: 'row' }, saveBtn, cancelBtn)));
+        h('div', { class: 'grid-2' }, cancelBtn, saveBtn))));
     window.scrollTo(0, 0);
     title.focus({ preventScroll: true });
   }

@@ -5,6 +5,7 @@ import { inGroup, groupTitle } from '../groups.js';
 import { LIFF_ID } from '../liff-config.js';
 import { liffEnabled } from '../liff.js';
 import { h, render, toast } from '../dom.js';
+import { pageBand } from './page.js';
 
 export function statusView(outlet) {
   let members = null;
@@ -22,8 +23,8 @@ export function statusView(outlet) {
       : h('span', { class: 'pill' }, '-');
 
     render(outlet,
-      h('h1', {}, 'สถานะระบบ'),
-      h('div', { class: 'card' },
+      pageBand(['#/', 'กลับหน้าแรก'], 'สถานะระบบ'),
+      h('div', { class: 'sheet' }, h('div', { class: 'card' },
         h('dl', { class: 'kv' },
           h('dt', {}, 'Backend'), h('dd', {}, USE_EMULATOR ? 'Emulator (localhost)' : 'Firebase จริง'),
           h('dt', {}, 'ผู้ใช้'), h('dd', {}, userType),
@@ -58,8 +59,7 @@ export function statusView(outlet) {
             }, 'คัดลอก UID'),
           )
         : null,
-      s?.error ? h('p', { class: 'error' }, String(s.error.message || s.error)) : null,
-      h('p', {}, h('a', { href: '#/', class: 'back' }, '‹ กลับหน้าแรก')),
+      s?.error ? h('p', { class: 'error' }, String(s.error.message || s.error)) : null),
     );
   }
 

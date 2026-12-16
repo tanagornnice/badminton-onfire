@@ -8,6 +8,8 @@ import { getState, subscribe, setCurrentGroup } from '../state.js';
 import { MAIN, canAdminGroup, groupTitle } from '../groups.js';
 import { watchMembers } from '../data.js';
 import { noGroupAccess } from './admin.js';
+import { pageBand } from './page.js';
+import { icon } from '../icons.js';
 import { h, render, toast, attempt } from '../dom.js';
 import { LEVELS, NAME_MAX, validateMemberName, validateUid } from '../validate.js';
 import { askConfirm, askText } from '../dialogs.js';
@@ -41,8 +43,9 @@ export function adminMembersView(outlet, { gid }) {
 
 function membersPage(outlet, gid, group) {
   let members = [];
-  const listEl = h('ul', { class: 'list' });
-  const countEl = h('span', { class: 'muted small' });
+  const opened = new Set();   // แถวที่กางอยู่ (รายชื่อวาดใหม่ทุกครั้งที่ข้อมูลเปลี่ยน)
+  const listEl = h('ul', { class: 'list link-list' });
+  const countEl = h('p', { class: 'band-sub' });
 
   const nameInput = h('input', { type: 'text', maxlength: NAME_MAX, placeholder: 'ชื่อ (ให้ตรงกับที่ใช้ใน LINE)' });
   const newLevel = levelSelect(2);
@@ -96,11 +99,16 @@ function membersPage(outlet, gid, group) {
       + (bound ? ` · ผูก LINE แล้ว ${bound} คน` : '');
     render(listEl, sorted.length === 0
       ? h('li', { class: 'muted' }, 'ยังไม่มีสมาชิก')
-      : sorted.map((m) => h('li', { class: m.active ? '' : 'inactive' },
-          h('div', { class: 'row between' },
-            h('span', { class: 'name grow' }, m.name,
-              m.active ? null : h('span', { class: 'pill small' }, ' ปิดใช้งาน'),
-              m.lineKey ? [' ', h('span', { class: 'pill ok small' }, 'LINE')] : null),
+      : sorted.map((m) => h('li', { class: m.active ? '' : 'inactive' }, h('details', {
+          class: 'fold-row', open: opened.has(m.id),
+          ontoggle: (e) => (e.target.open ? opened.add(m.id) : opened.delete(m.id)),
+        },
+          h('summary', { class: 'link-row' },
+            h('span', { class: 'grow' }, h('span', { class: 'name' }, m.name)),
+            h('span', { class: 'muted small q-meta' },
+              [m.active ? null : 'ปิดใช้งาน', m.lineKey ? 'LINE' : null, LEVELS[m.level] || '-'].filter(Boolean).join(' · ')),
+            icon('chevron')),
+          h('div', { class: 'fold-body row' },
             levelSelect(m.level, {
               class: 'compact',
               'aria-label': `ระดับของ ${m.name}`,
@@ -108,8 +116,6 @@ function membersPage(outlet, gid, group) {
                 () => updateDoc(doc(db, 'members', m.id), { level: Number(e.target.value) }),
                 `${m.name}: ระดับ ${LEVELS[e.target.value]}`),
             }),
-          ),
-          h('div', { class: 'row', style: 'margin-top:6px' },
             h('button', { class: 'btn small secondary', type: 'button', onclick: () => rename(m) }, 'แก้ชื่อ'),
             h('button', {
               class: `btn small ${m.active ? 'danger' : 'secondary'}`,
@@ -124,25 +130,25 @@ function membersPage(outlet, gid, group) {
             m.profile
               ? h('button', { class: 'btn small danger', type: 'button', onclick: () => resetProfile(m) }, 'ล้างโปรไฟล์')
               : null,
-          ),
-        )),
+          )))),
     );
   }
 
   render(outlet,
-    h('p', {}, h('a', { href: `#/admin/g/${gid}`, class: 'back' }, '‹ จัดการก๊วน')),
-    h('h1', {}, 'สมาชิก'),
-    h('p', { class: 'muted', style: 'margin-top:-6px' }, groupTitle(group)),
-    h('form', { class: 'card stack', onsubmit: add },
-      h('label', { class: 'field' }, h('span', {}, 'ชื่อ (ห้ามมีช่องว่าง)'), nameInput),
-      h('label', { class: 'field' }, h('span', {}, 'ระดับมือ'), newLevel),
-      addBtn,
-    ),
-    h('div', { class: 'card' }, countEl, listEl),
-    h('p', { class: 'muted small' },
-      'ปิดใช้งาน = ลงชื่อเองไม่ได้ แต่ข้อมูลเดิมยังอยู่ (ไม่มีปุ่มลบ เพื่อไม่ให้ประวัติรอบเก่าเสีย)'),
-    h('p', { class: 'muted small' },
-      'LINE = สมาชิกผูกชื่อกับบัญชี LINE แล้ว (เลือกชื่ออื่นเองไม่ได้) · ผูกผิดคน → กด "ยกเลิกการผูก LINE" แล้วให้เจ้าของชื่อเลือกใหม่'),
+    pageBand([`#/admin/g/${gid}`, 'จัดการก๊วน'], 'สมาชิก', null, countEl),
+    h('div', { class: 'sheet' },
+      h('form', { class: 'card stack', onsubmit: add },
+        h('h2', {}, 'เพิ่มสมาชิก'),
+        h('label', { class: 'field' }, h('span', {}, 'ชื่อ (ห้ามมีช่องว่าง)'), nameInput),
+        h('label', { class: 'field' }, h('span', {}, 'ระดับมือ'), newLevel),
+        addBtn),
+      h('h2', {}, 'รายชื่อสมาชิก'),
+      h('p', { class: 'muted small', style: 'margin:0' }, 'แตะชื่อเพื่อแก้ชื่อ ระดับมือ หรือปิดใช้งาน'),
+      listEl,
+      h('p', { class: 'muted small' },
+        'ปิดใช้งาน = ลงชื่อเองไม่ได้ แต่ข้อมูลเดิมยังอยู่ (ไม่มีปุ่มลบ เพื่อไม่ให้ประวัติรอบเก่าเสีย)'),
+      h('p', { class: 'muted small' },
+        'LINE = สมาชิกผูกชื่อกับบัญชี LINE แล้ว (เลือกชื่ออื่นเองไม่ได้) · ผูกผิดคน → กด "ยกเลิกการผูก LINE" แล้วให้เจ้าของชื่อเลือกใหม่')),
   );
   drawList();
 
@@ -234,21 +240,20 @@ export function adminAdminsView(outlet) {
   }
 
   render(outlet,
-    h('p', {}, h('a', { href: '#/admin', class: 'back' }, '‹ ก๊วนทั้งหมด')),
-    h('h1', {}, 'ผู้ดูแล'),
-    h('div', { class: 'card' }, listEl),
+    pageBand(['#/admin', 'ก๊วนทั้งหมด'], 'ผู้ดูแล'),
+    h('div', { class: 'sheet' }, h('div', { class: 'card' }, listEl),
     isOwner
       ? h('form', { class: 'card stack', onsubmit: add },
-          h('h2', { style: 'margin-top:0' }, 'เพิ่มผู้ดูแล'),
+          h('h2', {}, 'เพิ่มผู้ดูแล'),
           h('p', { class: 'muted small' },
-            'ให้คนที่จะเพิ่ม เปิดแอป → กดปุ่ม Admin → เข้าระบบด้วย Google → คัดลอก UID ที่หน้าแรกส่งมาให้'),
+            'ให้คนที่จะเพิ่ม เปิดเมนูโปรไฟล์ → เข้าสู่ระบบสำหรับแอดมิน (Google) → เปิดหน้า "สถานะระบบ / UID" → คัดลอก UID ส่งมาให้'),
           h('label', { class: 'field' }, h('span', {}, 'UID'), uidInput),
           h('label', { class: 'field' }, h('span', {}, 'ชื่อเรียก'), nameInput),
           h('label', { class: 'field' }, h('span', {}, 'สิทธิ์'), roleSelect),
           groupPickEl,
           h('button', { class: 'btn', type: 'submit' }, 'เพิ่มผู้ดูแล'),
         )
-      : h('p', { class: 'muted small' }, 'เฉพาะ owner เท่านั้นที่เพิ่ม/ลบผู้ดูแลได้'),
+      : h('p', { class: 'muted small' }, 'เฉพาะ owner เท่านั้นที่เพิ่ม/ลบผู้ดูแลได้')),
   );
 
   const stopAdmins = onSnapshot(

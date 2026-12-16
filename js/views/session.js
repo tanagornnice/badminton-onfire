@@ -9,19 +9,19 @@ import { afterSignIn, setCurrentGroup } from '../state.js';
 import { groupIdOf, inGroup } from '../groups.js';
 import { h, render, toast, attempt } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
-import { buildQueue, canSelfCheckIn } from '../queue-state.js';
 import { checkIn, rest, resume, leave } from '../onsite.js';
-import { splitRoster } from '../roster.js';
+import { rosterLead } from '../roster.js';
+import { signBar } from '../my-bar.js';
 import { validateNote } from '../validate.js';
 import { getMyMemberId, setMyMemberId } from '../me.js';
 import { askConfirm, askText } from '../dialogs.js';
 import { liffEnabled, checkLine, initLiff } from '../liff.js';
 import { resolveMe, lineStep } from '../line-key.js';
-import { rosterView, sessionSummary } from './roster.js';
+import { courtCount } from '../line-text.js';
+import { signupList } from './roster.js';
+import { mebar, askRest } from './mebar.js';
 import { welcomeView } from './welcome.js';
-import { personTag } from './avatar.js';
 import { copyAnnouncementButton, shareAnnouncementButton } from './announce.js';
-import { icon } from '../icons.js';
 
 const byThaiName = (a, b) => a.name.localeCompare(b.name, 'th');
 
@@ -49,9 +49,13 @@ export function sessionView(outlet, { sid }) {
   const autoBindDone = () => { try { localStorage.setItem(autoBindKey(), '1'); } catch { /* ไม่เป็นไร */ } };
 
   const headerEl = h('div');
-  const meEl = h('div');
-  const rosterEl = h('div', { class: 'peach-zone' });
-  render(outlet, headerEl, meEl, rosterEl);
+  const meEl = h('div', { class: 'me-zone' });
+  const shareEl = h('div', { class: 'grid-2 sheet-actions' },
+    shareAnnouncementButton(() => ({ session, entries })), copyAnnouncementButton(() => ({ session, entries })));
+  const rosterEl = h('div');
+  const sheetEl = h('div', { class: 'sheet' }, meEl, shareEl, rosterEl);
+  const barEl = h('div');
+  render(outlet, headerEl, sheetEl, barEl);
 
   // ---------- เลือกชื่อ ----------
   const search = h('input', {
@@ -168,7 +172,7 @@ export function sessionView(outlet, { sid }) {
     const list = groupMembers()
       .filter((m) => m.active && (!viaLine || !m.lineKey) && (!q || m.name.includes(q))).sort(byThaiName);
     return h('div', { class: 'card stack' },
-      h('strong', {}, 'คุณคือใคร?'),
+      h('h2', {}, 'คุณคือใคร?'),
       h('p', { class: 'muted small', style: 'margin:0' }, viaLine
         ? 'เลือกชื่อตัวเองครั้งเดียว ระบบจะผูกกับบัญชี LINE นี้ (ชื่อที่มีคนผูกแล้วจะไม่แสดง)'
         : 'เลือกชื่อตัวเองครั้งเดียว เครื่องนี้จะจำไว้'),
@@ -184,7 +188,7 @@ export function sessionView(outlet, { sid }) {
   }
 
   // ---------- สถานะของฉัน ----------
-  const noteInput = h('input', { type: 'text', maxlength: 30, placeholder: 'หมายเหตุ (ไม่บังคับ) เช่น 17.30' });
+  const noteInput = h('input', { type: 'text', maxlength: 30, placeholder: 'เช่น มา 17.30' });
 
   async function run(fn, okMsg) {
     if (busy) return;
@@ -227,75 +231,29 @@ export function sessionView(outlet, { sid }) {
   // ---------- หน้างาน (Week 2) ----------
   const askLeave = () => askConfirm({ title: 'กลับบ้านแล้ว?', body: 'ยังนับว่ามาเล่นรอบนี้ (หารค่าใช้จ่ายด้วย)', ok: 'กลับบ้านแล้ว' });
 
-  function onsiteView(entry, confirmedIds) {
-    const btn = (label, onclick, cls = 'btn secondary', disabled = false) =>
-      h('button', { class: cls, type: 'button', disabled: busy || disabled, onclick }, label);
-    const q = buildQueue(entries, games);
-    const p = q.people.get(entry.id);
-    const gamesLine = p && entry.status !== 'signed'
-      ? h('span', { class: 'muted' }, `เล่นแล้ว ${p.gamesPlayed} เกม`)
-      : null;
-
-    if (entry.status === 'signed') {
-      return canSelfCheckIn(entry, confirmedIds)
-        ? h('div', { class: 'stack' },
-            btn([icon('pin'), 'มาถึงสนามแล้ว'], () => run(() => checkIn(sid, entry, entries, games), 'เข้าคิวแล้ว'), 'btn'))
-        : h('p', { class: 'muted small', style: 'margin:0' }, 'อยู่ใน waitlist — ถ้ามาถึงสนามแล้ว ให้แจ้ง admin เพื่อ check-in');
-    }
-    if (entry.status === 'arrived') {
-      const game = p?.busy ? games.find((g) => g.id === p.gameId) : null;
-      const pos = q.available.findIndex((x) => x.id === entry.id);
-      // แถบคิวของฉัน (สีลูกขนไก่ แบบเดียวกับการ์ดในหน้าคิวสด) — ตอบ "ฉันได้เล่นเมื่อไหร่" ทันทีที่เปิดหน้านี้
-      // โหมดทีม: คิวเป็นทีม ลำดับรายคนไม่มีความหมาย → ไม่แสดงเลข
-      const numbered = pos >= 0 && session?.queueMode !== 'teams';
-      const [big, label, text] = game ? [icon('shuttle'), `คอร์ท ${game.court}`, `กำลังเล่น คอร์ท ${game.court}`]
-        : numbered ? [`#${pos + 1}`, 'ในคิว', `รอคิวลำดับที่ ${pos + 1} จาก ${q.available.length} คน`]
-        : [icon('clock'), 'ในคิว', 'อยู่ในคิว'];
-      return h('div', { class: 'stack' },
-        h('a', { class: 'my-queue', href: `#/s/${sid}/queue` },
-          h('span', { class: 'my-queue-big' }, big, h('span', { class: 'my-queue-label' }, label)),
-          h('span', { class: 'grow' }, h('strong', {}, text), h('span', { class: 'small' }, game ? 'ดูคอร์ท ›' : 'ดูคิวสด ›'))),
-        gamesLine,
-        h('div', { class: 'row' },
-          btn([icon('coffee'), 'พัก'], () => run(() => rest(sid, entry), 'พักแล้ว — ไม่ถูกจัดลงเกม'), 'btn secondary', !!game),
-          btn([icon('home'), 'กลับบ้านแล้ว'], async () => (await askLeave()) && run(() => leave(sid, entry), 'บันทึกแล้ว'), 'btn secondary', !!game),
-        ),
-        game ? h('p', { class: 'muted small', style: 'margin:0' }, 'จบเกมก่อนถึงจะพัก/กลับได้') : null,
-      );
-    }
-    if (entry.status === 'resting') {
-      return h('div', { class: 'stack' },
-        h('div', {}, h('span', { class: 'pill warn' }, [icon('coffee'), 'พักอยู่ — ไม่ถูกจัดลงเกม']), ' ', gamesLine),
-        h('div', { class: 'row' },
-          btn('▶ กลับมาเล่น', () => run(() => resume(sid, entry), 'เข้าคิวแล้ว'), 'btn'),
-          btn([icon('home'), 'กลับบ้านแล้ว'], async () => (await askLeave()) && run(() => leave(sid, entry), 'บันทึกแล้ว')),
-        ),
-      );
-    }
-    if (entry.status === 'left') {
-      return h('div', { class: 'stack' },
-        h('div', {}, h('span', { class: 'pill' }, [icon('home'), 'กลับบ้านแล้ว']), ' ', gamesLine),
-        h('div', { class: 'row' },
-          btn([icon('pin'), 'กลับมาที่สนามอีกครั้ง'], () => run(() => checkIn(sid, entry, entries, games), 'เข้าคิวแล้ว'))),
-      );
-    }
-    return null;
+  // ปุ่มหลักในแถบส้ม
+  async function act(action, me, entry) {
+    if (busy) return;
+    if (action === 'signup') return signUp(me, entry);
+    if (action === 'queue') { location.hash = `#/s/${sid}/queue`; return; }
+    if (action === 'bill') { location.hash = `#/s/${sid}/bill`; return; }
+    if (action === 'checkin') return run(() => checkIn(sid, entry, entries, games), 'เข้าคิวแล้ว');
+    if (action === 'resume') return run(() => resume(sid, entry), 'เข้าคิวแล้ว');
+    if (action === 'rest' && (await askRest())) run(() => rest(sid, entry), 'พักแล้ว ไม่ถูกจัดลงเกม');
   }
 
+  /** ส่วนของฉันในแผ่นขาว: หมายเหตุ + ปุ่มรอง (ปุ่มหลักอยู่ในแถบส้ม) */
   function myStatusView() {
-    const me = groupMembers()?.find((m) => m.id === myId);
-    if (members == null) return h('p', { class: 'muted' }, 'กำลังโหลด…');
+    if (members == null || !entriesReady) return h('p', { class: 'muted' }, 'กำลังโหลด…');
+    const me = groupMembers().find((m) => m.id === myId);
     // ใช้ LIFF: เปลี่ยนชื่อเองไม่ได้ (ผูกกับ LINE แล้ว)
-    const changeBtn = line === 'ready'
-      ? h('span', { class: 'pill ok' }, 'ผูกกับ LINE แล้ว')
-      : h('button', {
-          class: 'btn small secondary', type: 'button', onclick: () => { picking = true; drawAll(); },
-        }, 'ไม่ใช่ฉัน / เปลี่ยนชื่อ');
+    const pick = (label, cls) => (line === 'ready' ? null
+      : h('button', { class: cls, type: 'button', onclick: () => { picking = true; drawAll(); } }, label));
 
     if (me && !me.active) {
       return h('div', { class: 'card stack' },
         h('p', { class: 'error', style: 'margin:0' }, `"${me.name}" ถูกปิดใช้งาน — ติดต่อ admin`),
-        line === 'ready' ? null : changeBtn);
+        pick('ไม่ใช่ฉัน / เปลี่ยนชื่อ', 'btn secondary'));
     }
     // ชื่อที่จำไว้ไม่อยู่ในก๊วนนี้ (ถูกลบ / เปลี่ยนก๊วน) — ไม่ใช่ error ของผู้ใช้: ชวนเลือกชื่อใหม่
     if (!me) {
@@ -303,69 +261,55 @@ export function sessionView(outlet, { sid }) {
         h('p', { style: 'margin:0' }, line === 'ready'
           ? 'ชื่อที่ผูกกับ LINE ไม่อยู่ในรายชื่อก๊วนนี้ — ติดต่อ admin ให้เพิ่มชื่อ'
           : 'ยังไม่รู้ว่าคุณคือใครในก๊วนนี้ — เลือกชื่อของคุณก่อนลงชื่อ'),
-        line === 'ready' ? null : h('button', {
-          class: 'btn', type: 'button', onclick: () => { picking = true; drawAll(); },
-        }, 'เลือกชื่อของคุณ'));
+        pick('เลือกชื่อของคุณ', 'btn'));
     }
 
     const entry = entries.find((e) => e.id === me.id);
-    const active = entry && entry.status !== 'cancelled';
-    const open = session.status === 'open';
-    let statusLine;
-    const { confirmed, waitlist } = splitRoster(entries, session.capacity);
-    const confirmedIds = new Set(confirmed.map((e) => e.id));
-    if (active) {
-      const ci = confirmed.findIndex((e) => e.id === me.id);
-      statusLine = ci >= 0
-        ? h('span', { class: 'pill ok' }, `ได้ที่แล้ว — ลงชื่อลำดับที่ ${ci + 1}`)
-        : h('span', { class: 'pill warn' }, `สำรอง (waitlist) ลำดับที่ ${waitlist.findIndex((e) => e.id === me.id) + 1}`);
-    } else {
-      statusLine = h('span', { class: 'pill' }, entry ? 'ยกเลิกแล้ว' : 'ยังไม่ได้ลงชื่อ');
+    const change = pick(`ไม่ใช่ ${me.name}? เปลี่ยนชื่อ`, 'btn small secondary');
+    if (session.status !== 'open') return change;
+    if (!entry || entry.status === 'cancelled') {
+      return h('div', { class: 'card stack' },
+        h('label', { class: 'field' }, h('span', {}, 'หมายเหตุ (ไม่บังคับ)'), noteInput), change);
     }
-
+    const playing = games.some((g) => g.status === 'playing' && [...g.teamA, ...g.teamB].includes(me.id));
     return h('div', { class: 'card stack' },
-      h('div', { class: 'row between' }, h('span', { class: 'row' }, 'ฉันคือ', personTag(me.name, me)), changeBtn),
-      h('div', {}, statusLine, active && entry.note ? h('span', { class: 'muted' }, ` · ${entry.note}`) : null),
-      !open
-        ? h('div', { class: 'stack' },
-            h('p', { class: 'muted', style: 'margin:0' }, 'รอบนี้ปิดแล้ว'),
-            session.perHead != null
-              ? h('a', { class: 'btn', href: `#/s/${sid}/bill` }, [icon('wallet'), `ดูยอด / จ่ายเงิน (คนละ ${session.perHead} บาท)`])
-              : null)
-        : active
-          ? h('div', { class: 'stack' },
-              onsiteView(entry, confirmedIds),
-              h('div', { class: 'row' },
-                h('button', { class: 'btn small secondary', type: 'button', disabled: busy, onclick: () => saveNote(me, entry) }, 'แก้หมายเหตุ'),
-                // ยกเลิกได้เฉพาะก่อนมาถึงสนาม (rules: arrived → cancelled ไม่ได้)
-                entry.status === 'signed'
-                  ? h('button', { class: 'btn small danger', type: 'button', disabled: busy, onclick: () => cancel(me) }, 'ยกเลิก')
-                  : null,
-              ),
-            )
-          : h('div', { class: 'stack' },
-              noteInput,
-              h('button', { class: 'btn', type: 'button', disabled: busy, onclick: () => signUp(me, entry) },
-                splitRoster(entries, session.capacity).full ? 'ลงชื่อ (เข้า waitlist)' : 'ลงชื่อ'),
-            ),
-    );
+      entry.note ? h('p', { style: 'margin:0' }, h('span', { class: 'muted' }, 'หมายเหตุของฉัน: '), entry.note) : null,
+      h('div', { class: 'grid-2 sheet-actions' },
+        h('button', { class: 'btn small secondary', type: 'button', disabled: busy, onclick: () => saveNote(me, entry) }, 'แก้หมายเหตุ'),
+        // ยกเลิกได้เฉพาะก่อนมาถึงสนาม (rules: arrived → cancelled ไม่ได้)
+        entry.status === 'signed'
+          ? h('button', { class: 'btn small danger', type: 'button', disabled: busy, onclick: () => cancel(me) }, 'ยกเลิกลงชื่อ')
+          : entry.status === 'left' ? null
+          : h('button', {
+              class: 'btn small secondary', type: 'button', disabled: busy || playing,
+              onclick: async () => (await askLeave()) && run(() => leave(sid, entry), 'บันทึกแล้ว'),
+            }, 'กลับบ้านแล้ว')),
+      playing ? h('p', { class: 'muted small', style: 'margin-bottom:0' }, 'จบเกมก่อนถึงจะกดกลับบ้านได้') : null,
+      change);
   }
 
   // ---------- วาด ----------
   function drawHeader() {
     if (session === undefined) return render(headerEl, h('p', { class: 'muted center' }, 'กำลังโหลด…'));
     if (session === null) return render(headerEl, h('div', { class: 'card center' }, h('p', {}, 'ไม่พบรอบนี้'), h('a', { href: '#/', class: 'btn secondary' }, 'กลับหน้าแรก')));
-    render(headerEl, h('section', { class: 'hero' },
-      h('h1', {}, [icon('shuttle'), 'ลงชื่อตีแบด']),
-      h('p', { class: 'hero-sub' }, sessionSummary(session)),
-      // การ์ดต้อนรับ: เหลือปุ่มเข้าสู่ระบบปุ่มเดียว
-      line === 'welcome' ? null : h('div', { class: 'row' },
-        // คิวสด / สถิติ อยู่ในแถบเมนูล่างแล้ว (ขั้น 6)
-        copyAnnouncementButton(() => ({ session, entries })),
-        shareAnnouncementButton(() => ({ session, entries }))),
-    ));
+    const { big, text } = rosterLead(session, entriesReady ? entries : null);
+    render(headerEl, h('div', { class: 'band' },
+      h('h1', { class: 'sr-only' }, 'ลงชื่อ'),
+      h('div', { class: 'band-big' }, big),
+      h('p', {}, text),
+      h('p', { class: 'band-sub' }, `${session.venue} · ${courtCount(session).text}`)));
+  }
+  function drawBar() {
+    const me = !picking && !binding && (line === 'off' || line === 'ready') && entriesReady
+      ? groupMembers()?.find((m) => m.id === myId && m.active) : null;
+    render(barEl, session && me ? mebar(signBar({ me, entries, games, session }), {
+      disabled: busy, onAct: (action) => act(action, me, entries.find((e) => e.id === me.id)),
+    }) : null);
   }
   function drawMe() {
+    sheetEl.hidden = !session;
+    shareEl.hidden = line === 'welcome' || picking;   // ตอนนั้นเหลืองานหลักอย่างเดียว
+    drawBar();
     if (!session) return render(meEl);
     // วาดใหม่ทุกครั้งที่ข้อมูลเปลี่ยน → คืน focus/cursor ให้ช่องที่กำลังพิมพ์อยู่ (ช่องค้นหา/หมายเหตุ)
     const focused = document.activeElement;
@@ -373,7 +317,7 @@ export function sessionView(outlet, { sid }) {
     const sel = keep ? [keep.selectionStart, keep.selectionEnd] : null;
     const lineBusy = line === 'pending' || line === 'login' || line === 'redirect' || line === 'error';
     render(meEl, lineBusy ? lineStatusView()
-      : line === 'welcome' ? welcomeView({ session, entries: entriesReady ? entries : null, onLogin: loginLine })
+      : line === 'welcome' ? welcomeView({ session, onLogin: loginLine })
       : binding && !myId ? h('p', { class: 'muted' }, 'กำลังผูกชื่อกับ LINE…')
       : picking ? pickerView() : myStatusView());
     if (keep?.isConnected) {
@@ -382,11 +326,8 @@ export function sessionView(outlet, { sid }) {
     }
   }
   function drawRoster() {
-    rosterEl.hidden = !session;
-    if (!session) return render(rosterEl);
-    render(rosterEl, rosterView(entries, session.capacity, {
-      highlightId: myId, members: new Map((members ?? []).map((m) => [m.id, m])),
-    }));
+    if (!session || !entriesReady) return render(rosterEl);
+    render(rosterEl, signupList(entries, session.capacity, { myId, members: new Map((members ?? []).map((m) => [m.id, m])) }));
   }
   function drawAll() { drawHeader(); drawMe(); drawRoster(); }
   drawAll();
@@ -409,7 +350,7 @@ export function sessionView(outlet, { sid }) {
         decideLine();
         reconcile();
       }, onError),
-      watchEntries(sid, (list) => { entries = list; entriesReady = true; drawMe(); drawRoster(); }, onError),
+      watchEntries(sid, (list) => { entries = list; entriesReady = true; drawAll(); }, onError),
       watchGames(sid, (list) => { games = list; drawMe(); }, onError),
       onSnapshot(collection(db, 'members'),
         (snap) => { members = snap.docs.map((d) => ({ id: d.id, ...d.data() })); drawMe(); drawRoster(); reconcile(); }, onError),

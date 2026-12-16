@@ -1,0 +1,34 @@
+// หัวจอ: บรรทัดย่อยใต้ชื่อก๊วน + ปลายทางปุ่ม "จัดการ"
+// รอบที่เปิดดูล่าสุดมาจาก watchSession (js/data.js) → ทุกหน้าของรอบได้บรรทัดวันเวลาเองโดยไม่ต้องสั่ง
+import { formatThaiDate, formatTime } from './line-text.js';
+
+let round = null;        // { id, date, startTime, endTime, groupId? }
+let onChange = () => {};
+
+export const currentRound = () => round;
+export function onRoundChange(fn) { onChange = fn; }
+export function rememberRound(session) {
+  if (!session) return;
+  round = session;
+  onChange();
+}
+
+/** รหัสรอบจาก path ของหน้ารอบ (สมาชิกหรือ admin) */
+const sidOf = (path) => {
+  const m = path.match(/^\/(?:admin\/)?s\/([^/]+)/);
+  return m ? decodeURIComponent(m[1]) : null;
+};
+
+/** หน้าของรอบ → "อา. 20 ธ.ค. 17.00–19.00" / หน้าอื่น หรือข้อมูลรอบยังไม่มา → '' */
+export function roundLine(path, session) {
+  if (!session || sidOf(path) !== session.id) return '';
+  return `${formatThaiDate(session.date)} ${formatTime(session.startTime)}–${formatTime(session.endTime)}`;
+}
+
+/** ปุ่ม "จัดการ": อยู่หน้ารอบที่ตัวเองดูแล → จัดการรอบนั้นเลย, นอกนั้น → หน้าจัดการก๊วน */
+export function manageHref(path, session, canManageRound) {
+  if (path.startsWith('/s/') && session && sidOf(path) === session.id && canManageRound) {
+    return `#/admin/s/${encodeURIComponent(session.id)}`;
+  }
+  return '#/admin';
+}

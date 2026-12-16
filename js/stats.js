@@ -147,6 +147,22 @@ export function statsRows(stats, names) {
 }
 
 /**
+ * อันดับของฉันบนหัวหน้าสถิติ (rows เรียงแล้วจาก statsRows)
+ * @returns {{big:string|null, title:string, sub:string|null}|null} null = ไม่รู้ว่าฉันคือใคร
+ */
+export function rankLead(rows, myId) {
+  const say = (title, sub = null, big = null) => ({ big, title, sub });
+  if (!rows.length) return say('ยังไม่มีเกมที่จบในช่วงนี้');
+  if (!myId) return null;
+  const i = rows.findIndex((r) => r.id === myId);
+  if (i < 0) return say('คุณยังไม่มีเกมในช่วงนี้');
+  const r = rows[i];
+  if (r.winRate == null) return say(`${r.name} เล่นแล้ว ${r.games} เกม`, 'ยังไม่มีเกมที่บันทึกผลแพ้ชนะ');
+  return say(`${r.name} อยู่อันดับ ${i + 1} จาก ${rows.length} คน`,
+    [`ชนะ ${r.wins}`, r.draws ? `เสมอ ${r.draws}` : null, `แพ้ ${r.losses}`].filter(Boolean).join(' · '), `${r.winRate}%`);
+}
+
+/**
  * เลือกรอบตามช่วงของหน้าสถิติ (เรียงใหม่ → เก่า)
  * @param {Array<{id:string, date?:string, startTime?:string}>} sessions
  * @param {'month'|'all'} range  month = เดือนเดียวกับ today

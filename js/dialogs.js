@@ -11,7 +11,10 @@ function openDialog(build) {
     const dialog = h('dialog', { class: 'text-dialog app-dialog' }, build(done, () => dialog.close()));
     // แตะพื้นหลัง (นอกกล่อง) = ยกเลิก
     dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
-    dialog.addEventListener('close', () => { dialog.remove(); resolve(result); });
+    // เปลี่ยนหน้า (เช่น กดย้อนกลับ) = ยกเลิก — กล่องของหน้าเก่าต้องไม่ค้างทับหน้าใหม่
+    const cancel = () => dialog.close();
+    window.addEventListener('hashchange', cancel);
+    dialog.addEventListener('close', () => { window.removeEventListener('hashchange', cancel); dialog.remove(); resolve(result); });
     document.body.append(dialog);
     dialog.showModal();
   });
@@ -62,5 +65,18 @@ export async function askText({
     h('div', { class: 'row app-dialog-actions' },
       okBtn,
       h('button', { class: 'btn secondary', type: 'button', onclick: close }, cancel))));
+  return result ?? null;
+}
+
+/**
+ * เลือก 1 อย่างจากรายการ → value หรือ null ถ้ายกเลิก
+ * @param {{title:string, options:Array<{value:string, label:string, sub?:string}>}} opts
+ */
+export async function askPick({ title, options, cancel = 'ยกเลิก' }) {
+  const result = await openDialog((done, close) => h('div', { class: 'stack' },
+    h('strong', { class: 'app-dialog-title' }, title),
+    h('div', { class: 'pick-list' }, options.map((o) => h('button', { class: 'pick-row', type: 'button', onclick: () => done(o.value) },
+      h('span', { class: 'name' }, o.label), o.sub ? h('span', { class: 'muted small' }, o.sub) : null))),
+    h('button', { class: 'btn secondary block', type: 'button', onclick: close }, cancel)));
   return result ?? null;
 }
