@@ -4,8 +4,11 @@ import { startAppState, subscribe, getState } from './state.js';
 import { groupTitle, groupIdOf, canAdminGroup } from './groups.js';
 import { getMyMemberId } from './me.js';
 import { route, setNotFound, startRouter, currentPath } from './router.js';
-import { tabState, LAST_SID_KEY } from './tabbar.js';
-import { roundLine, manageHref, currentRound, onRoundChange } from './header.js';
+import { tabState, lastSidKey } from './tabbar.js';
+import { pickLive } from './rounds.js';
+import { watchOpenSessions } from './data.js';
+import { formatThaiDate } from './line-text.js';
+import { roundLine, manageHref, pageTitle, currentRound, onRoundChange } from './header.js';
 import { icon } from './icons.js';
 import { h, render } from './dom.js';
 import { slidePill, startFolds } from './motion.js';
@@ -39,12 +42,12 @@ function drawHeader() {
   const s = getState();
   const name = groupTitle(s.config);
   brand.textContent = name;
-  document.title = name === 'ตบกัน' ? name : `${name} · ตบกัน`;   // แท็บ/ประวัติเห็นชื่อแอปเสมอ
   // หลายก๊วน: กดชื่อก๊วน = ไปหน้าเลือกก๊วน / ก๊วนเดียว = หน้าแรก
   brand.setAttribute('href', (s.groups?.length ?? 0) > 1 ? '#/groups' : '#/');
 
   const path = currentPath();
   const round = currentRound();
+  document.title = pageTitle(path, name);   // แท็บ/ประวัติเห็นชื่อหน้าและชื่อแอปเสมอ
   subline.textContent = roundLine(path, round) || greeting();   // หน้าที่ไม่ผูกกับรอบ → คำทักทาย
   // ปุ่ม "จัดการ" เห็นเฉพาะ admin — เข้า/ออกระบบแอดมินอยู่ในหน้าโปรไฟล์ (#/me)
   render(topnav, s.isAdmin && path !== '/admin'
@@ -57,18 +60,24 @@ function greeting() {
   return 'สวัสดี' + (hr >= 5 && hr < 12 ? 'ตอนเช้า' : hr < 16 && hr >= 12 ? 'ตอนบ่าย' : hr >= 16 && hr < 19 ? 'ตอนเย็น' : 'ตอนค่ำ');
 }
 subscribe(drawHeader);
-onRoundChange(drawHeader);
 window.addEventListener('hashchange', drawHeader);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) drawHeader(); });
 
 // ---------- แถบเมนูล่าง (สมาชิก) ----------
 const tabbar = document.getElementById('tabbar');
+const roundNote = document.getElementById('round-note');
+let openRounds = null;   // { gid, list } รอบที่เปิดอยู่ของก๊วนปัจจุบัน; null = ยังไม่รู้
 function drawTabbar() {
+  const path = currentPath();
+  const { groupId } = getState();
+  const known = openRounds?.gid === groupId && (!path.startsWith('/g/') || path.split('/')[2] === encodeURIComponent(groupId));
+  const rounds = known ? { open: openRounds.list.map((x) => x.id), live: pickLive(openRounds.list) } : null;
   let lastSid = null;
-  try { lastSid = localStorage.getItem(LAST_SID_KEY); } catch { /* โหมดส่วนตัวบางเบราว์เซอร์ */ }
-  const t = tabState(currentPath(), lastSid, getMyMemberId(getState().groupId));
-  if (t.sid && t.sid !== lastSid) {
-    try { localStorage.setItem(LAST_SID_KEY, t.sid); } catch { /* ไม่เป็นไร */ }
+  try { lastSid = localStorage.getItem(lastSidKey(groupId)); } catch { /* โหมดส่วนตัวบางเบราว์เซอร์ */ }
+  const t = tabState(path, lastSid, getMyMemberId(groupId), rounds);
+  // จำเฉพาะรอบที่เปิดอยู่ — เปิดบิลเก่าดูต้องไม่ทำให้แท็บย้ายไปรอบนั้น
+  if (t.sid !== lastSid && rounds?.open.includes(t.sid)) {
+    try { localStorage.setItem(lastSidKey(groupId), t.sid); } catch { /* ไม่เป็นไร */ }
   }
   slidePill(tabbar, () => {
     tabbar.hidden = !t.visible;
@@ -77,9 +86,38 @@ function drawTabbar() {
       class: `tab${it.active ? ' on' : ''}`, href: it.href, 'aria-current': it.active ? 'page' : null,
     }, icon(it.icon), h('span', {}, it.label))));
   });
+  drawRoundNote(path, rounds);
 }
+/** ดูรอบที่ปิดแล้วอยู่ → ทางกลับไปรอบปัจจุบัน */
+function drawRoundNote(path, rounds) {
+  const round = currentRound();
+  const live = rounds?.live;
+  const show = Boolean(live && path.startsWith('/s/') && round && round.status !== 'open' && roundLine(path, round) && live.id !== round.id);
+  roundNote.hidden = !show;
+  if (!show) return;
+  roundNote.href = `#/s/${encodeURIComponent(live.id)}`;
+  render(roundNote, h('span', {}, `กำลังดูรอบ ${formatThaiDate(round.date)} (ปิดแล้ว)`),
+    h('strong', {}, live.today ? 'ไปรอบวันนี้' : `ไปรอบ ${formatThaiDate(live.date)}`, icon('chevron')));
+}
+
+let watching = null;   // ก๊วนที่กำลังฟังรอบที่เปิดอยู่
+let stopRounds = null;
+subscribe((s) => {
+  const key = s.user && s.groups ? `${s.user.uid}|${s.groupId}` : null;
+  if (key !== watching) {
+    watching = key;
+    stopRounds?.(); stopRounds = null; openRounds = null;
+    if (key) {
+      const gid = s.groupId;
+      stopRounds = watchOpenSessions(gid, (list) => { openRounds = { gid, list }; drawTabbar(); },
+        (err) => console.warn('โหลดรอบที่เปิดอยู่ไม่สำเร็จ:', err));
+    }
+  }
+  drawTabbar();
+});
+onRoundChange(() => { drawHeader(); drawTabbar(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) drawTabbar(); });   // ข้ามวันแล้วกลับมาเปิด
 window.addEventListener('hashchange', drawTabbar);
-drawTabbar();
 
 // ---------- routes ----------
 route('/', homeView);

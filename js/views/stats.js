@@ -4,6 +4,7 @@
 //   #/s/:sid/stats     = รอบนี้ (realtime, รวมแขก)
 //   (#/stats, #/stats/all เดิม → พาไปก๊วนปัจจุบัน — ดู app.js)
 // สถิติรวม (เดือนนี้/ทั้งหมด) ไม่รวมแขก (Q5) และอ่านแบบครั้งเดียว (getDocs) ไม่ฟัง realtime เพื่อประหยัด read
+import { errorText } from '../error-text.js';
 import { db, collection, getDocs } from '../firebase.js';
 import { afterSignIn, setCurrentGroup } from '../state.js';
 import { groupIdOf, inGroup } from '../groups.js';
@@ -103,7 +104,7 @@ export function statsView(outlet, { range = 'month', gid }) {
   return afterSignIn(() => {
     load().catch((err) => {
       console.error(err);
-      if (!cancelled) show(null, note('error', 'โหลดสถิติไม่สำเร็จ: ' + err.message));
+      if (!cancelled) show(null, note('error', 'โหลดสถิติไม่สำเร็จ: ' + errorText(err)));
     });
     return () => { cancelled = true; };
   });
@@ -133,7 +134,7 @@ export function sessionStatsView(outlet, { sid }) {
   draw();
 
   return afterSignIn(() => {
-    const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error');
+    const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + errorText(err), 'error');
     const stops = [
       watchSession(sid, (s) => {
         session = s;

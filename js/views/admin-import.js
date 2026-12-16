@@ -1,4 +1,5 @@
 // admin: วางรายชื่อจาก LINE → จับคู่กับสมาชิก → ยืนยัน → เขียนลงรอบ (writeBatch)
+import { errorText } from '../error-text.js';
 import { db, collection, doc, getDocs, writeBatch, Timestamp } from '../firebase.js';
 import { navigate } from '../router.js';
 import { setCurrentGroup } from '../state.js';
@@ -168,9 +169,9 @@ export function adminImportView(outlet, { sid }) {
 
   getDocs(collection(db, 'members'))
     .then((snap) => { allMembers = snap.docs.map((d) => ({ id: d.id, ...d.data() })); syncMembers(); })
-    .catch((err) => toast('โหลดสมาชิกไม่สำเร็จ: ' + err.message, 'error'));
+    .catch((err) => toast('โหลดสมาชิกไม่สำเร็จ: ' + errorText(err), 'error'));
 
-  const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error');
+  const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + errorText(err), 'error');
   const stops = [
     watchSession(sid, (s) => {
       session = s;

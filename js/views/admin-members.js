@@ -1,6 +1,7 @@
 // admin: จัดการสมาชิก (เพิ่ม / แก้ชื่อ / ระดับ / ปิดใช้งาน) และผู้ดูแล (co-admin)
 // หลายก๊วน: สมาชิกแยกต่อก๊วน (#/admin/g/:gid/members), co-admin กำหนดก๊วนที่ดูแลได้ (admins/{uid}.groups)
 // LIFF (phase 2 ข้อ 1): ดูว่าใครผูกชื่อกับ LINE แล้ว + ยกเลิกการผูก (ผูกผิดคน / เปลี่ยนบัญชี LINE)
+import { errorText } from '../error-text.js';
 import {
   db, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, deleteField, onSnapshot, serverTimestamp,
 } from '../firebase.js';
@@ -154,7 +155,7 @@ function membersPage(outlet, gid, group) {
 
   return watchMembers(gid,
     (list) => { members = list; drawList(); },
-    (err) => toast('โหลดสมาชิกไม่สำเร็จ: ' + err.message, 'error'),
+    (err) => toast('โหลดสมาชิกไม่สำเร็จ: ' + errorText(err), 'error'),
   );
 }
 
@@ -259,7 +260,7 @@ export function adminAdminsView(outlet) {
   const stopAdmins = onSnapshot(
     collection(db, 'admins'),
     (snap) => { admins = snap.docs.map((d) => ({ id: d.id, ...d.data() })); drawList(); },
-    (err) => toast('โหลดรายชื่อผู้ดูแลไม่สำเร็จ: ' + err.message, 'error'),
+    (err) => toast('โหลดรายชื่อผู้ดูแลไม่สำเร็จ: ' + errorText(err), 'error'),
   );
   // รายชื่อก๊วนมาทีหลังได้ → วาดตัวเลือกก๊วนใหม่
   let groupsSeen = null;

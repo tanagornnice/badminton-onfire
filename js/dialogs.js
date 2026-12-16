@@ -4,6 +4,12 @@
 import { h } from './dom.js';
 import { openModal, closeModal } from './motion.js';
 
+/** ชื่อกล่องสำหรับโปรแกรมอ่านหน้าจอ = หัวข้อในกล่อง */
+export function nameDialog(dialog) {
+  const title = dialog.querySelector('h2');
+  if (title) dialog.setAttribute('aria-label', title.textContent);
+}
+
 /** เปิด <dialog> แล้วคืน Promise ของผลตอนปิด */
 export function openDialog(build) {
   return new Promise((resolve) => {
@@ -11,6 +17,7 @@ export function openDialog(build) {
     const close = () => closeModal(dialog);
     const done = (value) => { if (dialog.open) { result = value; close(); } };
     const dialog = h('dialog', { class: 'text-dialog app-dialog' }, build(done, close));
+    nameDialog(dialog);
     // แตะพื้นหลัง (นอกกล่อง) = ยกเลิก
     dialog.addEventListener('click', (e) => { if (e.target === dialog) close(); });
     // เปลี่ยนหน้า (เช่น กดย้อนกลับ) = ยกเลิก — กล่องของหน้าเก่าต้องไม่ค้างทับหน้าใหม่
@@ -31,7 +38,7 @@ export async function askConfirm({ title, body = '', ok = 'ตกลง', cancel
   const value = await openDialog((done, close) => h('form', {
     class: 'stack', onsubmit: (e) => { e.preventDefault(); done(true); },
   },
-    h('strong', { class: 'app-dialog-title' }, title),
+    h('h2', { class: 'app-dialog-title' }, title),
     bodyText(body),
     h('div', { class: 'row app-dialog-actions' },
       h('button', { class: danger ? 'btn danger-solid' : 'btn', type: 'submit', autofocus: !danger }, ok),
@@ -58,7 +65,7 @@ export async function askText({
   const result = await openDialog((done, close) => h('form', {
     class: 'stack', onsubmit: (e) => { e.preventDefault(); if (!okBtn.disabled) done(input.value); },
   },
-    h('strong', { class: 'app-dialog-title' }, title),
+    h('h2', { class: 'app-dialog-title' }, title),
     bodyText(body),
     label ? h('label', { class: 'field' }, h('span', {}, label), input) : input,
     h('div', { class: 'row app-dialog-actions' },
@@ -73,7 +80,7 @@ export async function askText({
  */
 export async function askPick({ title, options, cancel = 'ยกเลิก' }) {
   const result = await openDialog((done, close) => h('div', { class: 'stack' },
-    h('strong', { class: 'app-dialog-title' }, title),
+    h('h2', { class: 'app-dialog-title' }, title),
     h('div', { class: 'pick-list' }, options.map((o) => h('button', { class: 'pick-row', type: 'button', onclick: () => done(o.value) },
       h('span', { class: 'name' }, o.label), o.sub ? h('span', { class: 'muted small' }, o.sub) : null))),
     h('button', { class: 'btn secondary block', type: 'button', onclick: close }, cancel)));

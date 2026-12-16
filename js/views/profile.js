@@ -1,6 +1,7 @@
 // หน้าโปรไฟล์สมาชิก (#/p/:mid) — ทุกคนดูได้, แก้ได้เฉพาะเจ้าของชื่อที่ผูก LINE แล้ว
 // #/me = โปรไฟล์ของฉันในก๊วนปัจจุบัน (แท็บ "โปรไฟล์" ในเมนูล่าง)
 // path ไม่มีรหัสรอบ/ก๊วน → แถบเมนูล่างยังชี้รอบล่าสุดที่เปิดดู
+import { errorText } from '../error-text.js';
 import { afterSignIn, getState, subscribe, setCurrentGroup } from '../state.js';
 import { groupIdOf } from '../groups.js';
 import { h, render, toast, attempt, needNet } from '../dom.js';
@@ -38,14 +39,15 @@ async function adminAuth(action) {
   if (outbox.count()) return toast('รอส่งรายการที่ค้างให้ครบก่อน', 'error');
   try { await action(); } catch (err) {
     if (err?.code !== 'auth/popup-closed-by-user' && err?.code !== 'auth/cancelled-popup-request') {
-      toast('ทำรายการไม่สำเร็จ: ' + (err?.message || err), 'error');
+      toast('ทำรายการไม่สำเร็จ: ' + errorText(err), 'error');
     }
   }
 }
 const adminAccount = (s) => (!s.user ? null : h('p', { class: 'center admin-account' },
   s.user.isAnonymous
     ? h('button', { class: 'btn small secondary', type: 'button', onclick: () => adminAuth(signInAdmin) }, 'เข้าสู่ระบบสำหรับแอดมิน')
-    : h('button', { class: 'btn small secondary', type: 'button', onclick: () => adminAuth(signOutAdmin) }, 'ออกจากระบบแอดมิน')));
+    : h('button', { class: 'btn small secondary', type: 'button', onclick: () => adminAuth(signOutAdmin) }, 'ออกจากระบบแอดมิน'),
+  h('br'), h('a', { class: 'tap-link muted small', href: '#/status' }, 'สถานะระบบ')));
 
 export function myProfileView(outlet) {
   const mid = getMyMemberId(getState().groupId);
@@ -216,6 +218,6 @@ export function profileView(outlet, { mid, mine = false, account = null }) {
     if (first && m) setCurrentGroup(groupIdOf(m));
     if (!editing) loadLarge();
     draw();
-  }, (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error')));
+  }, (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + errorText(err), 'error')));
   return () => { gone = true; stopState(); stop(); };
 }

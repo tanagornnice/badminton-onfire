@@ -33,7 +33,7 @@ export async function askPerson(members) {
     };
 
     return h('div', { class: 'stack' },
-      h('strong', { class: 'app-dialog-title' }, 'เพิ่มคนเข้าคิว'),
+      h('h2', { class: 'app-dialog-title' }, 'เพิ่มคนเข้าคิว'),
       h('p', { class: 'app-dialog-body' }, 'คนที่มาถึงสนามแล้วแต่ยังไม่ได้ลงชื่อ'),
       members?.length ? search : null,
       list,

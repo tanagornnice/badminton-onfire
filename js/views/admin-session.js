@@ -1,16 +1,18 @@
 // admin: เปิดรอบใหม่ + จัดการรอบ (รายชื่อ, เพิ่มแขก, ยกเลิก/ลบ, แก้ข้อมูลรอบ — Week 2 Q7)
+import { errorText } from '../error-text.js';
 import {
-  db, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, getDocs, query, orderBy, limit,
-  serverTimestamp,
+  db, doc, setDoc, updateDoc, deleteDoc,
 } from '../firebase.js';
 import { getState, setCurrentGroup } from '../state.js';
-import { groupIdOf, inGroup, canAdminGroup } from '../groups.js';
+import { groupIdOf, canAdminGroup } from '../groups.js';
 import { navigate } from '../router.js';
 import { h, render, toast, attempt, needNet } from '../dom.js';
 import { newGuestId } from '../onsite.js';
 import { stamp } from '../offline.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
 import { closeSection } from './admin-close.js';
+import { recentSessions, createSession } from '../session-create.js';
+import { repeatButton, takeDraft, todayBangkok } from './repeat.js';
 import { deleteSession, DeleteBlocked } from '../session-delete.js';
 import { formatThaiDate, courtCount } from '../line-text.js';
 import { LEVELS, NAME_MAX, validateSession, validateGuestName, validateNote } from '../validate.js';
@@ -23,11 +25,6 @@ import { icon } from '../icons.js';
 import { askConfirm } from '../dialogs.js';
 
 const field = (label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
-
-/** วันที่วันนี้ตามเวลาไทย (YYYY-MM-DD) */
-function todayBangkok() {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
-}
 
 // ---------------- เปิดรอบใหม่ ----------------
 export function newSessionView(outlet, { gid }) {
@@ -42,17 +39,20 @@ export function newSessionView(outlet, { gid }) {
   });
   const submit = h('button', { class: 'btn', type: 'submit' }, 'เปิดรอบ');
 
-  // ใช้สนาม/เวลา/คอร์ทของรอบล่าสุด (ของก๊วนนี้) เป็นค่าเริ่มต้น
-  getDocs(query(collection(db, 'sessions'), orderBy('createdAt', 'desc'), limit(20)))
-    .then((snap) => {
-      const last = snap.docs.map((d) => d.data()).find(inGroup(gid));
+  // กด "แก้ก่อน" จากเปิดรอบซ้ำ → ใช้ค่าที่เตรียมไว้; ปกติใช้สนาม/เวลา/คอร์ทของรอบล่าสุดเป็นค่าเริ่มต้น
+  const draft = takeDraft(gid);
+  if (draft) {
+    for (const [input, key] of [[date, 'date'], [startTime, 'startTime'], [endTime, 'endTime'], [venue, 'venue'], [capacity, 'capacity']]) input.value = draft[key];
+    courts.value = String(Math.min(2, draft.courts));
+  } else {
+    recentSessions(gid).then(([last]) => {
       if (!last) return;
       if (!venue.value) venue.value = last.venue || '';
       startTime.value = last.startTime || startTime.value;
       endTime.value = last.endTime || endTime.value;
       courts.value = String(last.courts?.length || 2);
-    })
-    .catch(() => {});
+    }).catch(() => {});
+  }
 
   async function create(e) {
     e.preventDefault();
@@ -66,22 +66,7 @@ export function newSessionView(outlet, { gid }) {
     submit.disabled = true;
     let ref = null;
     const ok = await attempt(async () => {
-      ref = await addDoc(collection(db, 'sessions'), {
-        groupId: gid,
-        date: form.date,
-        startTime: form.startTime,
-        endTime: form.endTime,
-        venue: form.venue.trim(),
-        capacity: Number(form.capacity),
-        courts: Array.from({ length: Number(form.courts) }, (_, i) => ({ id: i + 1, active: true })),
-        status: 'open',
-        courtFee: null,
-        shuttleCount: null,
-        shuttlePrice: null,
-        perHead: null,
-        createdBy: getState().user.uid,
-        createdAt: serverTimestamp(),
-      });
+      ref = await createSession(gid, { ...form, queueMode: draft?.queueMode }, getState().user.uid);
     }, 'เปิดรอบแล้ว');
     submit.disabled = false;
     if (ok) navigate(`/admin/s/${ref.id}`);
@@ -93,7 +78,8 @@ export function newSessionView(outlet, { gid }) {
       field('วันที่', date),
       h('div', { class: 'grid-2' }, field('เวลาเริ่ม', startTime), field('เวลาจบ', endTime)),
       field('สนาม', venue),
-      h('div', { class: 'grid-2' }, field('จำนวนคอร์ท', courts), field('จุกี่คน', capacity)),
+      h('div', { class: 'grid-2' }, field('จำนวนคอร์ท', courts), field('จำนวนคน', capacity)),
+      draft?.queueMode === 'teams' ? h('p', { class: 'muted small' }, 'จัดคิวแบบทีมคงที่เหมือนรอบเดิม — เปลี่ยนได้หลังเปิดรอบ') : null,
       submit,
     )),
   );
@@ -131,7 +117,7 @@ export function adminSessionView(outlet, { sid }) {
       toast('ลบรอบแล้ว');
       navigate(`/admin/g/${groupIdOf(session)}`);
     } catch (err) {
-      toast(err instanceof DeleteBlocked ? err.message : 'ลบไม่สำเร็จ: ' + err.message, 'error');
+      toast(err instanceof DeleteBlocked ? err.message : 'ลบไม่สำเร็จ: ' + errorText(err), 'error');
       deleting = false; drawDelete();
     }
   }
@@ -242,7 +228,7 @@ export function adminSessionView(outlet, { sid }) {
   const modeEl = h('div', { class: 'stack' });
   const modeFold = foldRow('refresh', 'รูปแบบจัดคิว', null, modeEl);
   const MODES = [
-    ['rotate', 'แบบเดิม (หมุนรายคน)'],
+    ['rotate', 'หมุนรายคน'],
     ['teams', 'ทีมคงที่ — ผู้ชนะอยู่ต่อ (สูงสุด 2 เกม)'],
   ];
   function drawMode() {
@@ -269,15 +255,18 @@ export function adminSessionView(outlet, { sid }) {
     h('div', { class: 'grid-2' }, field('ระดับมือ', guestLevel), field('หมายเหตุ', guestNote)),
     h('p', { class: 'muted small', style: 'margin-bottom:0' }, 'แขกจ่ายเท่าสมาชิก · ลงชื่อต่อท้าย (ถ้าเต็มจะเป็นสำรอง)'),
     guestBtn));
+  const gamesRow = linkRow('shuttle', 'เกมที่เล่นแล้ว', `#/admin/s/${sid}/queue`, 'ดูและแก้สกอร์');   // เฉพาะรอบที่ปิดแล้ว
+  const shareFold = foldRow('send', 'ส่งประกาศเข้า LINE', null, h('div', { class: 'grid-2 sheet-actions' },
+    shareAnnouncementButton(() => ({ session, entries })), copyAnnouncementButton(() => ({ session, entries }))));
+  let shareChecked = false;
   const sheetEl = h('div', { class: 'sheet' },
     h('h2', {}, 'รอบนี้'),
-    h('ul', { class: 'list link-list' }, closeFold, editFold, modeFold),
+    h('ul', { class: 'list link-list' }, closeFold, gamesRow, editFold, modeFold),
     h('h2', {}, 'คนและประกาศ'),
     h('ul', { class: 'list link-list' },
       guestFold,
       linkRow('import', 'วางรายชื่อจาก LINE', `#/admin/s/${sid}/import`),
-      foldRow('send', 'ส่งประกาศเข้า LINE', null, h('div', { class: 'grid-2 sheet-actions' },
-        shareAnnouncementButton(() => ({ session, entries })), copyAnnouncementButton(() => ({ session, entries })))),
+      shareFold,
       linkRow('list', 'หน้าลงชื่อ (สมาชิก)', `#/s/${sid}`)),
     rosterEl,
     deleteEl);
@@ -290,8 +279,11 @@ export function adminSessionView(outlet, { sid }) {
     const closed = session.status !== 'open';
     render(headerEl, pageBand([`#/admin/g/${groupIdOf(session)}`, 'จัดการก๊วน'], 'จัดการรอบ',
       `${session.venue} · ${courtCount(session).text}${closed ? ' · ปิดแล้ว' : ''}`,
-      // งานหลักหน้างาน = จัดคิว → ปุ่มเดียวที่เด่น
-      h('a', { class: 'btn block', href: `#/admin/s/${sid}/queue` }, [icon('shuttle'), 'จัดคิวหน้างาน'])));
+      // ปุ่มเด่นปุ่มเดียวตามสถานะ: เปิดอยู่ = จัดคิว, ปิดแล้ว = ตามเก็บเงิน
+      closed ? h('a', { class: 'btn block', href: `#/s/${sid}/bill` }, [icon('wallet'), 'หน้าจ่ายเงิน'])
+        : h('a', { class: 'btn block', href: `#/admin/s/${sid}/queue` }, [icon('shuttle'), 'จัดคิวหน้างาน']),
+      closed && canAdminGroup(getState(), groupIdOf(session)) ? repeatButton(groupIdOf(session), session) : null));
+    gamesRow.hidden = !closed;
     closeFold.setText(closed ? 'สรุปเงิน' : 'จบคืนนี้ ปิดรอบ + คิดเงิน',
       closed && session.perHead != null ? `คนละ ${formatBaht(session.perHead)} บาท` : `ลูกที่ใช้ไป ${shuttleCount(session)} ลูก`);
     drawMode();
@@ -304,7 +296,7 @@ export function adminSessionView(outlet, { sid }) {
   render(outlet, headerEl, sheetEl);
   draw();
 
-  const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error');
+  const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + errorText(err), 'error');
   const stopSession = watchSession(sid, (s) => {
     session = s;
     if (s) {
@@ -319,7 +311,11 @@ export function adminSessionView(outlet, { sid }) {
     if (s?.status === 'closed' && !closeAutoOpened) { closeAutoOpened = true; closeFold.details.open = true; }
     draw(); close.draw(); drawDelete();
   }, onError);
-  const stopEntries = watchEntries(sid, (list) => { entries = list; draw(); close.draw(); drawDelete(); }, onError);
+  const stopEntries = watchEntries(sid, (list) => {
+    entries = list;
+    // รอบที่เพิ่งเปิด ยังไม่มีใครลงชื่อ → งานถัดไปคือส่งประกาศ
+    if (!shareChecked) { shareChecked = true; if (!list.length) shareFold.details.open = true; }
+    draw(); close.draw(); drawDelete(); }, onError);
   const stopGames = watchGames(sid, (list) => { games = list; close.draw(); drawDelete(); }, onError);
   return () => { stopSession(); stopEntries(); stopGames(); };
 }

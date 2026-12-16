@@ -23,7 +23,22 @@ describe('myBar คิวรายคน', () => {
   });
   it('รอคิว → ลำดับ + ปุ่มพัก', () => {
     assert.deepEqual(bar([E('ก', 'arrived', 5), E('ข', 'arrived', 1)]),
-      { big: '2', title: 'รอคิวอยู่', sub: 'จาก 2 คน · เล่นแล้ว 0 เกม', action: 'rest' });
+      { big: '2', title: 'รอคิวอยู่', sub: 'รอให้ครบ 4 คน ตอนนี้มี 2', action: 'rest' });
+  });
+  it('อยู่คู่ที่ระบบจะเสนอ → บอกว่าอยู่คู่ถัดไป + คู่กับใคร', () => {
+    const b = bar(['ก', 'ข', 'ค', 'ง'].map((i, n) => E(i, 'arrived', n)));
+    assert.deepEqual(b, { big: null, title: 'คุณอยู่คู่ถัดไป', sub: 'คาดว่าคู่กับ ข', action: 'rest' });
+  });
+  it('มีคู่ถัดไปแต่ไม่มีฉัน → บอกตรง ๆ', () => {
+    const b = bar([E('ก', 'arrived', 9), ...['ข', 'ค', 'ง', 'จ'].map((i, n) => E(i, 'arrived', n))]);
+    assert.deepEqual(b, { big: '5', title: 'รอคิวอยู่', sub: 'ยังไม่ใช่คู่ถัดไป · รอ 5 คน', action: 'rest' });
+  });
+  it('เพิ่งเริ่มเกม → เรียกลงคอร์ท, ผ่านไปแล้ว → กำลังเล่น', () => {
+    const ids = ['ก', 'ข', 'ค', 'ง'];
+    const at = (ms) => bar(ids.map((i) => E(i)), { games: [play(ids, { startedAt: Date.now() - ms })] });
+    assert.equal(at(10000).title, 'ลงคอร์ท 1 ได้เลย');
+    assert.equal(at(10000).sub, 'คู่กับ ข');
+    assert.equal(at(5 * 60000).title, 'กำลังเล่น คอร์ท 1');
   });
   it('กำลังเล่น → จบเกม', () => {
     const ids = ['ก', 'ข', 'ค', 'ง'];
@@ -44,9 +59,12 @@ describe('myBar คิวรายคน', () => {
   it('รายชื่อสำรอง check-in เองไม่ได้', () => {
     const b = bar([E('ก', 'signed')], { confirmed: [] });
     assert.equal(b.action, null);
-    assert.match(b.sub, /แจ้ง admin/);
+    assert.match(b.sub, /แจ้งแอดมิน/);
   });
-  it('รอบปิดแล้ว → ไม่มีปุ่ม', () => {
+  it('รอบปิดแล้ว → มียอดแล้วไปดูยอด', () => {
+    assert.equal(bar([E('ก')], { session: { ...open, status: 'closed', perHead: 90 } }).action, 'bill');
+  });
+  it('รอบปิดแล้ว ยังไม่มียอด → ไม่มีปุ่ม', () => {
     for (const st of ['arrived', 'resting', 'left', 'signed']) {
       const b = bar([E('ก', st)], { session: { ...open, status: 'closed' } });
       assert.equal(b.title, 'รอบนี้ปิดแล้ว');

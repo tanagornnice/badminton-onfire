@@ -9,7 +9,7 @@ import { openModal, closeModal } from '../motion.js';
 export function showTextDialog(text) {
   const ta = h('textarea', { readonly: true, rows: 14 });
   ta.value = text;
-  const dialog = h('dialog', { class: 'text-dialog' },
+  const dialog = h('dialog', { class: 'text-dialog', 'aria-label': 'คัดลอกข้อความ' },
     h('p', { style: 'margin-top:0' }, 'คัดลอกอัตโนมัติไม่ได้ — กดค้างที่ข้อความแล้วเลือก "คัดลอก"'),
     ta,
     h('button', { class: 'btn', type: 'button', onclick: () => closeModal(dialog) }, 'ปิด'),

@@ -2,6 +2,7 @@
 // Week 2: มาถึงแล้ว / พัก / กลับมาเล่น / กลับแล้ว + จำนวนเกม/ลำดับคิวของฉัน
 // Phase 2 ข้อ 1 (LIFF แบบ A): ถ้าใช้ LIFF → รู้ตัวตนจาก LINE, เลือกชื่อครั้งเดียวแล้วผูก (members.lineKey),
 //   ชื่อที่ผูกแล้วไม่แสดงให้เลือก, เปลี่ยนชื่อเองไม่ได้ (admin ยกเลิกการผูกได้)
+import { errorText } from '../error-text.js';
 import {
   db, collection, doc, setDoc, updateDoc, onSnapshot, serverTimestamp,
 } from '../firebase.js';
@@ -20,7 +21,9 @@ import { liffEnabled, checkLine, initLiff } from '../liff.js';
 import { resolveMe, lineStep } from '../line-key.js';
 import { courtCount } from '../line-text.js';
 import { signupList } from './roster.js';
-import { mebar, askRest } from './mebar.js';
+import { mebar, askRest, createCall } from './mebar.js';
+import { foldRow } from './page.js';
+import { icon } from '../icons.js';
 import { createBarMotion, createNumberMotion, createRowMotion, calm } from '../motion.js';
 import { welcomeView } from './welcome.js';
 import { copyAnnouncementButton, shareAnnouncementButton } from './announce.js';
@@ -53,8 +56,14 @@ export function sessionView(outlet, { sid }) {
 
   const headerEl = h('div');
   const meEl = h('div', { class: 'me-zone' });
-  const shareEl = h('div', { class: 'grid-2 sheet-actions' },
-    shareAnnouncementButton(() => ({ session, entries })), copyAnnouncementButton(() => ({ session, entries })));
+  // งานที่นาน ๆ ใช้ที พับไว้แถวเดียว → หน้าลงชื่อเหลือแค่สถานะของฉันกับรายชื่อ
+  const moreEl = h('div');
+  const moreFold = foldRow('send', 'ส่งรายชื่อเข้า LINE', null,
+    h('div', { class: 'grid-2 sheet-actions' },
+      shareAnnouncementButton(() => ({ session, entries })), copyAnnouncementButton(() => ({ session, entries }))),
+    moreEl);
+  const shareEl = h('ul', { class: 'list link-list' }, moreFold);
+  const call = createCall();
   const rosterEl = h('div');
   const sheetEl = h('div', { class: 'sheet' }, meEl, shareEl, rosterEl);
   const barEl = h('div');
@@ -89,7 +98,7 @@ export function sessionView(outlet, { sid }) {
     if (binding) return;
     if (ask && !(await askConfirm({
       title: `คุณคือ "${m.name}" ใช่ไหม?`,
-      body: 'ชื่อนี้จะผูกกับบัญชี LINE ของคุณ — เปลี่ยนเองไม่ได้ (ถ้าผิด ให้ admin ยกเลิกการผูก)',
+      body: 'ชื่อนี้จะผูกกับบัญชี LINE ของคุณ — เปลี่ยนเองไม่ได้ (ถ้าผิด ให้แอดมินยกเลิกการผูก)',
       ok: 'ใช่ ผูกชื่อนี้',
     }))) return;
     binding = true; drawMe();
@@ -101,7 +110,7 @@ export function sessionView(outlet, { sid }) {
     } catch (err) {
       toast(err.code === 'permission-denied'
         ? `ผูก "${m.name}" ไม่ได้ — ชื่อนี้ถูกผูกไปแล้วหรือถูกปิดใช้งาน (ถ้าเป็นชื่อคุณ ให้แจ้ง admin)`
-        : 'ผูกไม่สำเร็จ: ' + err.message, 'error');
+        : 'ผูกไม่สำเร็จ: ' + errorText(err), 'error');
     }
     binding = false;
     if (ok) { search.value = ''; noteInput.value = ''; }
@@ -165,7 +174,7 @@ export function sessionView(outlet, { sid }) {
   }
   function onOnline() { if (line === 'cached') startLine(); }
 
-  function lineFailed(err) { if (outbox.offline()) return useCached(); line = 'error'; lineError = err.message; drawAll(); }
+  function lineFailed(err) { if (outbox.offline()) return useCached(); line = 'error'; lineError = errorText(err); drawAll(); }
 
   // กดย้อนกลับจากหน้าเข้าสู่ระบบ LINE แล้วเบราว์เซอร์คืนหน้าเดิมทั้งหน้า → ไม่ค้างที่ "กำลังไป…"
   function onPageShow(event) {
@@ -200,8 +209,8 @@ export function sessionView(outlet, { sid }) {
         ? h('div', { class: 'name-grid' },
             list.map((m) => h('button', { class: 'btn secondary', type: 'button', onclick: () => choose(m) }, m.name)))
         : h('p', { class: 'muted' }, viaLine
-          ? 'ไม่พบชื่อ — ถ้ายังไม่มีชื่อในก๊วน หรือชื่อตัวเองถูกคนอื่นผูกไปแล้ว ให้แจ้ง admin'
-          : 'ไม่พบชื่อ — ถ้ายังไม่มีชื่อในก๊วน ให้แจ้ง admin'),
+          ? 'ไม่พบชื่อ — ถ้ายังไม่มีชื่อในก๊วน หรือชื่อตัวเองถูกคนอื่นผูกไปแล้ว ให้แจ้งแอดมิน'
+          : 'ไม่พบชื่อ — ถ้ายังไม่มีชื่อในก๊วน ให้แจ้งแอดมิน'),
       myId && !viaLine ? h('button', { class: 'btn small secondary', type: 'button', onclick: () => { picking = false; drawAll(); } }, 'ยกเลิก') : null,
     );
   }
@@ -272,31 +281,35 @@ export function sessionView(outlet, { sid }) {
 
     if (me && !me.active) {
       return h('div', { class: 'card stack' },
-        h('p', { class: 'error', style: 'margin:0' }, `"${me.name}" ถูกปิดใช้งาน — ติดต่อ admin`),
+        h('p', { class: 'error', style: 'margin:0' }, `"${me.name}" ถูกปิดใช้งาน — ติดต่อแอดมิน`),
         pick('ไม่ใช่ฉัน / เปลี่ยนชื่อ', 'btn secondary'));
     }
     // ชื่อที่จำไว้ไม่อยู่ในก๊วนนี้ (ถูกลบ / เปลี่ยนก๊วน) — ไม่ใช่ error ของผู้ใช้: ชวนเลือกชื่อใหม่
     if (!me) {
       return h('div', { class: 'card stack' },
         h('p', { style: 'margin:0' }, line === 'ready'
-          ? 'ชื่อที่ผูกกับ LINE ไม่อยู่ในรายชื่อก๊วนนี้ — ติดต่อ admin ให้เพิ่มชื่อ'
+          ? 'ชื่อที่ผูกกับ LINE ไม่อยู่ในรายชื่อก๊วนนี้ — ติดต่อแอดมินให้เพิ่มชื่อ'
           : line === 'cached' ? 'ออฟไลน์อยู่ — ต่อเน็ตก่อนถึงจะลงชื่อได้'
           : 'ยังไม่รู้ว่าคุณคือใครในก๊วนนี้ — เลือกชื่อของคุณก่อนลงชื่อ'),
         pick('เลือกชื่อของคุณ', 'btn'));
     }
 
     const entry = entries.find((e) => e.id === me.id);
-    const change = pick(`ไม่ใช่ ${me.name}? เปลี่ยนชื่อ`, 'btn small secondary');
-    if (session.status !== 'open') return change;
+    const signed = entry && entry.status !== 'cancelled';
+    render(moreEl,
+      session.status === 'open' && signed
+        ? h('button', { class: 'btn small secondary block', type: 'button', disabled: busy, onclick: () => saveNote(me, entry) }, [icon('edit'), 'แก้หมายเหตุ']) : null,
+      pick(`ไม่ใช่ ${me.name}? เปลี่ยนชื่อ`, 'btn small secondary block'));
+    moreFold.setText('ส่งรายชื่อเข้า LINE', session.status === 'open' && signed ? 'แก้หมายเหตุ หรือเปลี่ยนชื่อ ก็อยู่ตรงนี้' : 'เปลี่ยนชื่อ ก็อยู่ตรงนี้');
+    if (session.status !== 'open') return null;
     if (!entry || entry.status === 'cancelled') {
       return h('div', { class: 'card stack' },
-        h('label', { class: 'field' }, h('span', {}, 'หมายเหตุ (ไม่บังคับ)'), noteInput), change);
+        h('label', { class: 'field' }, h('span', {}, 'หมายเหตุ (ไม่บังคับ)'), noteInput));
     }
     const playing = games.some((g) => g.status === 'playing' && [...g.teamA, ...g.teamB].includes(me.id));
     return h('div', { class: 'card stack' },
       entry.note ? h('p', { style: 'margin:0' }, h('span', { class: 'muted' }, 'หมายเหตุของฉัน: '), entry.note) : null,
-      h('div', { class: 'grid-2 sheet-actions' },
-        h('button', { class: 'btn small secondary', type: 'button', disabled: busy, onclick: () => saveNote(me, entry) }, 'แก้หมายเหตุ'),
+      h('div', {},
         // ยกเลิกได้เฉพาะก่อนมาถึงสนาม (rules: arrived → cancelled ไม่ได้)
         entry.status === 'signed'
           ? h('button', { class: 'btn small danger', type: 'button', disabled: busy, onclick: () => cancel(me) }, 'ยกเลิกลงชื่อ')
@@ -305,8 +318,7 @@ export function sessionView(outlet, { sid }) {
               class: 'btn small secondary', type: 'button', disabled: busy || playing,
               onclick: async () => (await askLeave()) && run(() => leave(sid, entry), 'บันทึกแล้ว'),
             }, 'กลับบ้านแล้ว')),
-      playing ? h('p', { class: 'muted small', style: 'margin-bottom:0' }, 'จบเกมก่อนถึงจะกดกลับบ้านได้') : null,
-      change);
+      playing ? h('p', { class: 'muted small', style: 'margin-bottom:0' }, 'จบเกมก่อนถึงจะกดกลับบ้านได้') : null);
   }
 
   // ---------- วาด ----------
@@ -331,12 +343,14 @@ export function sessionView(outlet, { sid }) {
       disabled: busy, onAct: (action) => act(action, me, entries.find((e) => e.id === me.id)),
     }) : null);
     barMotion(barEl, bar, entriesReady && gamesReady && members != null);
+    call(games, myId, (id) => entries.find((e) => e.id === id)?.name, entriesReady && gamesReady);
   }
   function drawMe() {
     sheetEl.hidden = !session;
     shareEl.hidden = line === 'welcome' || picking;   // ตอนนั้นเหลืองานหลักอย่างเดียว
     drawBar();
     if (!session) return render(meEl);
+    if (picking || !myId) { render(moreEl); moreFold.setText('ส่งรายชื่อเข้า LINE'); }   // ยังไม่มีชื่อ → ไม่มีอะไรให้แก้
     // วาดใหม่ทุกครั้งที่ข้อมูลเปลี่ยน → คืน focus/cursor ให้ช่องที่กำลังพิมพ์อยู่ (ช่องค้นหา/หมายเหตุ)
     const focused = document.activeElement;
     const keep = (focused === search || focused === noteInput) ? focused : null;
@@ -360,7 +374,7 @@ export function sessionView(outlet, { sid }) {
   drawAll();
 
   return afterSignIn(() => {
-    const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error');
+    const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + errorText(err), 'error');
     const stops = [
       watchSession(sid, (s) => {
         session = s;

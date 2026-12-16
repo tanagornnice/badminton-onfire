@@ -171,7 +171,6 @@ export function closeSection(sid, getData, opts = {}) {
               h('dt', {}, 'ลูก'), h('dd', {}, `${formatBaht(session.shuttleCount)} × ${formatBaht(session.shuttlePrice)} บาท`),
               h('dt', {}, 'คนละ'), h('dd', {}, h('strong', {}, `${formatBaht(session.perHead)} บาท`))),
             h('div', { class: 'row' },
-              h('a', { class: 'btn', href: `#/s/${sid}/bill` }, [icon('wallet'), 'หน้าจ่ายเงิน']),
               btn([icon('edit'), 'แก้ยอด'], () => { editing = true; filledFor = null; draw(); }, 'btn small secondary'),
               btn('เปิดรอบอีกครั้ง', reopen, 'btn small secondary'))),
     ));

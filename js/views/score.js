@@ -1,5 +1,6 @@
 // สกอร์ (phase 2 ข้อ 2): กล่องกรอกสกอร์ + รายการเกมที่จบแล้ว — ใช้ทั้งหน้าคิวสด (สมาชิก) และหน้าจัดคิว (admin)
-import { h } from '../dom.js';
+import { nameDialog } from '../dialogs.js';
+import { h, render } from '../dom.js';
 import { parseSets, gameWinner, gameResult, hasSet2, SCORE_MAX } from '../stats.js';
 import { toMillis } from '../roster.js';
 import { rollInput, openModal, closeModal } from '../motion.js';
@@ -13,7 +14,7 @@ import { rollInput, openModal, closeModal } from '../motion.js';
  * @param {{title:string, teamA:string, teamB:string, initial?:{scoreA?:number|null, scoreB?:number|null, scoreA2?:number|null, scoreB2?:number|null, winner?:'A'|'B'|'draw'|null}, okLabel:any, requireWinner?:boolean}} opts
  * @returns {Promise<{score: {scoreA:number, scoreB:number, scoreA2?:number, scoreB2?:number}|null, winner: 'A'|'B'|'draw'|null} | null>} null = กดยกเลิก
  */
-export function askScore({ title, teamA, teamB, initial = {}, okLabel, requireWinner = false }) {
+export function askScore({ title, teamA, teamB, initial = {}, okLabel, blankLabel = null, requireWinner = false }) {
   return new Promise((resolve) => {
     let result = null;
     let winner = requireWinner && (initial.winner === 'A' || initial.winner === 'B') ? initial.winner : null;
@@ -57,6 +58,8 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, requireWi
       const set1Blank = num(b1.a.input) === 0 && num(b1.b.input) === 0;
       hint.textContent = set1Blank ? '0–0 = จบเกมโดยไม่บันทึกสกอร์' : 'แตะตัวเลขเพื่อพิมพ์เองได้';
       hint.hidden = two && !set1Blank;
+      // ปุ่มบอกผลจริง: กดตอน 0–0 = ไม่มีสกอร์
+      if (blankLabel) render(okBtn, set1Blank && !two ? blankLabel : okLabel);
       if (twoSets) {
         resultLine.textContent = res === 'draw'
           ? `ผล: เสมอ 1–1${requireWinner ? ' · ทั้งสองทีมออกจากคอร์ท' : ''}`
@@ -148,6 +151,7 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, requireWi
       closeModal(dialog);
     };
 
+    const okBtn = h('button', { class: 'btn grow', type: 'submit', autofocus: true }, okLabel);
     const dialog = h('dialog', { class: 'text-dialog score-dialog' },
       h('form', { class: 'stack', onsubmit: submit },
         h('h2', {}, title),
@@ -163,8 +167,9 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, requireWi
         h('div', { class: 'row score-actions' },
           h('button', { class: 'btn secondary', type: 'button', onclick: () => closeModal(dialog) }, 'ยกเลิก'),
           // โฟกัสแรกที่ปุ่มยืนยัน — ไม่ให้คีย์บอร์ดมือถือเด้งขึ้นทันทีที่เปิด
-          h('button', { class: 'btn grow', type: 'submit', autofocus: true }, okLabel))),
+          okBtn)),
     );
+    nameDialog(dialog);
     refresh();
     const cancel = () => closeModal(dialog);   // เปลี่ยนหน้า = ยกเลิก (เหมือน js/dialogs.js)
     window.addEventListener('hashchange', cancel);

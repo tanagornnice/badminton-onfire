@@ -2,9 +2,10 @@
 // ทุกคน: ยอดคนละเท่าไร + QR PromptPay ยอด perHead + รายชื่อ จ่ายแล้ว/ค้าง + คัดลอกสรุป
 // admin: ติ๊ก จ่ายแล้ว/ค้าง (rules: paid แก้ได้เฉพาะ admin)
 // Week 4: สมาชิกกด "ฉันโอนแล้ว" (paidClaimedAt) → admin เห็นป้าย แล้วติ๊กยืนยันเอง
+import { errorText } from '../error-text.js';
 import { db, doc, updateDoc, serverTimestamp } from '../firebase.js';
 import { afterSignIn, getState, subscribe, setCurrentGroup } from '../state.js';
-import { groupIdOf, canAdminGroup } from '../groups.js';
+import { groupIdOf, canAdminGroup, groupTitle } from '../groups.js';
 import { h, render, toast, attempt, copyText } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
 import { sessionResultLine } from '../stats.js';
@@ -12,6 +13,7 @@ import { payersOf, formatBaht, formatBillSummary } from '../cost.js';
 import { formatThaiDate } from '../line-text.js';
 import { promptpayPayload, formatPhoneTarget } from '../promptpay.js';
 import { qrSvg } from '../qr.js';
+import { saveQrImage } from '../qr-image.js';
 import { getMyMemberId } from '../me.js';
 import { payBar } from '../my-bar.js';
 import { mebar } from './mebar.js';
@@ -23,6 +25,8 @@ import { askConfirm } from '../dialogs.js';
 
 /** ลิงก์หน้า bill (ตัด query string เช่น ?prod) */
 export const billUrl = (sid) => `${location.origin}${location.pathname}#/s/${sid}/bill`;
+
+const maskPhone = (phone) => `${phone.slice(0, 3)}-xxx-${phone.slice(-4)}`;
 
 export function billView(outlet, { sid }) {
   let session;
@@ -83,10 +87,26 @@ export function billView(outlet, { sid }) {
         qrEl = h('div', { class: 'qr-box' },
           qrSvg(promptpayPayload(phone, amount), { size: 240, label: `QR PromptPay ${amount} บาท` }));
       } catch (err) {
-        qrEl = h('p', { class: 'error' }, 'สร้าง QR ไม่ได้: ' + err.message);
+        qrEl = h('p', { class: 'error' }, 'สร้าง QR ไม่ได้: ' + errorText(err));
       }
     }
     return qrEl;
+  }
+
+  let saving = false;
+  async function saveQr(phone) {
+    if (saving) return;
+    saving = true;
+    try {
+      const amount = session.perHead;
+      await saveQrImage({
+        payload: promptpayPayload(phone, amount), title: `${formatBaht(amount)} บาท`, name: `promptpay-${session.date}-${amount}.png`,
+        lines: [`PromptPay ${maskPhone(phone)}`, `${groupTitle(getState().config)} · ${formatThaiDate(session.date)}`],
+      });
+    } catch (err) {
+      console.error(err);
+      toast('บันทึกรูปไม่สำเร็จ แคปหน้าจอแทนได้', 'error');
+    } finally { saving = false; }
   }
 
   function togglePaid(e) {
@@ -101,11 +121,11 @@ export function billView(outlet, { sid }) {
   let claimBusy = false;
   async function setClaim(e, claimed) {
     if (claimBusy) return;
-    if (!claimed && !(await askConfirm({ title: 'ยกเลิกการแจ้งโอน?', body: 'admin จะเห็นว่าคุณยังไม่ได้โอน', ok: 'ยกเลิกการแจ้ง', cancel: 'ไม่ยกเลิก' }))) return;
+    if (!claimed && !(await askConfirm({ title: 'ยกเลิกการแจ้งโอน?', body: 'แอดมินจะเห็นว่าคุณยังไม่ได้โอน', ok: 'ยกเลิกการแจ้ง', cancel: 'ไม่ยกเลิก' }))) return;
     claimBusy = true;
     draw();
     attempt(() => updateDoc(doc(db, 'sessions', sid, 'entries', e.id), { paidClaimedAt: claimed ? serverTimestamp() : null }),
-      claimed ? 'แจ้งโอนแล้ว — รอ admin ยืนยัน' : 'ยกเลิกการแจ้งแล้ว')
+      claimed ? 'แจ้งโอนแล้ว — รอแอดมินยืนยัน' : 'ยกเลิกการแจ้งแล้ว')
       .finally(() => { claimBusy = false; draw(); });
   }
   const claimed = (e) => !e.paid && e.paidClaimedAt != null;
@@ -129,7 +149,7 @@ export function billView(outlet, { sid }) {
     if (session.status !== 'closed' || session.perHead == null) {
       return render(el,
         h('div', { class: 'band' }, h('h1', { class: 'sr-only' }, 'จ่ายเงิน'),
-          h('div', { class: 'band-mid' }, 'ยังไม่มียอด'), h('p', {}, 'admin จะสรุปยอดหลังเล่นเสร็จ')),
+          h('div', { class: 'band-mid' }, 'ยังไม่มียอด'), h('p', {}, 'แอดมินจะสรุปยอดหลังเล่นเสร็จ')),
         h('div', { class: 'sheet' }, owedCard(), h('p', { class: 'muted', style: 'margin:0' }, 'ยอดของรอบนี้และ QR สำหรับจ่ายจะขึ้นที่หน้านี้')));
     }
 
@@ -145,8 +165,10 @@ export function billView(outlet, { sid }) {
       ? h('section', { class: 'card center' },
           formatPhoneTarget(phone)
             ? [qrBlock(phone, session.perHead),
-                h('p', { class: 'muted small', style: 'margin:4px 0 0' }, `สแกนด้วยแอปธนาคาร PromptPay ${phone.slice(0, 3)}-xxx-${phone.slice(-4)}`)]
-            : h('p', { class: 'muted', style: 'margin:0' }, 'admin ยังไม่ได้ตั้งเบอร์ PromptPay (หน้าจัดการ → ตั้งค่าก๊วน)'))
+                h('p', { class: 'muted small', style: 'margin:4px 0 0' }, `PromptPay ${maskPhone(phone)}`),
+                h('button', { class: 'btn', type: 'button', style: 'margin-top:12px', onclick: () => saveQr(phone) }, [icon('import'), 'บันทึกรูป QR']),
+                h('p', { class: 'muted small', style: 'margin:8px 0 0' }, 'บันทึกแล้วเลือกสแกนจากรูปในแอปธนาคาร')]
+            : h('p', { class: 'muted', style: 'margin:0' }, 'แอดมินยังไม่ได้ตั้งเบอร์ PromptPay (หน้าจัดการ → ตั้งค่าก๊วน)'))
       : null;
 
     // ---- ที่มาของยอด ----
@@ -163,7 +185,7 @@ export function billView(outlet, { sid }) {
       h('div', { class: 'row between' },
         h('h2', {}, `จ่ายแล้ว ${paidCount}/${payers.length} คน`),
         paidCount === payers.length ? h('span', { class: 'pill ok' }, 'ครบแล้ว') : h('span', { class: 'pill warn' }, `ค้าง ${payers.length - paidCount}`)),
-      claimCount ? h('p', { class: 'muted small', style: 'margin:4px 0 0' }, [icon('send'), `แจ้งโอนแล้ว ${claimCount} คน${isAdmin ? ' — เช็คยอดเข้าแล้วติ๊กยืนยัน' : ' (รอ admin ยืนยัน)'}`]) : null,
+      claimCount ? h('p', { class: 'muted small', style: 'margin:4px 0 0' }, [icon('send'), `แจ้งโอนแล้ว ${claimCount} คน${isAdmin ? ' — เช็คยอดเข้าแล้วติ๊กยืนยัน' : ' (รอแอดมินยืนยัน)'}`]) : null,
       h('ol', { class: 'list roster-list' }, payers.map((e, i) => h('li', { class: `roster-row${e.id === myId ? ' me' : ''}` },
         h('span', { class: 'idx' }, String(i + 1)),
         h('span', { class: 'grow' }, h('span', { class: 'name' }, e.name), e.isGuest ? h('span', { class: 'muted small' }, ' (แขก)') : null,
@@ -181,7 +203,7 @@ export function billView(outlet, { sid }) {
         h('h1', { class: 'sr-only' }, 'จ่ายเงิน'),
         h('div', { class: 'band-big' }, formatBaht(session.perHead), h('span', { class: 'band-unit' }, ' บาท')),
         h('p', {}, !me ? 'ต่อคน' : me.paid ? [icon('check'), `${me.name} จ่ายแล้ว`]
-          : claimed(me) ? `${me.name} แจ้งโอนแล้ว รอ admin ยืนยัน` : `${me.name} ยังไม่ได้จ่าย`)),
+          : claimed(me) ? `${me.name} แจ้งโอนแล้ว รอแอดมินยืนยัน` : `${me.name} ยังไม่ได้จ่าย`)),
       h('div', { class: 'sheet' },
         qr,
         owedCard(),
@@ -197,7 +219,7 @@ export function billView(outlet, { sid }) {
   draw();
 
   return afterSignIn(() => {
-    const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error');
+    const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + errorText(err), 'error');
     const stops = [
       watchSession(sid, (s) => {
         session = s;

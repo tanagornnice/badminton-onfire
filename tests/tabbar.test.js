@@ -1,7 +1,7 @@
 // Unit test: js/tabbar.js — แท็บไหน active / ลิงก์ชี้ไปรอบไหน / ซ่อนในหน้า admin
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { tabState } from '../js/tabbar.js';
+import { tabState, lastSidKey } from '../js/tabbar.js';
 
 const active = (t) => t.items.find((i) => i.active)?.key ?? null;
 const href = (t, key) => t.items.find((i) => i.key === key).href;
@@ -55,5 +55,40 @@ describe('tabState', () => {
   });
   it('หน้าสถานะระบบ: ไม่มีแท็บ active', () => {
     assert.equal(active(tabState('/status', 'abc')), null);
+  });
+
+  // รู้รอบที่เปิดอยู่แล้ว
+  const today = { open: ['now', 'next'], live: { id: 'now', today: true } };
+  const hrefs = (t) => Object.fromEntries(t.items.map((i) => [i.key, i.href]));
+  it('ดูบิลรอบที่ปิดแล้ว → ลงชื่อ/คิวสดกลับไปรอบวันนี้ แต่สถิติ/จ่ายเงินยังเป็นรอบที่ดู', () => {
+    const t = hrefs(tabState('/s/old/bill', 'now', null, today));
+    assert.deepEqual([t.signup, t.queue, t.stats, t.pay], ['#/s/now', '#/s/now/queue', '#/s/old/stats', '#/s/old/bill']);
+  });
+  it('ดูรอบสัปดาห์หน้าขณะวันนี้กำลังเล่น → คิวสด = วันนี้, ลงชื่อ = รอบที่ดู', () => {
+    const t = hrefs(tabState('/s/next', 'now', null, today));
+    assert.deepEqual([t.signup, t.queue], ['#/s/next', '#/s/now/queue']);
+  });
+  it('วันนี้ไม่มีรอบ → คิวสดตามรอบที่เปิดดู', () => {
+    const r = { open: ['n1', 'n2'], live: { id: 'n1', today: false } };
+    assert.equal(hrefs(tabState('/s/n2', null, null, r)).queue, '#/s/n2/queue');
+    assert.equal(hrefs(tabState('/me', 'n2', null, r)).signup, '#/s/n2');
+    assert.equal(hrefs(tabState('/me', 'gone', null, r)).signup, '#/s/n1');
+  });
+  it('ปิดรอบหมดแล้ว → จ่ายเงินยังไปบิลล่าสุด, ลงชื่อ/คิวสดไปหน้าแรก', () => {
+    const t = hrefs(tabState('/me', 'old', null, { open: [], live: null }));
+    assert.deepEqual([t.signup, t.queue, t.pay], ['#/', '#/', '#/s/old/bill']);
+    assert.equal(hrefs(tabState('/g/main', 'old', null, { open: [], live: null })).pay, '#/s/old/bill');
+  });
+  it('หน้าก๊วน: ลงชื่อ = รายการรอบ, คิวสด = รอบวันนี้', () => {
+    const t = hrefs(tabState('/g/main', null, null, today));
+    assert.deepEqual([t.signup, t.queue, t.stats], ['#/g/main', '#/s/now/queue', '#/g/main/stats']);
+  });
+  it('เพิ่งดูรอบสัปดาห์หน้า แล้วไปหน้าโปรไฟล์ → จ่ายเงิน = รอบวันนี้', () => {
+    assert.equal(hrefs(tabState('/me', 'next', null, today)).pay, '#/s/now/bill');
+    assert.equal(hrefs(tabState('/me', 'old', null, today)).pay, '#/s/old/bill');
+  });
+  it('จำรอบล่าสุดแยกต่อก๊วน', () => {
+    assert.equal(lastSidKey('main'), 'badminton.lastSid');
+    assert.notEqual(lastSidKey('gB'), lastSidKey('main'));
   });
 });

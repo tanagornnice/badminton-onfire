@@ -2,6 +2,7 @@
 // คอร์ท (เปิด/ปิด, เกมที่กำลังเล่น, จบ/ยกเลิกเกม) → คู่ที่ระบบเสนอ (ยืนยัน / สลับคน / เสนอใหม่)
 // → คนรอคิว → check-in / พัก / กลับ แทนสมาชิก (รวมคนใน waitlist — Q3)
 // โหมดทีมคงที่ (session.queueMode === 'teams'): ข้อเสนอเป็นทีม + ส่วน "ทีม" (admin-teams.js)
+import { errorText } from '../error-text.js';
 import { db, doc, updateDoc } from '../firebase.js';
 import { getState, setCurrentGroup } from '../state.js';
 import { groupIdOf } from '../groups.js';
@@ -104,7 +105,7 @@ export function adminQueueView(outlet, { sid }) {
       h('div', { class: 'row between' },
         btn([icon('check'), 'จบเกม'], async () => {
           const ans = await askScore({
-            title: `จบเกมคอร์ท ${game.court}`, teamA: team(q, game.teamA), teamB: team(q, game.teamB), okLabel: [icon('check'), 'จบเกม'],
+            title: `จบเกมคอร์ท ${game.court}`, teamA: team(q, game.teamA), teamB: team(q, game.teamB), okLabel: [icon('check'), 'จบเกม'], blankLabel: 'จบเกม ไม่ใส่สกอร์',
             requireWinner: session?.queueMode === 'teams' && Boolean(game.teamAId),
           });
           if (ans) run(() => endGame(sid, game, getState().user.uid, { score: ans.score, winner: ans.winner }, stamp()), `จบเกมคอร์ท ${game.court}`);
@@ -302,7 +303,7 @@ export function adminQueueView(outlet, { sid }) {
   }
   draw();
 
-  const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error');
+  const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + errorText(err), 'error');
   const stops = [
     watchSession(sid, (s) => {
       session = s;

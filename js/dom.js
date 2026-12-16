@@ -1,6 +1,7 @@
 // ตัวช่วยสร้าง DOM — ใช้ textContent เสมอ (ห้าม innerHTML กับข้อมูลจากผู้ใช้ เช่น ชื่อ/หมายเหตุ)
 
 import { anim, calm } from './motion.js';
+import { errorText } from './error-text.js';
 import { outbox, NEED_NET } from './outbox.js';
 
 /**
@@ -62,8 +63,7 @@ export async function attempt(action, okMessage, { queue = false } = {}) {
     return true;
   } catch (err) {
     console.error(err);
-    const msg = err?.code === 'permission-denied' ? 'ไม่มีสิทธิ์ทำรายการนี้' : (err?.message || String(err));
-    toast('ไม่สำเร็จ: ' + msg, 'error');
+    toast('ไม่สำเร็จ: ' + errorText(err), 'error');
     return false;
   }
 }
@@ -86,8 +86,27 @@ export async function copyText(text) {
   }
 }
 
-/** แทนที่เนื้อหาทั้งหมดใน el */
+const FOCUSABLE = 'a[href], button, input, select, textarea, summary';
+/** ตัวตนของปุ่ม/ลิงก์ที่รอดการวาดใหม่: ชนิด + ข้อความ + แถวที่อยู่ */
+const focusKey = (x) => [x.tagName, x.type, x.getAttribute('aria-label') || x.textContent, x.closest('li')?.querySelector('.name')?.textContent].join('|');
+
+/** จำตัวที่โฟกัสอยู่ใน el → คืนฟังก์ชันที่คืนโฟกัสให้ตัวเดิม (หรือตัวใหม่ที่เหมือนกัน) หลังวาดใหม่ */
+function holdFocus(el) {
+  const old = document.activeElement;
+  if (!old || old === el || !el.contains(old)) return () => {};
+  const key = focusKey(old);
+  const same = () => [...el.querySelectorAll(FOCUSABLE)].filter((x) => focusKey(x) === key);
+  const nth = same().indexOf(old);
+  return () => {
+    const next = el.contains(old) ? old : nth >= 0 ? same()[nth] : null;
+    if (next && document.activeElement !== next) next.focus({ preventScroll: true });
+  };
+}
+
+/** แทนที่เนื้อหาทั้งหมดใน el (หน้าวาดใหม่ทุกครั้งที่ข้อมูลเปลี่ยน → คนใช้คีย์บอร์ดต้องไม่หลุดกลับต้นหน้า) */
 export function render(el, ...children) {
+  const refocus = holdFocus(el);
   el.replaceChildren();
   append(el, children);
+  refocus();
 }

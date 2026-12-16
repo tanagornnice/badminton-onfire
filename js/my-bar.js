@@ -1,17 +1,25 @@
 // แถบสถานะของฉันเหนือเมนูล่าง (pure — ทดสอบใน Node ได้): ตัวเลขใหญ่ + ข้อความ + ปุ่มหลัก 1 ปุ่ม
 // myBar = คิวสด, signBar = ลงชื่อ, payBar = จ่ายเงิน — วาดด้วย js/views/mebar.js
 import { buildQueue, canSelfCheckIn, freeCourts } from './queue-state.js';
-import { splitRoster } from './roster.js';
+import { splitRoster, toMillis } from './roster.js';
+import { suggestNextGame } from './pairing.js';
 import { teamOf, teamQueue, teamState, MAX_STREAK } from './team-queue.js';
 import { formatBaht } from './cost.js';
 
+const CALL_MS = 2 * 60000;   // เพิ่งถูกเรียก: บอกให้ลงคอร์ทก่อน แล้วค่อยเปลี่ยนเป็น "กำลังเล่น"
 const AWAY_WORD = { resting: 'พัก', left: 'กลับแล้ว', signed: 'ยังไม่มา' };
+
+/** ชื่อคู่ของฉันในเกม */
+export function partnerIn(game, myId, nameOf) {
+  const side = [game.teamA, game.teamB].find((t) => t.includes(myId)) ?? [];
+  return side.filter((id) => id !== myId).map((id) => nameOf(id) || '?').join(' + ') || '?';
+}
 
 /**
  * @param {{myId:string|null, q:object, games:Array, session:object, confirmedIds:Set<string>,
  *          teams?:Array, tq?:object|null}} ctx  tq = เฉพาะโหมดทีม
  * @returns {{big:string|null, title:string, sub:string,
- *            action:'finish'|'rest'|'resume'|'checkin'|null} | null}  null = ไม่ต้องมีแถบ
+ *            action:'finish'|'rest'|'resume'|'checkin'|'bill'|null} | null}  null = ไม่ต้องมีแถบ
  */
 export function myBar({ myId, q, games, session, confirmedIds, teams = [], tq = null }) {
   const me = myId ? q.people.get(myId) : null;
@@ -21,24 +29,30 @@ export function myBar({ myId, q, games, session, confirmedIds, teams = [], tq = 
 
   if (me.busy) {
     const game = games.find((g) => g.id === me.gameId && g.status === 'playing');
-    return game ? bar(`กำลังเล่น คอร์ท ${game.court}`, played, 'finish') : bar('กำลังเล่น', played);
+    if (!game) return bar('กำลังเล่น', played);
+    const called = Date.now() - toMillis(game.startedAt) < CALL_MS && game.startedAt != null;
+    return bar(called ? `ลงคอร์ท ${game.court} ได้เลย` : `กำลังเล่น คอร์ท ${game.court}`, `คู่กับ ${partnerIn(game, myId, (id) => q.people.get(id)?.name)}`, 'finish');
   }
-  if (session.status !== 'open') return bar('รอบนี้ปิดแล้ว', played);
+  if (session.status !== 'open') return bar('รอบนี้ปิดแล้ว', played, session.perHead != null ? 'bill' : null);
   if (me.status === 'resting') return bar('พักอยู่', 'ไม่ถูกจัดลงเกม', 'resume');
   if (me.status === 'left') return bar('กลับบ้านแล้ว', played, 'checkin');
   if (me.status !== 'arrived') {
     return canSelfCheckIn(me, confirmedIds)
       ? bar('ยังไม่ได้เข้าคิว', 'ถึงสนามแล้วกดปุ่มนี้', 'checkin')
-      : bar('อยู่ในรายชื่อสำรอง', 'ถึงสนามแล้ว แจ้ง admin');
+      : bar('อยู่ในรายชื่อสำรอง', 'ถึงสนามแล้ว แจ้งแอดมิน');
   }
   if (!tq) {
     const pos = q.available.findIndex((p) => p.id === myId);
-    return bar('รอคิวอยู่', `จาก ${q.available.length} คน · ${played}`, 'rest', String(pos + 1));
+    // ลำดับในคิวไม่ใช่ลำดับลงเล่น (จับคู่ตามระดับมือด้วย) → บอกตรง ๆ ว่าอยู่คู่ถัดไปหรือยัง
+    const next = suggestNextGame(q.available, games);
+    const mine = next && [next.teamA, next.teamB].find((t) => t.some((p) => p.id === myId));
+    if (mine) return bar('คุณอยู่คู่ถัดไป', `คาดว่าคู่กับ ${mine.find((p) => p.id !== myId).name}`, 'rest');
+    return bar('รอคิวอยู่', next ? `ยังไม่ใช่คู่ถัดไป · รอ ${q.available.length} คน` : `รอให้ครบ 4 คน ตอนนี้มี ${q.available.length}`, 'rest', String(pos + 1));
   }
 
   // ---- โหมดทีมคงที่ ----
   const team = teamOf(teams, myId);
-  if (!team) return bar('ยังไม่มีทีม', 'แจ้ง admin ให้จัดทีม', 'rest');
+  if (!team) return bar('ยังไม่มีทีม', 'แจ้งแอดมินให้จัดทีม', 'rest');
   const title = `ทีม ${team.players.map((id) => q.people.get(id)?.name || '?').join(' + ')}`;
   const st = teamState(team, tq, games);
   if (st.kind === 'waiting') return bar(title, `รอคิว จาก ${tq.waiting.length} ทีม`, 'rest', String(st.pos));
@@ -74,7 +88,7 @@ export function signBar({ me, entries, games, session }) {
   if (entry.status === 'signed') {
     const i = confirmed.findIndex((e) => e.id === me.id);
     return i >= 0 ? bar('ได้ที่แล้ว', `ลำดับที่ ${i + 1}`, 'checkin')
-      : bar(`สำรองลำดับที่ ${waitlist.findIndex((e) => e.id === me.id) + 1}`, 'ถ้าถึงสนามแล้ว แจ้ง admin');
+      : bar(`สำรองลำดับที่ ${waitlist.findIndex((e) => e.id === me.id) + 1}`, 'ถ้าถึงสนามแล้ว แจ้งแอดมิน');
   }
   const q = buildQueue(entries.filter((e) => e.status !== 'cancelled'), games);
   const teams = session.queueMode === 'teams' ? (session.teams || []) : null;
@@ -89,6 +103,6 @@ export function signBar({ me, entries, games, session }) {
 export function payBar(me) {
   if (!me || me.paid) return null;
   return me.paidClaimedAt != null
-    ? { big: null, title: 'แจ้งโอนแล้ว', sub: 'รอ admin ยืนยัน', action: 'unclaim' }
-    : { big: null, title: 'โอนเสร็จแล้ว?', sub: 'แจ้งให้ admin ยืนยัน', action: 'claim' };
+    ? { big: null, title: 'แจ้งโอนแล้ว', sub: 'รอแอดมินยืนยัน', action: 'unclaim' }
+    : { big: null, title: 'โอนเสร็จแล้ว?', sub: 'แจ้งให้แอดมินยืนยัน', action: 'claim' };
 }

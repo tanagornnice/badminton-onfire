@@ -2,6 +2,7 @@
 //  #/admin        → รายชื่อก๊วนที่ดูแล (ดูแลก๊วนเดียว → เข้าก๊วนนั้นเลย) + owner สร้างก๊วนใหม่ / จัดการผู้ดูแล
 //  #/admin/g/:gid → หน้าจัดการก๊วน: รอบที่เปิดอยู่ + เมนู + ตั้งค่าก๊วน
 //    (ก๊วนแรก 'main' เก็บตั้งค่าที่ config/app เหมือนเดิม, ก๊วนอื่นที่ groups/{gid})
+import { errorText } from '../error-text.js';
 import { db, doc, collection, addDoc, setDoc, serverTimestamp } from '../firebase.js';
 import { getState, subscribe, setCurrentGroup } from '../state.js';
 import { h, render, toast, attempt, needNet } from '../dom.js';
@@ -14,6 +15,7 @@ import { loadOwedByPerson } from '../owed-data.js';
 import { formatOwedSummary } from '../owed.js';
 import { formatBaht } from '../cost.js';
 import { shareLineButton } from './announce.js';
+import { repeatButton } from './repeat.js';
 import { icon } from '../icons.js';
 import { deleteGroup, countGroupData } from '../group-delete.js';
 import { DeleteBlocked } from '../session-delete.js';
@@ -114,7 +116,7 @@ export function adminGroupView(outlet, { gid }) {
     const name = getState().groups?.find((g) => g.id === gid)?.groupName || '';
     deleteBtn.disabled = true;
     let n;
-    try { n = await countGroupData(gid); } catch (err) { deleteBtn.disabled = false; return toast('โหลดข้อมูลไม่สำเร็จ: ' + err.message, 'error'); }
+    try { n = await countGroupData(gid); } catch (err) { deleteBtn.disabled = false; return toast('โหลดข้อมูลไม่สำเร็จ: ' + errorText(err), 'error'); }
     deleteBtn.disabled = false;
     const typed = await askText({
       title: `ลบ "${groupTitle({ groupName: name })}"?`,
@@ -130,7 +132,7 @@ export function adminGroupView(outlet, { gid }) {
       navigate('/admin');
     } catch (err) {
       deleting = false; deleteBtn.disabled = false; deleteBtn.textContent = 'ลบก๊วนนี้';
-      toast(err instanceof DeleteBlocked ? err.message : 'ลบไม่สำเร็จ: ' + err.message, 'error');
+      toast(err instanceof DeleteBlocked ? err.message : 'ลบไม่สำเร็จ: ' + errorText(err), 'error');
     }
   }
 
@@ -143,7 +145,7 @@ export function adminGroupView(outlet, { gid }) {
   async function loadOwed() {
     render(owedBody, h('p', { class: 'muted small', style: 'margin:0' }, 'กำลังโหลด…'));
     try { owedRows = await loadOwedByPerson(gid); } catch (err) {
-      return render(owedBody, h('p', { class: 'error', style: 'margin:0' }, 'โหลดไม่สำเร็จ: ' + err.message));
+      return render(owedBody, h('p', { class: 'error', style: 'margin:0' }, 'โหลดไม่สำเร็จ: ' + errorText(err)));
     }
     const total = owedRows.reduce((t, r) => t + Math.round(r.total * 100), 0) / 100;
     render(owedBody,
@@ -162,7 +164,8 @@ export function adminGroupView(outlet, { gid }) {
   owedEl.details.addEventListener('toggle', () => { if (owedEl.details.open && owedRows == null) loadOwed(); });
   const page = h('div', {},
     pageBand(['#/admin', 'ก๊วนทั้งหมด'], 'จัดการก๊วน', null,
-      h('a', { class: 'btn block', href: `#/admin/g/${gid}/session/new` }, '+ เปิดรอบใหม่')),
+      h('a', { class: 'btn block', href: `#/admin/g/${gid}/session/new` }, '+ เปิดรอบใหม่'),
+      repeatButton(gid)),
     h('div', { class: 'sheet' },
       h('h2', {}, 'รอบที่เปิดอยู่'),
       sessionsEl,
@@ -208,7 +211,7 @@ export function adminGroupView(outlet, { gid }) {
         (sessions) => render(sessionsEl, sessions.length
           ? h('ul', { class: 'list link-list' }, sessions.map((x) => linkRow('shuttle', ...sessionLines(x, `#/admin/s/${x.id}`))))
           : h('p', { class: 'muted' }, 'ยังไม่มีรอบที่เปิดอยู่')),
-        (err) => render(sessionsEl, h('p', { class: 'error' }, err.message)));
+        (err) => render(sessionsEl, h('p', { class: 'error' }, errorText(err))));
     }
   });
   return () => { stopState(); stopSessions?.(); };

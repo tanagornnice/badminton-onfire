@@ -1,4 +1,5 @@
 // หน้าสถานะระบบ (#/status): ดู UID สำหรับขอสิทธิ์ admin + ตรวจการเชื่อมต่อ
+import { errorText } from '../error-text.js';
 import { db, USE_EMULATOR, collection, onSnapshot } from '../firebase.js';
 import { subscribe } from '../state.js';
 import { inGroup, groupTitle } from '../groups.js';
@@ -19,7 +20,7 @@ export function statusView(outlet) {
       : s.user.isAnonymous ? 'สมาชิก (anonymous)'
       : `Google: ${s.user.email || s.user.displayName || '-'}`;
     const role = s?.isAdmin ? h('span', { class: 'pill ok' }, s.adminRole === 'owner' ? 'owner' : 'co-admin')
-      : s?.user && !s.user.isAnonymous ? h('span', { class: 'pill warn' }, 'ยังไม่ใช่ admin')
+      : s?.user && !s.user.isAnonymous ? h('span', { class: 'pill warn' }, 'ยังไม่ใช่แอดมิน')
       : h('span', { class: 'pill' }, '-');
 
     render(outlet,
@@ -49,7 +50,7 @@ export function statusView(outlet) {
       s?.user && !s.user.isAnonymous && !s.isAdmin
         ? h('div', { class: 'card stack' },
             h('p', { class: 'muted', style: 'margin:0' },
-              'บัญชีนี้ยังไม่เป็น admin — ส่ง UID นี้ให้ owner เพิ่มในหน้า "ผู้ดูแล"',
+              'บัญชีนี้ยังไม่เป็นแอดมิน — ส่ง UID นี้ให้ owner เพิ่มในหน้า "ผู้ดูแล"',
               USE_EMULATOR ? ' (emulator: หรือรัน npm run seed -- <UID>)' : ''),
             h('code', {}, s.user.uid),
             h('button', {
@@ -70,7 +71,7 @@ export function statusView(outlet) {
       stopMembers = onSnapshot(
         collection(db, 'members'),
         (snap) => { members = snap.docs.map((d) => ({ id: d.id, ...d.data() })); membersError = null; draw(); },
-        (err) => { membersError = err.message; draw(); },
+        (err) => { membersError = errorText(err); draw(); },
       );
     }
     draw();

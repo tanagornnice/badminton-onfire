@@ -32,3 +32,15 @@ export function manageHref(path, session, canManageRound) {
   }
   return '#/admin';
 }
+
+const TITLES = [
+  [/^\/s\/[^/]+$/, 'ลงชื่อ'], [/^\/s\/[^/]+\/queue$/, 'คิวสด'], [/^\/s\/[^/]+\/bill$/, 'จ่ายเงิน'], [/\/stats(\/all)?$/, 'สถิติ'],
+  [/^\/(me|p\/[^/]+)$/, 'โปรไฟล์'], [/^\/groups$/, 'เลือกก๊วน'], [/^\/status$/, 'สถานะระบบ'],
+  [/^\/admin\/s\/[^/]+\/queue$/, 'จัดคิว'], [/^\/admin\/s\/[^/]+\/import$/, 'วางรายชื่อ'], [/^\/admin\/s\//, 'จัดการรอบ'],
+  [/\/session\/new$/, 'เปิดรอบใหม่'], [/^\/admin\/g\/[^/]+\/members$/, 'สมาชิก'], [/^\/admin\/admins$/, 'ผู้ดูแล'], [/^\/admin/, 'จัดการก๊วน'],
+];
+/** ชื่อแท็บของเบราว์เซอร์: "คิวสด · ก๊วน … · ตบกัน" → แยกแต่ละหน้าในประวัติได้ */
+export function pageTitle(path, groupName) {
+  const page = TITLES.find(([re]) => re.test(path))?.[1];
+  return [page, groupName === 'ตบกัน' ? null : groupName, 'ตบกัน'].filter(Boolean).join(' · ');
+}

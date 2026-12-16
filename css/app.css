@@ -116,6 +116,16 @@ a { color: var(--court); text-underline-offset: 0.18em; }
   background: var(--court-ink); color: #fff; font-size: 0.9rem; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums;
 }
 
+/* ดูรอบที่ปิดแล้ว → ทางกลับไปรอบปัจจุบัน */
+#round-note {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; min-height: 44px; padding: 8px 16px;
+  background: var(--court-ink); color: #fff; font-size: 0.9rem; text-decoration: none;
+}
+#round-note[hidden] { display: none; }
+#round-note strong { display: inline-flex; align-items: center; gap: 4px; text-decoration: underline; text-underline-offset: 3px; }
+#round-note .ico { width: 1.1em; height: 1.1em; margin: 0; }
+#round-note:focus-visible { outline-color: #fff; outline-offset: -4px; }
+
 /* แผ่นขาว: สูงถึงขอบล่างเสมอ */
 main {
   flex: 1 0 auto;
@@ -277,7 +287,7 @@ a.person:hover .name { text-decoration: underline; }
 .dialog-out { display: block; position: fixed; inset: 0; z-index: 61; height: fit-content; pointer-events: none; }
 :where(.dialog-out) { max-height: calc(100% - 6px - 2em); overflow: auto; }
 .text-dialog textarea { margin-bottom: 12px; }
-.app-dialog-title { display: block; font-size: 1.15rem; color: var(--court-ink); }
+.app-dialog-title { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
 .app-dialog-body { margin: 0; color: var(--muted); white-space: pre-line; }
 .app-dialog-actions { margin-top: 4px; }
 .btn.danger-solid { background: var(--danger); border-color: var(--danger); color: #fff; }
@@ -409,6 +419,7 @@ button.court-pick:hover { background: var(--court-soft); }
   border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
 .pick-row:last-child { border-bottom: 0; }
+.pick-row:focus-visible { outline-offset: -3px; }   /* รายการเลื่อนได้ตัดขอบนอก → วงโฟกัสอยู่ด้านใน */
 .pick-row:hover { background: var(--court-soft); }
 .pick-row .name { min-width: 0; overflow-wrap: anywhere; }
 .pick-row .small { flex: none; }
@@ -620,3 +631,14 @@ a.owed-row .ico { color: var(--muted); }
   .live > .sheet > * { grid-column: 1; }
   .live > .sheet > [data-flip="s-queue"] { grid-column: 2; grid-row: 1 / span 4; }
 }
+
+/* ---------- หน้าแรก / คิวสด / บันทึก QR ---------- */
+.round-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.pill.today { background: var(--court); color: #fff; }
+.center-title { justify-content: center; font-size: 1.25rem; }
+.link-list > li[hidden] { display: none; }
+.queue-help { margin-top: 4px; }
+.queue-help summary { display: flex; align-items: center; min-height: 44px; color: var(--court-deep); font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.queue-help ul { margin: 0 0 8px; padding-left: 1.2em; }
+.queue-help li { margin: 6px 0; }
+.qr-save { display: block; width: 100%; max-width: 320px; margin: 0 auto; }

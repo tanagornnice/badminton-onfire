@@ -1,7 +1,7 @@
 // Unit test: js/header.js — บรรทัดย่อยบนหัวจอ + ปลายทางปุ่มจัดการ
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { roundLine, manageHref } from '../js/header.js';
+import { roundLine, manageHref, pageTitle } from '../js/header.js';
 
 const S = { id: 'a b', date: '2026-12-20', startTime: '17:00', endTime: '19:00' };
 
@@ -25,5 +25,14 @@ describe('manageHref', () => {
     assert.equal(manageHref('/me', S, true), '#/admin');
     assert.equal(manageHref('/s/other', S, true), '#/admin');
     assert.equal(manageHref('/admin/s/a%20b', S, true), '#/admin');
+  });
+});
+
+describe('pageTitle', () => {
+  it('แต่ละหน้าชื่อไม่ซ้ำกัน', () => {
+    assert.equal(pageTitle('/s/a/queue', 'ก๊วน ก'), 'คิวสด · ก๊วน ก · ตบกัน');
+    assert.equal(pageTitle('/admin/s/a/queue', 'ก๊วน ก'), 'จัดคิว · ก๊วน ก · ตบกัน');
+    assert.equal(pageTitle('/g/main/stats/all', 'ตบกัน'), 'สถิติ · ตบกัน');
+    assert.equal(pageTitle('/', 'ตบกัน'), 'ตบกัน');
   });
 });

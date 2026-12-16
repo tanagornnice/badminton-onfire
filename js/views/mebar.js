@@ -1,5 +1,6 @@
 // แถบส้ม "สถานะของฉัน" เหนือเมนูล่าง — ใช้ร่วมกันหน้าลงชื่อ / คิวสด / จ่ายเงิน (ข้อความมาจาก js/my-bar.js)
-import { h } from '../dom.js';
+import { h, toast } from '../dom.js';
+import { partnerIn } from '../my-bar.js';
 import { icon } from '../icons.js';
 import { askConfirm } from '../dialogs.js';
 
@@ -27,3 +28,21 @@ export function mebar(bar, { disabled = false, onAct }) {
 export const askRest = () => askConfirm({
   title: 'พักก่อน?', body: 'จะไม่ถูกจัดลงเกมจนกว่าจะกดกลับมาเล่น\nตอนกลับมา เวลารอเริ่มนับใหม่', ok: 'พัก',
 });
+
+/**
+ * เกมของฉันเพิ่งเริ่มระหว่างเปิดหน้านี้อยู่ → แจ้ง + สั่น (iPhone สั่นไม่ได้ เห็นแค่ข้อความ)
+ * เรียกทุกครั้งที่วาด; ready = ข้อมูลครบแล้ว (ครั้งแรกเป็นแค่ค่าเริ่มต้น ไม่แจ้ง)
+ */
+export function createCall() {
+  let last;   // undefined = ยังไม่เริ่มจำ
+  return (games, myId, nameOf, ready) => {
+    if (!ready || !myId) return;
+    const game = games.find((g) => g.status === 'playing' && [...g.teamA, ...g.teamB].includes(myId));
+    const id = game?.id ?? null;
+    if (last !== undefined && id && id !== last) {
+      toast(`ถึงคิวคุณแล้ว ลงคอร์ท ${game.court} คู่กับ ${partnerIn(game, myId, nameOf)}`);
+      navigator.vibrate?.([200, 100, 200]);
+    }
+    last = id;
+  };
+}
