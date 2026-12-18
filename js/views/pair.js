@@ -2,24 +2,28 @@
 import { h, render, toast, needNet } from '../dom.js';
 import { icon } from '../icons.js';
 import { errorText } from '../error-text.js';
-import { afterSignIn } from '../state.js';
+import { afterSignIn, getState } from '../state.js';
+import { deviceCode } from '../device.js';
+import { addPairedDevice } from '../device-data.js';
 import { initLiff } from '../liff.js';
 import { startPairing, pairPending, confirmPairing } from '../pair.js';
 
 /** การ์ดในหน้าลงชื่อของแอปหน้าโฮม */
 export function pairCard() {
   const waiting = Boolean(pairPending());
-  const go = () => { if (!needNet()) startPairing(); };
+  const uid = getState().user?.uid;
+  const go = () => { if (!needNet()) startPairing(uid); };
   return h('div', { class: 'card stack' },
     h('h2', { style: 'margin:0' }, waiting ? 'รอยืนยันใน LINE' : 'เชื่อมกับ LINE ก่อนใช้งาน'),
     h('p', { class: 'muted', style: 'margin:0' }, waiting
       ? 'กดยืนยันในแอป LINE แล้วกลับมาที่นี่ หน้านี้จะเข้าใช้งานให้เอง'
       : 'ทำครั้งเดียว แอปบนหน้าโฮมจะจำบัญชีไว้'),
+    waiting && uid ? h('p', { class: 'device-code' }, h('span', { class: 'muted small' }, 'รหัสเครื่องนี้'), deviceCode(uid)) : null,
     h('button', { class: `btn block${waiting ? ' secondary' : ''}`, type: 'button', onclick: go }, [icon('send'), waiting ? 'เปิด LINE อีกครั้ง' : 'เชื่อมกับ LINE']));
 }
 
 /** หน้ายืนยันในแอป LINE — วาดแทน router ทั้งหน้า (ห้ามแตะ location.hash ก่อน liff.init) */
-export function pairView(outlet, id) {
+export function pairView(outlet, id, dev = null) {
   document.body.classList.add('pairing');
   const show = (title, ...body) => render(outlet,
     h('div', { class: 'band' }, h('h1', { class: 'band-mid' }, title)),
@@ -28,6 +32,7 @@ export function pairView(outlet, id) {
   const btn = (label, onclick, cls = 'btn block') => h('button', { class: cls, type: 'button', onclick }, label);
   show('เชื่อมกับ LINE', note('กำลังเชื่อมบัญชี LINE…'));
 
+  let myUid = null;
   function ask(lineKey) {
     let busy = false;
     async function confirm(e) {
@@ -36,6 +41,8 @@ export function pairView(outlet, id) {
       e.target.disabled = true;
       try {
         await confirmPairing(id, lineKey);
+        // แอปหน้าโฮมเป็นอีกเครื่องของชื่อเรา (ถ้าเครื่องนี้ใช้ชื่อนั้นอยู่) — ไม่ได้ก็ยังเชื่อมแล้ว แค่ต้องขออนุญาตทีหลัง
+        if (dev) await addPairedDevice(lineKey, myUid, dev).catch((err) => console.warn('เพิ่มเครื่องไม่สำเร็จ:', err));
         show('เชื่อมแล้ว', note('กลับไปที่ไอคอน ตบกัน บนหน้าโฮมได้เลย แอปจะเข้าใช้งานให้เอง'));
       } catch (err) {
         console.error(err);
@@ -48,6 +55,7 @@ export function pairView(outlet, id) {
     }
     show('เชื่อมแอปหน้าโฮมกับบัญชี LINE นี้?',
       note('แอป ตบกัน บนหน้าโฮมจะใช้ชื่อในก๊วนของบัญชีนี้'),
+      dev ? h('p', { class: 'device-code' }, h('span', { class: 'muted small' }, 'รหัสบนแอปหน้าโฮมต้องเป็น'), deviceCode(dev)) : null,
       h('p', { class: 'muted small', style: 'margin:0' }, 'ถ้าคุณไม่ได้กดเชื่อมจากแอปบนหน้าโฮมเอง ให้ปิดหน้านี้'),
       btn('ยืนยัน', confirm));
   }
@@ -62,5 +70,5 @@ export function pairView(outlet, id) {
       show('เชื่อมไม่สำเร็จ', h('p', { class: 'error', style: 'margin:0' }, errorText(err)), btn('ลองใหม่', start));
     });
   }
-  return afterSignIn(() => { start(); });
+  return afterSignIn((user) => { myUid = user.uid; start(); });
 }

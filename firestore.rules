@@ -31,6 +31,11 @@ rules_version = '2';
 //  - คนที่มาแล้วและไม่ได้อยู่ในเกมนั้น ทาย/เปลี่ยนใจได้ 5 นาทีแรกและก่อนมีสกอร์ (ตัวตนเช็คที่ระดับแอป เหมือนการลงชื่อ)
 // เชื่อมแอปหน้าโฮมกับ LINE (อนุมัติ 2026-12-17): pairings/{รหัสสุ่ม 128 บิต} = { lineKey, at }
 //  - ฝั่ง LINE สร้างได้ครั้งเดียว แก้ไม่ได้; แอปหน้าโฮมที่รู้รหัสอ่านได้ 10 นาทีแล้วลบ; ไล่ดูทั้งหมดไม่ได้
+// ผูกเครื่องกับชื่อ (อนุมัติ 2026-12-18): members.uids = Firebase uid ของเครื่องที่ใช้ชื่อนี้ได้ (สูงสุด 10)
+//  - ลงชื่อ/สถานะหน้างาน/ฉันโอนแล้ว/ทายผล/โปรไฟล์ ของคนไหน → ต้องทำจากเครื่องใน uids ของคนนั้น
+//  - จบเกม/สกอร์/นับลูก ยังเป็นของกลาง ใครในสนามก็กดได้
+//  - ผูก LINE ครั้งแรก = จำเครื่องนั้น; ชื่อที่ผูก LINE แล้วแต่ยังไม่มี uids → เครื่องแรกที่ขอได้ไป (ช่วงเปลี่ยนเวอร์ชัน)
+//  - เพิ่มเครื่อง: เครื่องที่อยู่ใน uids อนุญาต (deviceRequests) / admin ล้างเครื่องแล้วผูกใหม่
 service cloud.firestore {
   match /databases/{db}/documents {
 
@@ -58,6 +63,9 @@ service cloud.firestore {
       return get(/databases/$(db)/documents/sessions/$(sid)).data.status == 'closed';
     }
     function memberPath(id) { return /databases/$(db)/documents/members/$(id); }
+    // เครื่องนี้ใช้ชื่อนี้ได้ไหม (ชื่อที่ไม่มีใน members เช่น แขก = ไม่ได้)
+    function myDevice(m) { return signedIn() && request.auth.uid in m.get('uids', []); }
+    function boundTo(id) { return exists(memberPath(id)) && myDevice(get(memberPath(id)).data); }
     function entryKeys() {
       return ['name','level','isGuest','status','note','signedAt','arrivedAt','gameOffset','waitSince','paid'];
     }
@@ -95,7 +103,7 @@ service cloud.firestore {
       return v is string && v.size() <= max && v.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$');
     }
     function canEditProfile(m) {
-      return signedIn() && m.get('active', true) == true && 'lineKey' in m;
+      return signedIn() && m.get('active', true) == true && 'lineKey' in m && myDevice(m);
     }
     function validNote() {
       return request.resource.data.note is string && request.resource.data.note.size() <= 30;
@@ -125,7 +133,7 @@ service cloud.firestore {
       // ย้ายสมาชิกข้ามก๊วนได้เฉพาะ owner
       allow update: if (isGroupAdmin(groupOfData(resource.data))
         && (groupOfData(request.resource.data) == groupOfData(resource.data) || isOwner()))
-        || bindLine() || editProfile();
+        || bindLine() || claimDevice() || addDevice() || editProfile();
       allow delete: if isGroupAdmin(groupOfData(resource.data));
 
       function editProfile() {
@@ -143,15 +151,42 @@ service cloud.firestore {
           && p.updatedAt == request.time;
       }
 
-      // สมาชิกผูกชื่อตัวเองกับ LINE: เฉพาะชื่อที่ active และยังไม่ถูกผูก, เพิ่มได้แค่ lineKey
+      // สมาชิกผูกชื่อตัวเองกับ LINE: เฉพาะชื่อที่ active และยังไม่ถูกผูก, เพิ่มได้แค่ lineKey + เครื่องนี้
       function bindLine() {
         return signedIn()
           && resource.data.get('active', true) == true
           && !('lineKey' in resource.data)
-          && changedOnly(['lineKey'])
+          && changedOnly(['lineKey', 'uids'])
+          && request.resource.data.uids == [request.auth.uid]
           && request.resource.data.lineKey is string
           && request.resource.data.lineKey.matches('^[0-9a-f]{64}$');
       }
+      // ชื่อที่ผูก LINE แล้วแต่ยังไม่จำเครื่อง (ก่อนมีการผูกเครื่อง / admin ล้างเครื่อง) → เครื่องแรกได้ไป
+      function claimDevice() {
+        return signedIn() && resource.data.get('active', true) == true
+          && 'lineKey' in resource.data && resource.data.get('uids', []).size() == 0
+          && changedOnly(['uids'])
+          && request.resource.data.uids == [request.auth.uid];
+      }
+      // เครื่องที่ใช้ชื่อนี้อยู่แล้ว อนุญาตเครื่องใหม่ได้ทีละเครื่อง
+      function addDevice() {
+        let before = resource.data.get('uids', []);
+        let after = request.resource.data.get('uids', null);
+        return myDevice(resource.data) && changedOnly(['uids'])
+          && after is list && after.size() == before.size() + 1 && after.size() <= 10
+          && after.hasAll(before);
+      }
+    }
+
+    // ขอใช้ชื่อจากเครื่องใหม่: deviceRequests/{uid ของเครื่องที่ขอ} = { mid, at }
+    match /deviceRequests/{uid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['mid', 'at'])
+        && request.resource.data.mid is string && exists(memberPath(request.resource.data.mid))
+        && request.resource.data.at == request.time;
+      allow delete: if signedIn() && (uid == request.auth.uid || boundTo(resource.data.mid)
+        || isGroupAdmin(groupOfData(get(memberPath(resource.data.mid)).data)));
     }
 
     // เชื่อมแอปหน้าโฮมกับ LINE — เวลาต้องตรงกับ PAIR_MS ใน js/pair-request.js
@@ -226,7 +261,7 @@ service cloud.firestore {
         // currentGame (Week 2) ไม่บังคับมี — ถ้ามีต้องเป็น null
         allow create: if isSessionAdmin(sid) || (
           signedIn() && sessionOpen(sid)
-          && exists(memberPath(eid))
+          && boundTo(eid)
           && get(memberPath(eid)).data.active == true
           && groupOfData(get(memberPath(eid)).data) == groupOf(sid)
           && request.resource.data.keys().hasAll(entryKeys())
@@ -244,9 +279,16 @@ service cloud.firestore {
           && request.resource.data.paid == false
         );
 
-        // สมาชิกเปลี่ยนสถานะ: ยกเลิก / ลงใหม่ / หมายเหตุ / check-in / พัก / กลับ / (จบเกม: ล้าง currentGame)
+        // สมาชิกเปลี่ยนสถานะของตัวเอง: ยกเลิก / ลงใหม่ / หมายเหตุ / check-in / พัก / กลับ
         allow update: if isSessionAdmin(sid) || (
+          // จบเกม (ของกลาง ใครก็กดได้): ล้าง currentGame + กลับเข้าคิว ใน batch เดียวกับเกมที่จบ
           signedIn() && sessionOpen(sid)
+          && changedOnly(['currentGame', 'waitSince'])
+          && od().get('currentGame', null) != null && nd().get('currentGame', null) == null
+          && nd().waitSince == request.time
+          && getAfter(gamePath(od().currentGame)).data.status == 'done'
+        ) || (
+          signedIn() && sessionOpen(sid) && boundTo(eid)
           && changedOnly(['status','note','signedAt','arrivedAt','gameOffset','waitSince','currentGame'])
           && validNote()
           && request.resource.data.status in ['signed','cancelled','arrived','resting','left']
@@ -279,7 +321,7 @@ service cloud.firestore {
           && request.resource.data.gameOffset is int && request.resource.data.gameOffset >= 0
         ) || (
           // Week 4: รอบปิดแล้ว → สมาชิกกด "ฉันโอนแล้ว" / ยกเลิกการแจ้ง (admin ยังเป็นคนติ๊ก paid)
-          signedIn() && sessionClosed(sid)
+          signedIn() && sessionClosed(sid) && boundTo(eid)
           && changedOnly(['paidClaimedAt'])
           && od().get('arrivedAt', null) != null          // เฉพาะคนที่ต้องจ่าย (check-in จริง)
           && od().status != 'cancelled'
@@ -326,7 +368,7 @@ service cloud.firestore {
       // ทายผลข้างสนาม: แก้ได้ทีละเกม (เกมใน last) — เวลาต้องตรงกับ GUESS_MS ใน js/guesses.js
       match /guesses/{mid} {
         allow read: if signedIn();
-        allow create, update: if signedIn() && sessionOpen(sid)
+        allow create, update: if signedIn() && sessionOpen(sid) && boundTo(mid)
           && shapeOk(request.resource.data, resource == null ? {} : resource.data.picks)
           && guesserOk(get(/databases/$(db)/documents/sessions/$(sid)/entries/$(mid)).data)
           && gameOk(get(/databases/$(db)/documents/sessions/$(sid)/games/$(request.resource.data.last)).data);

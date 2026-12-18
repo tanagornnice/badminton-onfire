@@ -8,6 +8,7 @@ import {
 import { getState, subscribe, setCurrentGroup } from '../state.js';
 import { MAIN, canAdminGroup, groupTitle, roleName } from '../groups.js';
 import { watchMembers } from '../data.js';
+import { clearDevices } from '../device-data.js';
 import { noGroupAccess } from './admin.js';
 import { pageBand } from './page.js';
 import { icon } from '../icons.js';
@@ -81,7 +82,16 @@ function membersPage(outlet, gid, group) {
       title: `ยกเลิกการผูก LINE ของ "${m.name}"?`,
       body: 'เจ้าของชื่อต้องเปิดลิงก์ใน LINE แล้วเลือกชื่อใหม่อีกครั้ง', ok: 'ยกเลิกการผูก', cancel: 'ไม่ยกเลิก', danger: true,
     }))) return;
-    attempt(() => updateDoc(doc(db, 'members', m.id), { lineKey: deleteField() }), `ยกเลิกการผูก LINE ของ ${m.name} แล้ว`);
+    attempt(() => updateDoc(doc(db, 'members', m.id), { lineKey: deleteField(), uids: deleteField() }), `ยกเลิกการผูก LINE ของ ${m.name} แล้ว`);
+  }
+
+  async function resetDevices(m) {
+    if (!(await askConfirm({
+      title: `ล้างเครื่องของ "${m.name}"?`,
+      body: 'ใช้เมื่อเจ้าของชื่อเปลี่ยนมือถือหรือเครื่องเดิมใช้ไม่ได้แล้ว — เครื่องแรกที่เปิดลิงก์ใน LINE หลังจากนี้จะได้ใช้ชื่อนี้',
+      ok: 'ล้างเครื่อง', danger: true,
+    }))) return;
+    attempt(() => clearDevices(m.id), `ล้างเครื่องของ ${m.name} แล้ว`);
   }
 
   async function resetProfile(m) {
@@ -107,7 +117,7 @@ function membersPage(outlet, gid, group) {
           h('summary', { class: 'link-row' },
             h('span', { class: 'grow' }, h('span', { class: 'name' }, m.name)),
             h('span', { class: 'muted small q-meta' },
-              [m.active ? null : 'ปิดใช้งาน', m.lineKey ? 'LINE' : null, LEVELS[m.level] || '-'].filter(Boolean).join(' · ')),
+              [m.active ? null : 'ปิดใช้งาน', m.lineKey ? 'LINE' : null, m.uids?.length ? `${m.uids.length} เครื่อง` : null, LEVELS[m.level] || '-'].filter(Boolean).join(' · ')),
             icon('chevron')),
           h('div', { class: 'fold-body row' },
             levelSelect(m.level, {
@@ -127,6 +137,9 @@ function membersPage(outlet, gid, group) {
             }, m.active ? 'ปิดใช้งาน' : 'เปิดใช้งาน'),
             m.lineKey
               ? h('button', { class: 'btn small secondary', type: 'button', onclick: () => unbindLine(m) }, 'ยกเลิกการผูก LINE')
+              : null,
+            m.uids?.length
+              ? h('button', { class: 'btn small secondary', type: 'button', onclick: () => resetDevices(m) }, 'ล้างเครื่อง')
               : null,
             m.profile
               ? h('button', { class: 'btn small danger', type: 'button', onclick: () => resetProfile(m) }, 'ล้างโปรไฟล์')

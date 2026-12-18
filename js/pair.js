@@ -53,15 +53,18 @@ export function resumePairing() {
   stop = () => { unsub(); clearTimeout(timer); document.removeEventListener('visibilitychange', onShow); };
 }
 
-/** เปิด LINE เพื่อยืนยัน — ต้องเรียกตรงจากการแตะ (ไม่มี await ก่อนเปลี่ยนหน้า ไม่งั้น iPhone ไม่เปิดแอป LINE) */
-export function startPairing() {
+/**
+ * เปิด LINE เพื่อยืนยัน — ต้องเรียกตรงจากการแตะ (ไม่มี await ก่อนเปลี่ยนหน้า ไม่งั้น iPhone ไม่เปิดแอป LINE)
+ * @param {string} uid เครื่องนี้ (Firebase uid) — ฝั่ง LINE เพิ่มเป็นอีกเครื่องของชื่อเราให้เลย (ผูกเครื่องกับชื่อ)
+ */
+export function startPairing(uid) {
   const p = pairPending() ?? {
     id: [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''), at: Date.now(),
   };
   write(PENDING, p);
   resumePairing();
   emit();
-  if (!USE_EMULATOR) location.href = `https://liff.line.me/${LIFF_ID}?pair=${p.id}`;
+  if (!USE_EMULATOR) location.href = `https://liff.line.me/${LIFF_ID}?pair=${p.id}${uid ? `&dev=${uid}` : ''}`;
 }
 
 /** ฝั่ง LINE: ส่งตัวตนให้แอปหน้าโฮมที่ขอมา */

@@ -21,7 +21,7 @@ import { boardView } from './views/board.js';
 import { billView } from './views/bill.js';
 import { statsView, sessionStatsView } from './views/stats.js';
 import { profileView, myProfileView } from './views/profile.js';
-import { pairIdFrom } from './pair-request.js';
+import { pairIdFrom, pairDevFrom } from './pair-request.js';
 import { resumePairing } from './pair.js';
 import { pairView } from './views/pair.js';
 import { adminOnly, groupAdminOnly } from './views/guard.js';
@@ -164,7 +164,7 @@ startFolds();
 startAppState();
 startOffline(document.getElementById('net-badge'));
 const pairId = pairIdFrom(location.search);   // เปิดใน LINE เพื่อเชื่อมแอปหน้าโฮม → หน้ายืนยันหน้าเดียว ไม่ใช้ router
-if (pairId) pairView(document.getElementById('app'), pairId);
+if (pairId) pairView(document.getElementById('app'), pairId, pairDevFrom(location.search));
 else {
   startRouter(document.getElementById('app'));
   afterSignIn(() => { resumePairing(); });   // ไปยืนยันใน LINE แล้วระบบปิดแอปนี้ระหว่างทาง → รับผลต่อ

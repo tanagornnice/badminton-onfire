@@ -20,6 +20,9 @@ import { askConfirm, askText } from '../dialogs.js';
 import { liffEnabled, checkLine, initLiff, resetLine } from '../liff.js';
 import { onPairChange, pairedKey, unpair } from '../pair.js';
 import { pairCard } from './pair.js';
+import { deviceStep, myMemberIds, membersToApprove, requestFresh } from '../device.js';
+import { claimDevice, askDevice, watchMyRequest, watchRequests, approveDevice, dropRequest } from '../device-data.js';
+import { deviceCard, requestCard } from './device.js';
 import { resolveMe, lineStep } from '../line-key.js';
 import { courtCount } from '../line-text.js';
 import { signupList } from './roster.js';
@@ -52,6 +55,16 @@ export function sessionView(outlet, { sid }) {
   let lineKey = null;
   let lineError = null;
   let binding = false;   // กำลังเขียน lineKey
+  // ผูกเครื่องกับชื่อ (2026-12-18): ชื่อหนึ่งใช้ได้เฉพาะเครื่องใน members.uids
+  let uid = null;
+  let deviceBlocked = null;   // ชื่อของฉันที่เครื่องนี้ยังใช้ไม่ได้ (ต้องขออนุญาต)
+  let claiming = false;
+  let myRequest = null;       // คำขอของเครื่องนี้
+  let stopMyRequest = null;
+  let requests = [];          // คำขอเครื่องใหม่ของชื่อที่เครื่องนี้ใช้ได้
+  let stopRequests = null;
+  let requestKey = '';
+  let deviceBusy = false;
   // ผูกอัตโนมัติจากชื่อที่เครื่องนี้เคยเลือก ทำได้ครั้งเดียวต่อก๊วน (Q2) — หลังจากนั้นไม่ผูกเองอีก
   const autoBindKey = () => `badminton.lineChecked.${gid}`;
   const autoBindAllowed = () => { try { return !localStorage.getItem(autoBindKey()); } catch { return false; } };
@@ -107,7 +120,7 @@ export function sessionView(outlet, { sid }) {
     binding = true; drawMe();
     let ok = false;
     try {
-      await updateDoc(doc(db, 'members', m.id), { lineKey });
+      await updateDoc(doc(db, 'members', m.id), { lineKey, uids: [uid] });
       ok = true;
       toast(`ผูก "${m.name}" กับ LINE แล้ว`);
     } catch (err) {
@@ -127,7 +140,21 @@ export function sessionView(outlet, { sid }) {
     if (binding && r.kind !== 'bound') return drawMe();   // รอผลการผูก
     autoBindDone();
     if (r.kind === 'autobind') return bindLine(r.member, false);
-    if (r.kind === 'bound') {
+    const step = r.kind === 'bound' ? deviceStep(r.member, uid) : null;
+    if (step === 'claim' && !claiming) {   // ชื่อผูก LINE แล้วแต่ยังไม่จำเครื่อง → จำเครื่องนี้ (ไม่ได้ = มีเครื่องอื่นได้ไปก่อน → ขออนุญาต)
+      claiming = true;
+      claimDevice(r.member.id, uid)
+        .catch((err) => console.warn('จำเครื่องนี้ไม่สำเร็จ:', err))
+        .finally(() => { claiming = false; });
+    }
+    deviceBlocked = step === 'ask' ? r.member : null;
+    watchMine();
+    watchOthers();
+    if (deviceBlocked) {
+      myId = null;
+      setMyMemberId(null, gid);
+      picking = false;
+    } else if (r.kind === 'bound') {
       if (myId !== r.member.id) noteInput.value = '';
       myId = r.member.id;
       setMyMemberId(myId, gid);   // หน้าอื่น (คิวสด / จ่ายเงิน / สถิติ) ใช้ค่านี้ไฮไลต์ "ฉัน"
@@ -187,6 +214,45 @@ export function sessionView(outlet, { sid }) {
     if (pairedKey()) { toast('เชื่อมกับ LINE แล้ว'); startLine(); } else drawMe();
   }
   function changeLine() { unpair(); resetLine(); lineKey = null; picking = false; startLine(); }
+
+  // ---------- ผูกเครื่องกับชื่อ ----------
+  /** เครื่องนี้ยังใช้ชื่อไม่ได้ → ดูคำขอของตัวเอง (หายไป = ถูกอนุญาต/ไม่อนุญาต) */
+  function watchMine() {
+    if (deviceBlocked && !stopMyRequest) stopMyRequest = watchMyRequest(uid, (r) => { myRequest = r; drawMe(); });
+    if (!deviceBlocked && stopMyRequest) { stopMyRequest(); stopMyRequest = null; myRequest = null; }
+  }
+  /** เครื่องที่ใช้ชื่อได้ → ดูคำขอเครื่องใหม่ของชื่อของ LINE นี้ทุกก๊วน */
+  function watchOthers() {
+    const mids = line === 'ready' && members ? myMemberIds(members, lineKey, uid) : [];
+    const key = mids.join(',');
+    if (key === requestKey) return;
+    requestKey = key;
+    stopRequests?.();
+    stopRequests = watchRequests(mids, (list) => { requests = list; drawMe(); });
+  }
+  async function askHere() {
+    if (deviceBusy || !deviceBlocked) return;
+    deviceBusy = true; drawMe();
+    await attempt(() => askDevice(uid, deviceBlocked.id), 'ส่งคำขอแล้ว');
+    deviceBusy = false; drawMe();
+  }
+  async function decide(req, allow) {
+    if (deviceBusy) return;
+    deviceBusy = true; drawMe();
+    const mids = membersToApprove(members, req.mid, req.uid, uid);
+    await (allow && mids.length
+      ? attempt(() => approveDevice(mids, req.uid), 'อนุญาตแล้ว เครื่องนั้นใช้ชื่อคุณได้แล้ว')
+      : attempt(() => dropRequest(req.uid), 'ไม่อนุญาตแล้ว'));
+    deviceBusy = false; drawMe();
+  }
+  function requestCards() {
+    if (line !== 'ready' || deviceBlocked || !members) return null;
+    const now = Date.now();
+    return requests.filter((q) => q.uid !== uid && requestFresh(q.at, now)).map((req) => {
+      const member = members.find((m) => m.id === req.mid);
+      return member ? requestCard({ req, member, busy: deviceBusy, onAllow: () => decide(req, true), onDeny: () => decide(req, false) }) : null;
+    });
+  }
 
   // กดย้อนกลับจากหน้าเข้าสู่ระบบ LINE แล้วเบราว์เซอร์คืนหน้าเดิมทั้งหน้า → ไม่ค้างที่ "กำลังไป…"
   function onPageShow(event) {
@@ -374,9 +440,13 @@ export function sessionView(outlet, { sid }) {
     const lineBusy = line === 'pending' || line === 'login' || line === 'redirect' || line === 'error';
     render(meEl, lineBusy ? lineStatusView()
       : line === 'pair' ? pairCard()
+      : deviceBlocked ? deviceCard({
+        member: deviceBlocked, uid, busy: deviceBusy, onAsk: askHere,
+        asked: Boolean(myRequest && myRequest.mid === deviceBlocked.id && requestFresh(myRequest.at, Date.now())),
+      })
       : line === 'welcome' ? welcomeView({ session, onLogin: loginLine })
       : binding && !myId ? h('p', { class: 'muted' }, 'กำลังผูกชื่อกับ LINE…')
-      : picking ? pickerView() : myStatusView());
+      : picking ? pickerView() : [requestCards(), myStatusView()]);
     if (keep?.isConnected) {
       keep.focus();
       try { keep.setSelectionRange(...sel); } catch { /* type=search บาง browser ไม่รองรับ */ }
@@ -390,7 +460,8 @@ export function sessionView(outlet, { sid }) {
   function drawAll() { drawHeader(); drawMe(); drawRoster(); }
   drawAll();
 
-  return afterSignIn(() => {
+  return afterSignIn((user) => {
+    uid = user.uid;
     const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + errorText(err), 'error');
     const stops = [
       watchSession(sid, (s) => {
@@ -416,6 +487,7 @@ export function sessionView(outlet, { sid }) {
     window.addEventListener('pageshow', onPageShow);
     window.addEventListener('online', onOnline);
     stops.push(onPairChange(onPaired));
+    stops.push(() => { stopRequests?.(); stopMyRequest?.(); });
     stops.push(() => window.removeEventListener('online', onOnline));
     stops.push(() => window.removeEventListener('pageshow', onPageShow));
     const onShow = () => { if (!document.hidden) drawAll(); };   // กลับมาเปิดจอ → เล่นสิ่งที่เปลี่ยนไประหว่างนั้น

@@ -16,5 +16,13 @@ export function pairIdFrom(search) {
   return isPairId(id) ? id : null;
 }
 
+/** uid ของแอปหน้าโฮมที่ขอ (&dev=…) — ยืนยันแล้วให้แอปหน้าโฮมเป็นอีกเครื่องของชื่อเรา; null = ไม่มี/ผิดรูปแบบ */
+export function pairDevFrom(search) {
+  const q = new URLSearchParams(search);
+  const state = (q.get('liff.state') ?? '').split('#')[0];
+  const dev = q.get('dev') ?? new URLSearchParams(state.split('?')[1] ?? '').get('dev');
+  return typeof dev === 'string' && /^[A-Za-z0-9]{10,64}$/.test(dev) ? dev : null;
+}
+
 /** คำขอที่จำไว้ในเครื่องยังใช้ได้ไหม */
 export const pairFresh = (p, now) => isPairId(p?.id) && now >= p.at && now - p.at < PAIR_MS;

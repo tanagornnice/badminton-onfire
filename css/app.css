@@ -758,3 +758,9 @@ body:has(.board) main { flex: 1 1 0; min-height: 0; max-width: none; padding: 0;
 /* ---------- หน้ายืนยันเชื่อมแอปหน้าโฮมกับ LINE (js/views/pair.js) ---------- */
 body.pairing .tabbar, body.pairing #round-note, body.pairing #topnav { display: none; }
 body.pairing .brand { pointer-events: none; }
+
+/* ---------- ผูกเครื่องกับชื่อ (js/views/device.js) ---------- */
+.device-code { margin: 0; display: flex; align-items: baseline; gap: 10px; font-size: 2rem; font-weight: 700; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }
+.device-code .muted { letter-spacing: 0; font-weight: 400; }
+.device-steps { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; }
+.device-request { border: 2px solid var(--court, #0b7a41); }

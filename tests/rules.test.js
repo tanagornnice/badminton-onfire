@@ -23,6 +23,10 @@ const EARLIER = Timestamp.fromDate(new Date('2026-11-01T10:00:00Z'));
 const anon = () => testEnv.authenticatedContext('anon1', {
   firebase: { sign_in_provider: 'anonymous' },
 }).firestore();
+// เครื่องอื่นที่ไม่ได้ผูกกับชื่อไหนเลย (คนนอกที่ได้ลิงก์ไป)
+const stranger = () => testEnv.authenticatedContext('anon2', {
+  firebase: { sign_in_provider: 'anonymous' },
+}).firestore();
 const owner = () => testEnv.authenticatedContext('owner1').firestore();
 const coadmin = () => testEnv.authenticatedContext('co1').firestore();
 const noAuth = () => testEnv.unauthenticatedContext().firestore();
@@ -46,9 +50,13 @@ async function seed(extra) {
     await setDoc(doc(db, 'config/app'), { groupName: 'ทดสอบ', promptpayPhone: '0800000000', defaultCapacity: 12 });
     await setDoc(doc(db, 'admins/owner1'), { name: 'Owner', role: 'owner' });
     await setDoc(doc(db, 'admins/co1'), { name: 'Co', role: 'coadmin' });
-    await setDoc(doc(db, 'members/m1'), { name: 'รุ่ง', level: 2, active: true, createdAt: PAST });
-    await setDoc(doc(db, 'members/m2'), { name: 'มุก', level: 1, active: true, createdAt: PAST });
-    await setDoc(doc(db, 'members/m3'), { name: 'ปิดใช้', level: 3, active: false, createdAt: PAST });
+    // ผูกเครื่อง (2026-12-18): anon1 = เครื่องของสมาชิกทุกคนที่เทสต์เดิมทำแทน
+    await setDoc(doc(db, 'members/m1'), { name: 'รุ่ง', level: 2, active: true, createdAt: PAST, uids: ['anon1'] });
+    await setDoc(doc(db, 'members/m2'), { name: 'มุก', level: 1, active: true, createdAt: PAST, uids: ['anon1'] });
+    for (const id of [...PLAYERS, 'a1', 'r1', 'l1', 'c1']) {
+      await setDoc(doc(db, `members/${id}`), { name: id, level: 1, active: true, createdAt: PAST, uids: ['anon1'] });
+    }
+    await setDoc(doc(db, 'members/m3'), { name: 'ปิดใช้', level: 3, active: false, createdAt: PAST, uids: ['anon1'] });
     const session = (status) => ({
       date: '2026-12-13', startTime: '17:00', endTime: '19:00', venue: 'สนามทดสอบ',
       capacity: 12, courts: [{ id: 1, active: true }], status,
@@ -784,7 +792,7 @@ describe('หลายก๊วน (phase 2 ข้อ 4)', () => {
       const db = ctx.firestore();
       await setDoc(doc(db, 'groups/gB'), { groupName: 'ก๊วน B', promptpayPhone: '', defaultCapacity: 8 });
       await setDoc(doc(db, 'admins/coB'), { name: 'Co B', role: 'coadmin', groups: ['gB'] });
-      await setDoc(doc(db, 'members/mb1'), { groupId: 'gB', name: 'บอล', level: 3, active: true, createdAt: PAST });
+      await setDoc(doc(db, 'members/mb1'), { groupId: 'gB', name: 'บอล', level: 3, active: true, createdAt: PAST, uids: ['anon1'] });
       await setDoc(doc(db, 'sessions/sB'), sessionB());
       await setDoc(doc(db, 'sessions/sB/games/gb1'), {
         court: 1, teamA: ['x1', 'x2'], teamB: ['x3', 'x4'], status: 'done', startedAt: PAST, endedAt: PAST, endedBy: 'coB',
@@ -865,8 +873,13 @@ describe('ผูกชื่อกับ LINE (phase 2 ข้อ 1, LIFF แบ�
     await setDoc(doc(db, 'members/mL'), { name: 'ผูกแล้ว', level: 2, active: true, createdAt: PAST, lineKey: KEY2 });
   }));
 
-  it('anon ผูกชื่อที่ยังไม่มีใครผูกได้ (เพิ่มแค่ lineKey)', async () => {
-    await assertSucceeds(updateDoc(doc(anon(), 'members/m1'), { lineKey: KEY }));
+  it('ผูกชื่อที่ยังไม่มีใครผูกได้ (lineKey + จำเครื่องนี้)', async () => {
+    await assertSucceeds(updateDoc(doc(stranger(), 'members/m1'), { lineKey: KEY, uids: ['anon2'] }));
+  });
+  it('ผูกโดยไม่จำเครื่องนี้ / จำเครื่องคนอื่น / หลายเครื่อง ไม่ได้', async () => {
+    await assertFails(updateDoc(doc(stranger(), 'members/m1'), { lineKey: KEY }));
+    await assertFails(updateDoc(doc(stranger(), 'members/m1'), { lineKey: KEY, uids: ['anon1'] }));
+    await assertFails(updateDoc(doc(stranger(), 'members/m1'), { lineKey: KEY, uids: ['anon2', 'anon3'] }));
   });
   it('ผูกพร้อมแก้ field อื่นไม่ได้', async () => {
     await assertFails(updateDoc(doc(anon(), 'members/m1'), { lineKey: KEY, level: 5 }));
@@ -904,7 +917,7 @@ describe('โปรไฟล์สมาชิก (2026-12-15)', () => {
   });
   const photo = (data, over = {}) => ({ data, updatedAt: serverTimestamp(), ...over });
   beforeEach(() => seed(async (db) => {
-    const bound = { name: 'ผูกแล้ว', level: 2, active: true, createdAt: PAST, lineKey: KEY };
+    const bound = { name: 'ผูกแล้ว', level: 2, active: true, createdAt: PAST, lineKey: KEY, uids: ['anon1'] };
     await setDoc(doc(db, 'members/mL'), bound);
     await setDoc(doc(db, 'members/mOff'), { ...bound, active: false });
     await setDoc(doc(db, 'admins/coB'), { name: 'Co B', role: 'coadmin', groups: ['gB'] });
@@ -1041,6 +1054,9 @@ describe('ทายผลข้างสนาม (guesses)', () => {
   const pick = (db, mid, gid, side, { sid = 's1', ...over } = {}) => setDoc(doc(db, `sessions/${sid}/guesses/${mid}`),
     { picks: { [gid]: side }, last: gid, at: serverTimestamp(), ...over }, { merge: true });
 
+  it('ทายแทนคนอื่นจากเครื่องที่ไม่ได้ผูก → ไม่ได้', async () => {
+    await assertFails(pick(stranger(), 'a1', 'now', 'A'));
+  });
   it('คนที่มาแล้ว/พักอยู่ ทายได้ เปลี่ยนใจได้ ทายเกมอื่นต่อได้', async () => {
     await assertSucceeds(pick(anon(), 'a1', 'now', 'A'));
     await assertSucceeds(pick(anon(), 'a1', 'now', 'B'));
@@ -1109,5 +1125,97 @@ describe('เชื่อมแอปหน้าโฮมกับ LINE (pairin
     await assertFails(pair(anon(), ID, { lineKey: 'x' }));
     await assertFails(pair(anon(), ID, { at: PAST }));
     await assertFails(pair(anon(), ID, { extra: 1 }));
+  });
+});
+
+describe('ผูกเครื่องกับชื่อ (2026-12-18)', () => {
+  const KEY = 'a'.repeat(64);
+  const third = () => testEnv.authenticatedContext('anon3', { firebase: { sign_in_provider: 'anonymous' } }).firestore();
+  beforeEach(() => seed(async (db) => {
+    await setDoc(doc(db, 'members/mL'), { name: 'ผูก LINE ยังไม่จำเครื่อง', level: 2, active: true, createdAt: PAST, lineKey: KEY });
+    await setDoc(doc(db, 'members/mOff'), { name: 'ปิด', level: 2, active: false, createdAt: PAST, lineKey: KEY });
+    await setDoc(doc(db, 'sessions/s2/entries/a1'), existingEntry({ name: 'a1', status: 'left', arrivedAt: PAST, waitSince: PAST }));
+  }));
+
+  it('คนนอก: ลงชื่อ / ยกเลิก / หมายเหตุ / สถานะหน้างาน / ฉันโอนแล้ว แทนคนอื่นไม่ได้', async () => {
+    const db = stranger();
+    await assertFails(setDoc(doc(db, 'sessions/s1/entries/m1'), signup()));
+    await assertFails(updateDoc(doc(db, 'sessions/s1/entries/m2'), { status: 'cancelled' }));
+    await assertFails(updateDoc(doc(db, 'sessions/s1/entries/m2'), { note: 'x' }));
+    await assertFails(updateDoc(doc(db, 'sessions/s1/entries/a1'), { status: 'resting' }));
+    await assertFails(updateDoc(doc(db, 'sessions/s1/entries/r1'), { status: 'arrived', waitSince: serverTimestamp() }));
+    await assertFails(updateDoc(doc(db, 'sessions/s2/entries/a1'), { paidClaimedAt: serverTimestamp() }));
+  });
+  it('เครื่องที่ผูกไว้ ทำของตัวเองได้', async () => {
+    await assertSucceeds(setDoc(doc(anon(), 'sessions/s1/entries/m1'), signup()));
+    await assertSucceeds(updateDoc(doc(anon(), 'sessions/s1/entries/a1'), { status: 'resting' }));
+    await assertSucceeds(updateDoc(doc(anon(), 'sessions/s2/entries/a1'), { paidClaimedAt: serverTimestamp() }));
+  });
+  it('จบเกมยังเป็นของกลาง: คนนอกกดจบเกมได้ แต่แอบเปลี่ยนสถานะคนในเกมพ่วงไม่ได้', async () => {
+    const db = stranger();
+    const end = (extra = {}) => {
+      const b = writeBatch(db);
+      b.update(doc(db, 'sessions/s1/games/g1'), { status: 'done', endedAt: serverTimestamp(), endedBy: 'anon2' });
+      b.update(doc(db, 'sessions/s1/courtLocks/1'), { gameId: null });
+      for (const p of PLAYERS) b.update(doc(db, `sessions/s1/entries/${p}`), { currentGame: null, waitSince: serverTimestamp(), ...extra });
+      return b.commit();
+    };
+    await assertFails(end({ status: 'left' }));
+    await assertSucceeds(end());
+  });
+  it('คนนอกล้าง currentGame ของเกมที่ยังเล่นอยู่ไม่ได้', async () => {
+    await assertFails(updateDoc(doc(stranger(), 'sessions/s1/entries/p1'), { currentGame: null, waitSince: serverTimestamp() }));
+  });
+  it('คนนอก: แก้โปรไฟล์ / รูป ของชื่อที่ผูกแล้วไม่ได้', async () => {
+    const profile = { photo: null, bio: 'x', hand: '', spot: '', updatedAt: serverTimestamp() };
+    await testEnv.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'members/m1'), { lineKey: KEY }));
+    await assertFails(updateDoc(doc(stranger(), 'members/m1'), { profile }));
+    await assertFails(setDoc(doc(stranger(), 'memberPhotos/m1'), { data: 'data:image/jpeg;base64,AAAA', updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(anon(), 'members/m1'), { profile }));
+  });
+  it('ผูก LINE แล้วแต่ยังไม่จำเครื่อง → เครื่องแรกได้ไป (ครั้งเดียว เครื่องเดียว)', async () => {
+    await assertFails(updateDoc(doc(stranger(), 'members/mL'), { uids: ['anon2', 'anon3'] }));
+    await assertFails(updateDoc(doc(stranger(), 'members/mL'), { uids: ['anon3'] }));
+    await assertFails(updateDoc(doc(stranger(), 'members/mOff'), { uids: ['anon2'] }));
+    await assertSucceeds(updateDoc(doc(stranger(), 'members/mL'), { uids: ['anon2'] }));
+    await assertFails(updateDoc(doc(third(), 'members/mL'), { uids: ['anon3'] }));
+  });
+  it('ชื่อที่ยังไม่ผูก LINE ขอจำเครื่องเฉย ๆ ไม่ได้', async () => {
+    await testEnv.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'members/mN'), { name: 'ใหม่', level: 1, active: true, createdAt: PAST }));
+    await assertFails(updateDoc(doc(stranger(), 'members/mN'), { uids: ['anon2'] }));
+  });
+  it('เพิ่มเครื่อง: เฉพาะเครื่องที่ผูกไว้ ทีละเครื่อง ห้ามลบของเดิม ไม่เกิน 10', async () => {
+    await assertFails(updateDoc(doc(stranger(), 'members/m1'), { uids: ['anon1', 'anon2'] }));
+    await assertFails(updateDoc(doc(anon(), 'members/m1'), { uids: ['anon1', 'anon2', 'anon3'] }));
+    await assertFails(updateDoc(doc(anon(), 'members/m1'), { uids: ['anon2'] }));
+    await assertFails(updateDoc(doc(anon(), 'members/m1'), { uids: ['anon1', 'anon2'], level: 5 }));
+    await assertSucceeds(updateDoc(doc(anon(), 'members/m1'), { uids: ['anon1', 'anon2'] }));
+    const nine = Array.from({ length: 9 }, (_, i) => `u${i}`).concat(['anon1']);
+    await testEnv.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'members/m2'), { uids: nine }));
+    await assertFails(updateDoc(doc(anon(), 'members/m2'), { uids: nine.concat(['anon2']) }));
+  });
+  it('admin ของก๊วนล้างเครื่องได้', async () => {
+    const { deleteField } = await import('firebase/firestore');
+    await assertSucceeds(updateDoc(doc(coadmin(), 'members/m1'), { uids: deleteField() }));
+  });
+  it('คำขอเครื่องใหม่: ขอได้เฉพาะในชื่อของเครื่องตัวเอง รูปแบบต้องถูก', async () => {
+    const req = (db, uid, over = {}) => setDoc(doc(db, `deviceRequests/${uid}`), { mid: 'm1', at: serverTimestamp(), ...over });
+    await assertFails(req(stranger(), 'anon3'));
+    await assertFails(req(stranger(), 'anon2', { mid: 'nobody' }));
+    await assertFails(req(stranger(), 'anon2', { at: PAST }));
+    await assertFails(req(stranger(), 'anon2', { extra: 1 }));
+    await assertFails(req(noAuth(), 'anon2'));
+    await assertSucceeds(req(stranger(), 'anon2'));
+    await assertSucceeds(getDocs(collection(anon(), 'deviceRequests')));
+  });
+  it('คำขอเครื่องใหม่: ลบได้โดยคนขอ / เครื่องของชื่อนั้น / admin เท่านั้น', async () => {
+    const seedReq = () => testEnv.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'deviceRequests/anon2'), { mid: 'm1', at: PAST }));
+    await seedReq();
+    await assertFails(deleteDoc(doc(third(), 'deviceRequests/anon2')));
+    await assertSucceeds(deleteDoc(doc(anon(), 'deviceRequests/anon2')));
+    await seedReq();
+    await assertSucceeds(deleteDoc(doc(stranger(), 'deviceRequests/anon2')));
+    await seedReq();
+    await assertSucceeds(deleteDoc(doc(coadmin(), 'deviceRequests/anon2')));
   });
 });

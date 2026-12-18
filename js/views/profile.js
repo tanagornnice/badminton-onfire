@@ -12,6 +12,8 @@ import { getMyMemberId } from '../me.js';
 import { liffEnabled, initLiff } from '../liff.js';
 import { BIO_MAX, HANDS, SPOTS, profileLine, validateProfile, canEditProfile } from '../profile.js';
 import { watchMember, loadLargePhoto, saveProfile } from '../profile-data.js';
+import { deviceStep } from '../device.js';
+import { claimDevice } from '../device-data.js';
 import { readPhoto } from '../photo.js';
 import { monthStatsOf, badgesOf } from '../my-stats.js';
 import { fmtDiff, recordText } from '../stats.js';
@@ -175,6 +177,10 @@ export function profileView(outlet, { mid, mine = false, account = null }) {
     if (line?.pair) return toast('เชื่อมกับ LINE ที่หน้าลงชื่อก่อน', 'error');
     if (line?.redirecting) return toast('กำลังไปหน้าเข้าสู่ระบบ LINE…');
     if (!line || !member?.lineKey || line.lineKey !== member.lineKey) return toast('บัญชี LINE นี้ไม่ได้ผูกกับชื่อนี้', 'error');
+    const uid = getState().user?.uid;
+    const step = deviceStep(member, uid);
+    if (step === 'ask') return toast('เครื่องนี้ยังไม่ได้รับอนุญาตให้ใช้ชื่อนี้ — ขออนุญาตที่หน้าลงชื่อก่อน', 'error');
+    if (step === 'claim' && !(await attempt(() => claimDevice(member.id, uid)))) return;
     editing = true;
     drawForm();
   }

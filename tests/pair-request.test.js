@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { pairIdFrom, pairFresh, PAIR_MS } from '../js/pair-request.js';
+import { pairIdFrom, pairDevFrom, pairFresh, PAIR_MS } from '../js/pair-request.js';
 
 const ID = '0123456789abcdef0123456789abcdef';
 
@@ -14,6 +14,12 @@ describe('เชื่อมแอปหน้าโฮมกับ LINE', () =>
   });
   it('ไม่มีรหัส / ผิดรูปแบบ → ไม่ใช่หน้ายืนยัน', () => {
     for (const s of ['', '?prod', '?pair=', '?pair=abc', `?pair=${ID}0`, '?liff.state=%2Fs%2Fabc', '?liff.state=%23%2Fs%2Fabc']) assert.equal(pairIdFrom(s), null);
+  });
+  it('uid ของแอปหน้าโฮมที่ขอ: จาก &dev= และจาก liff.state', () => {
+    const U = 'AbCdEf0123456789XyZ01234567';
+    assert.equal(pairDevFrom(`?pair=${ID}&dev=${U}`), U);
+    assert.equal(pairDevFrom(`?liff.state=${encodeURIComponent(`?pair=${ID}&dev=${U}`)}`), U);
+    for (const s of [`?pair=${ID}`, `?pair=${ID}&dev=a`, `?pair=${ID}&dev=${encodeURIComponent('<x>aaaaaaaaaa')}`]) assert.equal(pairDevFrom(s), null);
   });
   it('คำขอหมดอายุใน 10 นาที', () => {
     assert.equal(pairFresh({ id: ID, at: 1000 }, 1000), true);
