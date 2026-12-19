@@ -2,8 +2,9 @@
 // SDK โหลดจาก CDN — เวอร์ชันตรวจจาก firebase.google.com/docs/web/alt-setup (2026-12-12)
 // ไฟล์อื่นให้ import ฟังก์ชัน Firestore ผ่านไฟล์นี้ เพื่อให้ URL/เวอร์ชันอยู่ที่เดียว
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
-import { initializeAppCheck, ReCaptchaV3Provider } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js';
 import { APP_CHECK_SITE_KEY } from './app-check-config.js';
+import { limitWait } from './app-check-wait.js';
 import {
   getAuth, connectAuthEmulator, onAuthStateChanged, signInAnonymously,
   GoogleAuthProvider, signInWithPopup, signOut,
@@ -37,7 +38,9 @@ export const app = initializeApp(config);
 // ต้องเริ่มก่อน auth/firestore; ไม่ใช้กับ emulator; เริ่มไม่สำเร็จ (เช่น โหลด reCAPTCHA ไม่ได้) → แอปยังเปิดได้
 if (!USE_EMULATOR && APP_CHECK_SITE_KEY) {
   try {
-    initializeAppCheck(app, { provider: new ReCaptchaV3Provider(APP_CHECK_SITE_KEY), isTokenAutoRefreshEnabled: true });
+    const provider = new ReCaptchaEnterpriseProvider(APP_CHECK_SITE_KEY);
+    provider.getToken = limitWait(provider.getToken.bind(provider));   // SDK ล็อกเวอร์ชัน 13.4.0 — เปลี่ยนเวอร์ชันต้องเช็คบรรทัดนี้
+    initializeAppCheck(app, { provider, isTokenAutoRefreshEnabled: true });
   } catch (err) {
     console.warn('เริ่ม App Check ไม่สำเร็จ:', err);
   }
