@@ -2,6 +2,8 @@
 // SDK โหลดจาก CDN — เวอร์ชันตรวจจาก firebase.google.com/docs/web/alt-setup (2026-12-12)
 // ไฟล์อื่นให้ import ฟังก์ชัน Firestore ผ่านไฟล์นี้ เพื่อให้ URL/เวอร์ชันอยู่ที่เดียว
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
+import { initializeAppCheck, ReCaptchaV3Provider } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js';
+import { APP_CHECK_SITE_KEY } from './app-check-config.js';
 import {
   getAuth, connectAuthEmulator, onAuthStateChanged, signInAnonymously,
   GoogleAuthProvider, signInWithPopup, signOut,
@@ -31,6 +33,15 @@ if (!config) {
 }
 
 export const app = initializeApp(config);
+// App Check: แนบหลักฐานว่าเป็นหน้าเว็บของเราไปกับทุกคำขอ (บังคับหรือไม่ ตั้งที่ Firebase Console)
+// ต้องเริ่มก่อน auth/firestore; ไม่ใช้กับ emulator; เริ่มไม่สำเร็จ (เช่น โหลด reCAPTCHA ไม่ได้) → แอปยังเปิดได้
+if (!USE_EMULATOR && APP_CHECK_SITE_KEY) {
+  try {
+    initializeAppCheck(app, { provider: new ReCaptchaV3Provider(APP_CHECK_SITE_KEY), isTokenAutoRefreshEnabled: true });
+  } catch (err) {
+    console.warn('เริ่ม App Check ไม่สำเร็จ:', err);
+  }
+}
 export const auth = getAuth(app);
 // Week 3 Q8: เก็บข้อมูล Firestore ไว้ในเครื่อง (IndexedDB) → เปิดแอปตอนเน็ตหลุดยังเห็นข้อมูลล่าสุด
 // หลายแท็บใช้ cache ร่วมกันได้; ถ้าตั้งไม่ได้ (เช่น browser ไม่รองรับ) → ใช้แบบปกติ (memory)
