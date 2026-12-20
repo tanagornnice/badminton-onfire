@@ -45,6 +45,11 @@ function renderRoute() {
 
 export function startRouter(outlet) {
   outletEl = outlet;
-  window.addEventListener('hashchange', () => { renderRoute(); pageIn(outlet); });
+  window.addEventListener('hashchange', () => {
+    renderRoute();
+    // ลิงก์ที่กดหายไปกับหน้าเก่า → ย้ายโฟกัสมาหน้าใหม่ (outlet อยู่ถาวร วาดใหม่กี่ครั้งโฟกัสไม่หลุด); กดจากเมนูล่าง = โฟกัสค้างที่เมนู
+    if (!document.activeElement || document.activeElement === document.body) outlet.focus({ preventScroll: true });
+    pageIn(outlet);
+  });
   renderRoute();
 }

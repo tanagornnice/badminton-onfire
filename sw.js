@@ -1,10 +1,13 @@
-// Service worker (Week 3 Q7): network-first + fallback cache — cache เฉพาะ app shell
+// Service worker: cache-first — เปิดแอปจากสำเนาในเครื่องทันที; cache เฉพาะ app shell
 //   - ไฟล์ของแอปเอง (same-origin) + Firebase JS SDK จาก gstatic (เวอร์ชันล็อก 13.4.0)
 //   - ไม่แตะ request ข้อมูล Firestore/Auth (ข้อมูลออฟไลน์ใช้ persistentLocalCache ของ Firestore แทน)
-// มีเน็ต → โหลดใหม่จาก network เสมอ (deploy แล้วเห็นของใหม่ทันที) แล้วเก็บสำเนาลง cache
-// ไม่มีเน็ต/ช้าเกิน → ใช้สำเนาใน cache
+// deploy ใหม่ → browser เห็น sw.js เปลี่ยน โหลดชุดใหม่ทั้งชุดเบื้องหลัง แล้วใช้ตอนเปิดแอปครั้งถัดไป (ไม่ปนเวอร์ชัน)
+// แก้ไฟล์แอปแล้วต้องรัน npm run stamp ให้ BUILD เปลี่ยน ไม่งั้นผู้ใช้ไม่ได้ของใหม่ (tests/sw.test.js เช็คให้)
+// localhost (ตอนพัฒนา) + ไฟล์ที่ไม่มีในสำเนา → network-first ตามเดิม
 // เพิ่มไฟล์ใหม่ในแอป → ต้องเพิ่มใน SHELL ด้วย (tests/sw.test.js เช็คให้)
-const CACHE = 'badminton-shell-v57';
+const BUILD = 'a40072cb86ce';
+const CACHE = `badminton-shell-v58-${BUILD}`;
+const DEV = ['localhost', '127.0.0.1'].includes(self.location.hostname);
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const NETWORK_TIMEOUT_MS = 6000;
 // Wi-Fi ติดแต่เน็ตไม่มี: ไฟล์แรกรอครบเวลาแล้ว ไฟล์ต่อ ๆ ไปไม่ต้องรออีก (ไม่งั้นเปิดแอปช้าหลายสิบวินาที)
@@ -49,6 +52,7 @@ const SHELL = [
   'js/liff-config.js',
   'js/app-check-config.js',
   'js/app-check-wait.js',
+  'js/bars.js',
   'js/boot-error.js',
   'js/liff.js',
   'js/line-key.js',
@@ -158,13 +162,31 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (event) => {
-  // cache: 'reload' = ข้าม HTTP cache ของ browser ให้ได้ไฟล์ล่าสุด
-  event.waitUntil(
-    caches.open(CACHE)
-      .then((cache) => cache.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))
-      .then(() => self.skipWaiting()),
-  );
+  event.waitUntil(install().then(() => self.skipWaiting()));
 });
+
+/** โหลดทั้งชุด ตรวจว่าตรงกับ BUILD แล้วค่อยเก็บ — CDN ยังส่งไฟล์เก่าปนมา = ไม่ติดตั้ง ใช้เวอร์ชันเดิมต่อ แล้วลองใหม่ตอนเปิดครั้งหน้า */
+async function install() {
+  // cache: 'reload' = ข้าม HTTP cache ของ browser ให้ได้ไฟล์ล่าสุด
+  const files = await Promise.all(SHELL.map(async (u) => {
+    const res = await fetch(new Request(u, { cache: 'reload' }));
+    if (!res.ok) throw new Error(`โหลด ${u} ไม่สำเร็จ (${res.status})`);
+    // อ่านเนื้อไฟล์ทันที: ถ้ารอให้ครบทุกไฟล์ก่อน การเชื่อมต่อที่ยังอ่านไม่จบจะเต็ม แล้วไฟล์ที่เหลือรอไม่มีวันได้
+    const copy = res.clone();
+    return [u, copy, new Uint8Array(await res.arrayBuffer())];
+  }));
+  if (!DEV && await fingerprint(files) !== BUILD) throw new Error('ไฟล์แอปยังไม่ใช่ชุดเดียวกัน จะลองใหม่ครั้งหน้า');
+  const cache = await caches.open(CACHE);
+  await Promise.all(files.map(([u, res]) => cache.put(u, res)));
+}
+
+/** ต้องตรงกับ buildOf() ใน scripts/stamp-sw.js */
+async function fingerprint(files) {
+  const own = files.filter(([u]) => u !== './' && !u.startsWith('http'));
+  const parts = own.map(([, , body]) => body.filter((b) => b !== 13));
+  const hash = await crypto.subtle.digest('SHA-256', await new Blob(parts).arrayBuffer());
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 12);
+}
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
@@ -181,8 +203,18 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (!isShell(url)) return; // Firestore / Auth / อื่น ๆ → ปล่อยผ่านตามปกติ
-  event.respondWith(networkFirst(req));
+  // หน้าอื่นในโดเมน (เช่น docs/) ไม่ใช่ตัวแอป → ปล่อยผ่าน ห้ามเก็บทับ index.html
+  if (req.mode === 'navigate' && !HOME.includes(url.pathname)) return;
+  event.respondWith(DEV ? networkFirst(req) : cacheFirst(req));
 });
+
+const HOME = ['./', 'index.html'].map((u) => new URL(u, self.location.href).pathname);
+
+async function cacheFirst(req) {
+  const cache = await caches.open(CACHE);
+  const hit = await cache.match(req.mode === 'navigate' ? 'index.html' : req, { ignoreSearch: true });
+  return hit ?? networkFirst(req);
+}
 
 async function networkFirst(req) {
   const cache = await caches.open(CACHE);

@@ -13,6 +13,7 @@ import { icon } from './icons.js';
 import { h, render } from './dom.js';
 import { slidePill, startFolds } from './motion.js';
 import { startOffline } from './offline.js';
+import { trackBars } from './bars.js';
 import { homeView, groupsView, groupHomeView } from './views/home.js';
 import { statusView } from './views/status.js';
 import { sessionView } from './views/session.js';
@@ -51,7 +52,9 @@ function drawHeader() {
 
   const path = currentPath();
   const round = currentRound();
-  document.title = pageTitle(path, name);   // แท็บ/ประวัติเห็นชื่อหน้าและชื่อแอปเสมอ
+  const title = pageTitle(path, name);
+  document.getElementById('app').setAttribute('aria-label', title.split(' · ')[0]);   // โปรแกรมอ่านหน้าจอบอกชื่อหน้าเมื่อเปลี่ยนหน้า
+  document.title = title;   // แท็บ/ประวัติเห็นชื่อหน้าและชื่อแอปเสมอ
   subline.textContent = roundLine(path, round) || greeting();   // หน้าที่ไม่ผูกกับรอบ → คำทักทาย
   // ปุ่ม "จัดการ" เห็นเฉพาะ admin — เข้า/ออกระบบแอดมินอยู่ในหน้าโปรไฟล์ (#/me)
   render(topnav, s.isAdmin && path !== '/admin'
@@ -161,6 +164,7 @@ setNotFound((outlet) => {
 });
 
 startFolds();
+trackBars(tabbar, document.getElementById('app'));
 startAppState();
 startOffline(document.getElementById('net-badge'));
 const pairId = pairIdFrom(location.search);   // เปิดใน LINE เพื่อเชื่อมแอปหน้าโฮม → หน้ายืนยันหน้าเดียว ไม่ใช้ router

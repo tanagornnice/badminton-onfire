@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildOf } from '../scripts/stamp-sw.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const sw = readFileSync(join(ROOT, 'sw.js'), 'utf8');
@@ -21,6 +22,15 @@ describe('sw.js SHELL', () => {
       .filter((f) => /\.(js|css|png|svg|woff2)$/.test(f));
     const missing = files.filter((f) => !shell.includes(f));
     assert.deepEqual(missing, [], `ยังไม่อยู่ใน SHELL: ${missing.join(', ')}`);
+  });
+  it('BUILD ตรงกับไฟล์ปัจจุบัน (ไม่ตรง = ผู้ใช้จะไม่ได้ของใหม่ → รัน npm run stamp)', () => {
+    assert.equal(sw.match(/const BUILD = '([^']*)';/)[1], buildOf(sw));
+  });
+  it('ลายนิ้วมือ: เปลี่ยนเนื้อไฟล์ = เปลี่ยน, ต่างแค่ \\r = เท่าเดิม', () => {
+    const one = "const SHELL = [\n'./',\n'a.js',\n];";
+    const of = (text) => buildOf(one, () => Buffer.from(text));
+    assert.equal(of('a\r\nb'), of('a\nb'));
+    assert.notEqual(of('a\nb'), of('a\nc'));
   });
   it('ทุกไฟล์ใน SHELL มีอยู่จริง', () => {
     const local = shell.filter((u) => !u.startsWith('http') && u !== './');
