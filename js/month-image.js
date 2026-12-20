@@ -1,5 +1,6 @@
 // วาดรูปสรุปประจำเดือนจาก monthFacts (โครงรูปอยู่ที่ card-canvas.js)
 import { monthLabel } from './month-summary.js';
+import { token } from './colors.js';
 import { pngOf } from './save-image.js';
 import { W, PAD, FOOT, font, fit, rule, startCard } from './card-canvas.js';
 
@@ -11,13 +12,13 @@ function award(c, { label, unit, top }, y, height) {
   const total = 30 + names.length * step + (top.more ? 46 : 0) + 12;
   let at = y + (height - total) / 2 + 30;   // เส้นฐานของหัวข้อ
   c.textAlign = 'left';
-  c.fillStyle = '#47634f'; c.font = font(500, 34); c.fillText(label, PAD, at);
-  c.fillStyle = '#0c2a1a';
+  c.fillStyle = token('--muted'); c.font = font(500, 34); c.fillText(label, PAD, at);
+  c.fillStyle = token('--text');
   for (const n of names) { at += step; fit(c, n, PAD, at, 640, 700, px); }
-  if (top.more) { at += 46; c.fillStyle = '#47634f'; c.font = font(500, 32); c.fillText(`และอีก ${top.more} คน`, PAD, at); }
+  if (top.more) { at += 46; c.fillStyle = token('--muted'); c.font = font(500, 32); c.fillText(`และอีก ${top.more} คน`, PAD, at); }
   c.textAlign = 'right';
-  c.fillStyle = '#0b7a41'; c.font = font(800, 132); c.fillText(String(top.value), W - PAD, y + height / 2 + 30);
-  c.fillStyle = '#47634f'; c.font = font(500, 34); c.fillText(unit, W - PAD, y + height / 2 + 80);
+  c.fillStyle = token('--court'); c.font = font(800, 132); c.fillText(String(top.value), W - PAD, y + height / 2 + 30);
+  c.fillStyle = token('--muted'); c.font = font(500, 34); c.fillText(unit, W - PAD, y + height / 2 + 80);
 }
 
 /** @returns {Promise<{blob:Blob, url:string, name:string}>} */

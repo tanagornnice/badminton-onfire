@@ -3,6 +3,7 @@
 //   1. ขยับเฉพาะสิ่งที่ต่างจากภาพก่อนหน้า  2. วาดใหม่กลางคัน = เล่นต่อจากเวลาเดิม ไม่เริ่มใหม่และไม่ขาด
 // "ลดการเคลื่อนไหว" ในเครื่อง → เหลือแค่จางเข้า/ออก
 import { h } from './dom.js';
+import { token } from './colors.js';
 
 const OUT = 'cubic-bezier(0.16, 1, 0.3, 1)';
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -111,8 +112,6 @@ function courtIn(ct, at) {
     [{ opacity: 0, transform: `translateY(${i < 2 ? -44 : 44}px)` }, { opacity: 1, transform: 'none' }], 420, { at, delay: 90 }));
   if (!ct.classList.contains('mine')) return;
 
-  const css = getComputedStyle(document.documentElement);
-  const color = (name) => css.getPropertyValue(name).trim();
   const NS = 'http://www.w3.org/2000/svg';
   const ring = document.createElementNS(NS, 'svg');
   const line = document.createElementNS(NS, 'rect');
@@ -122,9 +121,9 @@ function courtIn(ct, at) {
   ring.append(line);
   field.append(ring);
   // กรอบยังขาวจนเส้นส้มวิ่งครบรอบ
-  anim(field, [{ borderColor: color('--court-line') }, { borderColor: color('--court-line'), offset: 0.98 }, { borderColor: color('--me') }], 1060, { at, easing: 'linear' });
+  anim(field, [{ borderColor: token('--court-line') }, { borderColor: token('--court-line'), offset: 0.98 }, { borderColor: token('--me') }], 1060, { at, easing: 'linear' });
   const me = field.querySelector('.pl.me > span');
-  if (me) anim(me, [{ backgroundColor: 'transparent', color: '#fff' }, { backgroundColor: color('--me'), color: color('--me-ink') }], 260, { at, delay: 560 });
+  if (me) anim(me, [{ backgroundColor: 'transparent', color: token('--on-dark') }, { backgroundColor: token('--me'), color: token('--me-ink') }], 260, { at, delay: 560 });
   anim(line, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], 720, { at, delay: 340, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', fill: 'both' });
   anim(ring, [{ opacity: 1 }, { opacity: 0 }], 240, { at, delay: 1060, fill: 'both' }).finished.then(() => ring.remove()).catch(() => {});
 }
@@ -132,8 +131,7 @@ function courtIn(ct, at) {
 /** แถวของฉันที่เพิ่งขึ้นในรายชื่อ: ส้มเข้มแล้วจางเป็นสีแถวปกติ */
 export function glow(row, at = 0) {
   if (!row) return;
-  const css = getComputedStyle(document.documentElement);
-  const [me, soft] = ['--me', '--me-soft'].map((name) => css.getPropertyValue(name).trim());
+  const [me, soft] = ['--me', '--me-soft'].map(token);
   anim(row, [{ opacity: 0, backgroundColor: me }, { opacity: 1, backgroundColor: me, offset: 0.25 }, { opacity: 1, backgroundColor: soft }], GLOW, { at, easing: 'ease-out' });
 }
 const GLOW = 1000;

@@ -1,5 +1,6 @@
 // วาดการ์ดไฮไลต์ของคืนจาก nightFacts (js/highlights.js; โครงรูปอยู่ที่ card-canvas.js)
 import { formatThaiDate } from './line-text.js';
+import { token } from './colors.js';
 import { pngOf } from './save-image.js';
 import { W, PAD, FOOT, font, fit, rule, startCard } from './card-canvas.js';
 
@@ -38,18 +39,18 @@ function block(c, b, y, height, k) {
   const rightW = Math.max(0, ...b.right.map((t) => c.measureText(t).width));
   const tall = b.right.length * bigPx * 1.05 + (b.sub ? 46 * k : 0);
   let ry = y + (height - tall) / 2 + bigPx * 0.82;
-  c.textAlign = 'right'; c.fillStyle = '#0b7a41';
+  c.textAlign = 'right'; c.fillStyle = token('--court');
   for (const t of b.right) { c.fillText(t, W - PAD, ry); ry += bigPx * 1.05; }
-  if (b.sub) { c.fillStyle = '#47634f'; c.font = font(500, LABEL * k); c.fillText(b.sub, W - PAD, ry - bigPx * 1.05 + 50 * k); }
+  if (b.sub) { c.fillStyle = token('--muted'); c.font = font(500, LABEL * k); c.fillText(b.sub, W - PAD, ry - bigPx * 1.05 + 50 * k); }
 
   const maxW = W - PAD * 2 - (rightW ? rightW + 40 : 0);
   let at = y + (height - heightOf(b) * k) / 2 + LABEL * k;
   c.textAlign = 'left';
-  c.fillStyle = '#47634f'; c.font = font(500, LABEL * k); c.fillText(b.label, PAD, at);
+  c.fillStyle = token('--muted'); c.font = font(500, LABEL * k); c.fillText(b.label, PAD, at);
   let shrink = 1;   // บรรทัดบนต้องย่อ → บรรทัดรองย่อตาม ไม่ให้ใหญ่กว่า
   for (const l of b.lines) {
     at += l.px * LINE * k;
-    c.fillStyle = l.soft ? '#47634f' : '#0c2a1a';
+    c.fillStyle = l.soft ? token('--muted') : token('--text');
     const px = l.px * k * shrink;
     shrink *= fit(c, l.text, PAD, at, maxW, l.weight, px, Math.min(px, l.px * 0.7)) / px;
   }

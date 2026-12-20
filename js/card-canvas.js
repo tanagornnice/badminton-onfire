@@ -1,6 +1,7 @@
 // โครงรูปที่ส่งต่อได้ 1080×1350 (แนวตั้ง) ใช้ร่วมกัน: สรุปประจำเดือน, ไฮไลต์ของคืน
 // ไม่มีค่าใช้จ่ายในรูป เพราะรูปส่งต่อออกนอกกลุ่มง่าย
 import { h } from './dom.js';
+import { token } from './colors.js';
 
 export const W = 1080, H = 1350, PAD = 72, FOOT = H - 90;
 export const font = (weight, px) => `${weight} ${px}px K2D, sans-serif`;
@@ -29,7 +30,8 @@ export function fit(c, text, x, y, maxW, weight, px, min = px * 0.7) {
 
 /** เส้นคอร์ทจาง ๆ บนพื้นเขียว */
 function court(c) {
-  c.strokeStyle = 'rgba(244,255,248,.14)';
+  c.strokeStyle = token('--court-line');
+  c.globalAlpha = 0.14;
   c.lineWidth = 6;
   c.strokeRect(40, 40, W - 80, H);
   c.beginPath();
@@ -37,6 +39,7 @@ function court(c) {
   c.moveTo(40, 412); c.lineTo(W - 40, 412);
   c.moveTo(W / 2, 196); c.lineTo(W / 2, 40);
   c.stroke();
+  c.globalAlpha = 1;
 }
 
 /**
@@ -55,17 +58,17 @@ export async function startCard({ groupName, title, big, stats, compact = false,
   canvas.width = W; canvas.height = H;
   const c = canvas.getContext('2d');
   c.textBaseline = 'alphabetic';
-  c.fillStyle = '#0b7a41'; c.fillRect(0, 0, W, H);
+  c.fillStyle = token('--court'); c.fillRect(0, 0, W, H);
   court(c);
 
   // หัว: โลโก้ + ชื่อก๊วน
   if (logo) c.drawImage(logo, PAD, 76, 92, 92);
   const left = logo ? PAD + 116 : PAD;
-  c.textAlign = 'left'; c.fillStyle = '#fff';
+  c.textAlign = 'left'; c.fillStyle = token('--on-dark');
   fit(c, groupName ? `ก๊วน ${groupName}` : 'ตบกัน', left, 137, W - PAD - left, 700, 46);
 
-  c.fillStyle = '#d8f5e4'; c.font = font(500, 42); c.fillText(title, PAD, L.title);
-  c.fillStyle = '#fff'; c.font = font(800, L.bigPx); c.fillText(big, PAD, L.big);
+  c.fillStyle = token('--on-court'); c.font = font(500, 42); c.fillText(title, PAD, L.title);
+  c.fillStyle = token('--on-dark'); c.font = font(800, L.bigPx); c.fillText(big, PAD, L.big);
 
   // ตัวเลขเรียงต่อกัน เว้นช่วงเท่ากัน — ยาวเกินก็ย่อทั้งแถว
   const shown = stats.filter(([n]) => n > 0).map(([n, unit]) => [n.toLocaleString('en-US'), unit]);
@@ -73,9 +76,9 @@ export async function startCard({ groupName, title, big, stats, compact = false,
     const at = x + (i ? 64 : 0);
     c.font = font(800, px);
     const w = c.measureText(text).width;
-    if (draw) { c.fillStyle = '#fff'; c.fillText(text, PAD + at, base); }
+    if (draw) { c.fillStyle = token('--on-dark'); c.fillText(text, PAD + at, base); }
     c.font = font(500, 40);
-    if (draw) { c.fillStyle = '#d8f5e4'; c.fillText(unit, PAD + at + w + 14, base); }
+    if (draw) { c.fillStyle = token('--on-court'); c.fillText(unit, PAD + at + w + 14, base); }
     return at + w + 14 + c.measureText(unit).width;
   }, 0);
   let px = L.statPx;
@@ -83,13 +86,13 @@ export async function startCard({ groupName, title, big, stats, compact = false,
   rowWidth(px, true);
 
   // แผ่นขาวล่าง
-  c.fillStyle = '#fff';
+  c.fillStyle = token('--card');
   c.beginPath(); c.moveTo(0, H); c.lineTo(0, sheet + 56); c.arcTo(0, sheet, 56, sheet, 56);
   c.lineTo(W - 56, sheet); c.arcTo(W, sheet, W, sheet + 56, 56); c.lineTo(W, H); c.closePath(); c.fill();
 
   // แถบส้ม
-  c.fillStyle = '#ff8a1f'; c.fillRect(0, FOOT, W, H - FOOT);
-  c.fillStyle = '#2a1200'; c.font = font(700, 38);
+  c.fillStyle = token('--me'); c.fillRect(0, FOOT, W, H - FOOT);
+  c.fillStyle = token('--me-ink'); c.font = font(700, 38);
   c.textAlign = 'left';
   if (note) c.fillText(note, PAD, FOOT + 58);
   c.textAlign = 'right';
@@ -98,4 +101,4 @@ export async function startCard({ groupName, title, big, stats, compact = false,
 }
 
 /** เส้นคั่นระหว่างแถวบนแผ่นขาว */
-export function rule(c, y) { c.fillStyle = '#dbe8df'; c.fillRect(PAD, y, W - PAD * 2, 3); }
+export function rule(c, y) { c.fillStyle = token('--line'); c.fillRect(PAD, y, W - PAD * 2, 3); }

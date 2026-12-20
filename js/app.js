@@ -26,11 +26,7 @@ import { pairIdFrom, pairDevFrom } from './pair-request.js';
 import { resumePairing } from './pair.js';
 import { pairView } from './views/pair.js';
 import { adminOnly, groupAdminOnly } from './views/guard.js';
-import { adminHomeView, adminGroupView } from './views/admin.js';
-import { adminMembersView, adminAdminsView } from './views/admin-members.js';
-import { newSessionView, adminSessionView } from './views/admin-session.js';
-import { adminImportView } from './views/admin-import.js';
-import { adminQueueView } from './views/admin-queue.js';
+import { adminView, loadAdmin } from './views/lazy-admin.js';
 
 if (USE_EMULATOR) {
   const badge = document.getElementById('env-badge');
@@ -67,6 +63,7 @@ function greeting() {
   return 'สวัสดี' + (hr >= 5 && hr < 12 ? 'ตอนเช้า' : hr < 16 && hr >= 12 ? 'ตอนบ่าย' : hr >= 16 && hr < 19 ? 'ตอนเย็น' : 'ตอนค่ำ');
 }
 subscribe(drawHeader);
+subscribe((s) => { if (s.isAdmin) loadAdmin().catch((err) => console.warn('โหลดโค้ดหน้าจัดการล่วงหน้าไม่สำเร็จ:', err)); });
 window.addEventListener('hashchange', drawHeader);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) drawHeader(); });
 
@@ -144,16 +141,16 @@ route('/me', myProfileView);
 const redirect = (to) => () => { location.replace(`#${to(getState().groupId)}`); };
 route('/stats', redirect((g) => `/g/${g}/stats`));
 route('/stats/all', redirect((g) => `/g/${g}/stats/all`));
-route('/admin', adminOnly(adminHomeView));
-route('/admin/g/:gid', adminOnly(adminGroupView));
-route('/admin/g/:gid/members', adminOnly(adminMembersView));
-route('/admin/g/:gid/session/new', adminOnly(groupAdminOnly(newSessionView)));
+route('/admin', adminOnly(adminView('adminHomeView')));
+route('/admin/g/:gid', adminOnly(adminView('adminGroupView')));
+route('/admin/g/:gid/members', adminOnly(adminView('adminMembersView')));
+route('/admin/g/:gid/session/new', adminOnly(groupAdminOnly(adminView('newSessionView'))));
 route('/admin/members', redirect(() => '/admin/g/main/members'));
 route('/admin/session/new', redirect(() => '/admin/g/main/session/new'));
-route('/admin/admins', adminOnly(adminAdminsView));
-route('/admin/s/:sid', adminOnly(adminSessionView));
-route('/admin/s/:sid/import', adminOnly(adminImportView));
-route('/admin/s/:sid/queue', adminOnly(adminQueueView));
+route('/admin/admins', adminOnly(adminView('adminAdminsView')));
+route('/admin/s/:sid', adminOnly(adminView('adminSessionView')));
+route('/admin/s/:sid/import', adminOnly(adminView('adminImportView')));
+route('/admin/s/:sid/queue', adminOnly(adminView('adminQueueView')));
 setNotFound((outlet) => {
   render(outlet,
     h('div', { class: 'card center' },
