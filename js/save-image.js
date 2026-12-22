@@ -3,8 +3,8 @@ import { h, toast } from './dom.js';
 import { openDialog } from './dialogs.js';
 
 const ua = () => navigator.userAgent;
-const inLine = () => /\bLine\//i.test(ua());
-const apple = () => /iPhone|iPad|iPod/.test(ua()) || (/Macintosh/.test(ua()) && navigator.maxTouchPoints > 1);
+export const inLine = () => /\bLine\//i.test(ua());
+export const apple = () => /iPhone|iPad|iPod/.test(ua()) || (/Macintosh/.test(ua()) && navigator.maxTouchPoints > 1);
 const filesOf = (img) => [new File([img.blob], img.name, { type: 'image/png' })];
 
 /** canvas → { blob, url, name } */
@@ -28,18 +28,31 @@ export async function shareImage(img) {
   try { await navigator.share({ files: filesOf(img) }); return true; } catch (err) { return err?.name === 'AbortError'; }
 }
 
+function download(blob, name) {
+  const href = URL.createObjectURL(blob);
+  const a = h('a', { href, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 10000);
+}
+
+/** บันทึกไฟล์ทั่วไป: iPhone/iPad ใช้หน้าต่างแชร์ ("บันทึกไปยังไฟล์") นอกนั้นดาวน์โหลด → false = ผู้ใช้ปิดเอง */
+export async function saveFile(file) {
+  if (apple() && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return true; } catch (err) { if (err?.name === 'AbortError') return false; }
+  }
+  download(file, file.name);
+  return true;
+}
+
 /** บันทึกรูปลงเครื่องด้วยวิธีที่เครื่องนั้นทำได้ */
 export async function saveImage(img, { alt, savedMsg }) {
   if (!inLine() && apple()) {
     // iPhone/iPad: หน้าต่างแชร์มี "บันทึกรูปภาพ" (ลิงก์ดาวน์โหลดจะไปอยู่ใน Files หาไม่เจอ)
     if (canShareImage(img) && await shareImage(img)) return;
   } else if (!inLine()) {
-    const href = URL.createObjectURL(img.blob);
-    const a = h('a', { href, download: img.name });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(href), 10000);
+    download(img.blob, img.name);
     toast(savedMsg);
     return;
   }

@@ -5,8 +5,8 @@
 // แก้ไฟล์แอปแล้วต้องรัน npm run stamp ให้ BUILD เปลี่ยน ไม่งั้นผู้ใช้ไม่ได้ของใหม่ (tests/sw.test.js เช็คให้)
 // localhost (ตอนพัฒนา) + ไฟล์ที่ไม่มีในสำเนา → network-first ตามเดิม
 // เพิ่มไฟล์ใหม่ในแอป → ต้องเพิ่มใน SHELL ด้วย (tests/sw.test.js เช็คให้)
-const BUILD = 'cc408242438e';
-const CACHE = `badminton-shell-v60-${BUILD}`;
+const BUILD = '336bbe7d01f8';
+const CACHE = `badminton-shell-v61-${BUILD}`;
 const DEV = ['localhost', '127.0.0.1'].includes(self.location.hostname);
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const NETWORK_TIMEOUT_MS = 6000;
@@ -92,6 +92,8 @@ const SHELL = [
   'js/story-data.js',
   'js/tally.js',
   'js/tally-data.js',
+  'js/backup.js',
+  'js/backup-data.js',
   'js/achievements.js',
   'js/shuttle.js',
   'js/owed.js',
@@ -156,6 +158,7 @@ const SHELL = [
   'js/views/avatar.js',
   'js/views/profile.js',
   'js/views/tally-row.js',
+  'js/views/backup-row.js',
   'js/views/badges.js',
   'js/profile.js',
   'js/profile-data.js',

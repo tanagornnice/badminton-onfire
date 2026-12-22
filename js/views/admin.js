@@ -19,6 +19,7 @@ import { repeatButton } from './repeat.js';
 import { monthSummaryRow } from './month-summary.js';
 import { seasonsRow } from './seasons.js';
 import { tallyRow } from './tally-row.js';
+import { backupRow } from './backup-row.js';
 import { TALLIES_READY } from '../tally.js';
 import { icon } from '../icons.js';
 import { deleteGroup, countGroupData } from '../group-delete.js';
@@ -179,6 +180,7 @@ export function adminGroupView(outlet, { gid }) {
   owedEl.details.addEventListener('toggle', () => { if (owedEl.details.open && owedRows == null) loadOwed(); });
   const seasonRow = seasonsRow(() => groupRef(gid));
   const talliesRow = tallyRow(gid, () => groupRef(gid));
+  const backup = backupRow(() => groupRef(gid));
   const page = h('div', {},
     pageBand(['#/admin', 'ก๊วนทั้งหมด'], 'จัดการก๊วน', null,
       h('a', { class: 'btn block', href: `#/admin/g/${gid}/session/new` }, '+ เปิดรอบใหม่'),
@@ -194,6 +196,7 @@ export function adminGroupView(outlet, { gid }) {
         linkRow('chart', 'สถิติของก๊วน', `#/g/${gid}/stats`),
         seasonRow,
         talliesRow,
+        backup,
         foldRow('edit', 'ตั้งค่าก๊วน', 'ชื่อ วิธีเก็บเงิน PromptPay จำนวนคนต่อรอบ', h('form', { class: 'stack', onsubmit: save },
           h('label', { class: 'field' }, h('span', {}, 'ชื่อก๊วน'), groupName),
           h('label', { class: 'field' }, h('span', {}, 'เก็บเงินผ่าน'), payVia),
@@ -223,6 +226,7 @@ export function adminGroupView(outlet, { gid }) {
       : null);
     seasonRow.sync(group);
     talliesRow.sync(group);
+    backup.sync(group);
     if (filledFor !== gid) {
       filledFor = gid;
       groupName.value = group.groupName || '';
