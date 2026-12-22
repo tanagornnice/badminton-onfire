@@ -106,7 +106,7 @@ export function adminQueueView(outlet, { sid }) {
       h('div', { class: 'row between' },
         h('div', { class: 'row' }, btn([icon('check'), 'จบเกม'], async () => {
           const ans = await askScore({
-            title: `จบเกมคอร์ท ${game.court}`, teamA: team(q, game.teamA), teamB: team(q, game.teamB), okLabel: [icon('check'), 'จบเกม'], blankLabel: 'จบเกม ไม่ใส่สกอร์', initial: game, nextSet: true,
+            title: `จบเกมคอร์ท ${game.court}`, teamA: team(q, game.teamA), teamB: team(q, game.teamB), okLabel: [icon('check'), 'จบเกม'], initial: game, nextSet: true, ending: true,
             requireWinner: session?.queueMode === 'teams' && Boolean(game.teamAId),
           });
           if (ans) run(() => endGame(sid, game, getState().user.uid, { score: ans.score, winner: ans.winner }, stamp()), `จบเกมคอร์ท ${game.court}`);

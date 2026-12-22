@@ -2,6 +2,7 @@
 import { errorText } from '../error-text.js';
 import { h, render, toast } from '../dom.js';
 import { icon } from '../icons.js';
+import { calm } from '../motion.js';
 import { canShareImage, shareImage, saveImage } from '../save-image.js';
 
 /**
@@ -9,7 +10,7 @@ import { canShareImage, shareImage, saveImage } from '../save-image.js';
  * @returns {{btn:HTMLElement, out:HTMLElement, reset:()=>void}} reset = ข้อมูลเปลี่ยน รูปเดิมใช้ไม่ได้แล้ว
  */
 export function imageMaker({ label, btnClass = 'btn small secondary', make }) {
-  const out = h('div', { class: 'stack' });
+  const out = h('div', { class: 'stack made-image', tabindex: '-1', role: 'group', 'aria-label': 'รูปพร้อมแล้ว' });
   const btn = h('button', { class: btnClass, type: 'button', onclick: start }, [icon('image'), label]);
   let turn = 0;
   async function start() {
@@ -27,6 +28,9 @@ export function imageMaker({ label, btnClass = 'btn small secondary', make }) {
           h('button', { class: 'btn small secondary', type: 'button', onclick: save }, 'บันทึกรูป')),
         h('p', { class: 'muted small', style: 'margin:0' }, 'กดแชร์แล้วเลือก LINE หรือบันทึกรูปไปส่งในกลุ่ม · ในรูปไม่มีค่าใช้จ่าย'));
       btn.hidden = true;
+      // รูปขึ้นใต้ปุ่มซึ่งมักอยู่ขอบจอล่าง → พาไปดู
+      out.focus({ preventScroll: true });
+      out.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
     } catch (err) {
       console.error(err);
       if (mine === turn) toast('ทำรูปไม่สำเร็จ: ' + errorText(err), 'error');

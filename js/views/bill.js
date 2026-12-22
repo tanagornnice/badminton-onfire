@@ -28,11 +28,6 @@ import { bestGuessLine } from '../guesses.js';
 import { loadMyOwed } from '../owed-data.js';
 import { askConfirm, askOwing } from '../dialogs.js';
 import { foldRow } from './page.js';
-import { nightFacts } from '../highlights.js';
-import { drawNightImage, nightAlt } from '../night-image.js';
-import { createStories } from '../stories.js';
-import { pastGames } from '../story-data.js';
-import { imageMaker } from './image-maker.js';
 
 /** ลิงก์หน้า bill (ตัด query string เช่น ?prod) */
 export const billUrl = (sid) => `${location.origin}${location.pathname}#/s/${sid}/bill`;
@@ -102,14 +97,9 @@ export function billView(outlet, { sid }) {
       h('p', { class: 'muted small', style: 'margin:6px 0 0' }, viaKhunthong() ? 'แตะรอบเพื่อดูรายละเอียด' : 'แตะรอบเพื่อสแกนจ่าย / กด "ฉันโอนแล้ว"'));
   }
 
-  /** การ์ดไฮไลต์ของคืน (สร้างครั้งเดียว — หน้าวาดใหม่ทุก snapshot แต่รูปที่ทำไว้ต้องไม่หาย) */
-  const night = (revenged) => nightFacts({ groupName: getState().config?.groupName, session, entries, games, revenged });
-  const nightCard = imageMaker({ label: 'ทำรูปไฮไลต์', btnClass: 'btn small secondary block', make: async () => {
-    // โหลดเกมรอบก่อนไม่ได้ → รูปไม่มีช่องล้างตา ช่องอื่นใช้ได้ปกติ
-    const before = await pastGames(gid).catch((err) => { console.warn('โหลดเกมรอบก่อนไม่สำเร็จ:', err); return null; });
-    const facts = night(before ? createStories(before, session, games).revenged : undefined);
-    return { img: await drawNightImage(facts), alt: nightAlt(facts) };
-  } });
+  /** สมาชิก: รายชื่อจ่ายแล้ว/ค้างพับไว้ (สร้างครั้งเดียว — วาดใหม่แล้วยังกางอยู่) */
+  const paidBody = h('div');
+  const paidFold = foldRow('users', '', null, paidBody);
 
   const el = h('div');
   const barMotion = createBarMotion();
@@ -286,11 +276,11 @@ export function billView(outlet, { sid }) {
         line(`หาร ${payers.length} คนที่มาเล่น (ปัดขึ้น)`, `${formatBaht(session.perHead)} บาท`)));
 
     // ---- รายชื่อ ----
-    const list = h('section', { class: 'card' },
-      h('div', { class: 'row between' },
+    const people = h('section', { class: 'card' },
+      isAdmin ? h('div', { class: 'row between' },
         h('h2', {}, `จ่ายแล้ว ${paidCount}/${payers.length} คน`),
-        paidCount === payers.length ? h('span', { class: 'pill ok' }, 'ครบแล้ว') : h('span', { class: 'pill warn' }, `ค้าง ${payers.length - paidCount}`)),
-      claimCount ? h('p', { class: 'muted small', style: 'margin:4px 0 0' }, [icon('send'), `แจ้งโอนแล้ว ${claimCount} คน${isAdmin ? ' — เช็คยอดเข้าแล้วติ๊กยืนยัน' : ' (รอแอดมินยืนยัน)'}`]) : null,
+        paidCount === payers.length ? h('span', { class: 'pill ok' }, 'ครบแล้ว') : h('span', { class: 'pill warn' }, `ค้าง ${payers.length - paidCount}`)) : null,
+      claimCount && isAdmin ? h('p', { class: 'muted small', style: 'margin:4px 0 0' }, [icon('send'), `แจ้งโอนแล้ว ${claimCount} คน — เช็คยอดเข้าแล้วติ๊กยืนยัน`]) : null,
       h('ol', { class: 'list roster-list' }, payers.map((e, i) => h('li', { class: `roster-row${e.id === myId ? ' me' : ''}` },
         h('span', { class: 'idx' }, String(i + 1)),
         h('span', { class: 'grow' }, h('span', { class: 'name' }, e.name), e.isGuest ? h('span', { class: 'muted small' }, ' (แขก)') : null,
@@ -301,6 +291,12 @@ export function billView(outlet, { sid }) {
               e.paid ? 'จ่ายแล้ว' : 'ค้าง')
           : h('span', { class: `pill small ${e.paid ? 'ok' : claimed(e) ? 'info' : 'warn'}` }, e.paid ? 'จ่ายแล้ว' : claimed(e) ? 'แจ้งโอนแล้ว' : 'ค้าง')))),
     );
+    if (!isAdmin) {
+      render(paidBody, people);
+      paidFold.setText(`จ่ายแล้ว ${paidCount}/${payers.length} คน`,
+        [paidCount === payers.length ? 'ครบแล้ว' : `ค้าง ${payers.length - paidCount} คน`, claimCount ? `แจ้งโอนแล้ว ${claimCount} รอแอดมินยืนยัน` : null].filter(Boolean).join(' · '));
+    }
+    const list = isAdmin ? people : h('ul', { class: 'list link-list' }, paidFold);
 
     const khun = viaKhunthong() && session.perHead > 0;
     const bar = khun ? null : payBar(me);
@@ -318,7 +314,6 @@ export function billView(outlet, { sid }) {
         h('div', { class: 'grid-2 sheet-actions' },
           shareLineButton(summaryText, { disabled: !past }),
           h('button', { class: 'btn small secondary', type: 'button', disabled: !past, onclick: copySummary }, [icon('copy'), 'คัดลอกสรุป'])),
-        night() ? h('div', { class: 'stack' }, nightCard.btn, nightCard.out) : null,
         isAdmin ? h('a', { class: 'btn small secondary block', href: `#/admin/s/${sid}` }, 'จัดการรอบ') : null),
       mebar(bar, { disabled: claimBusy, onAct: (action) => setClaim(me, action === 'claim') }));
     barMotion(el, bar, entriesReady);
@@ -334,7 +329,7 @@ export function billView(outlet, { sid }) {
         draw();
       }, onError),
       watchEntries(sid, (list) => { entries = list; entriesReady = true; draw(); }, onError),
-      watchGames(sid, (list) => { games = list; nightCard.reset(); draw(); }, onError),
+      watchGames(sid, (list) => { games = list; draw(); }, onError),
       subscribe(() => draw()), // config (เบอร์/ชื่อก๊วน) + สิทธิ์ admin มาทีหลังได้
     ];
     const onShow = () => { if (!document.hidden) draw(); };   // กลับมาเปิดจอ → เล่นสิ่งที่เปลี่ยนไประหว่างนั้น

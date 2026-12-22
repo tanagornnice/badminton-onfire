@@ -11,13 +11,13 @@ import { watchMembers } from '../data.js';
 import { clearDevices } from '../device-data.js';
 import { noGroupAccess } from './admin.js';
 import { pageBand } from './page.js';
+import { byThaiName } from '../names.js';
 import { icon } from '../icons.js';
 import { h, render, toast, attempt } from '../dom.js';
 import { LEVELS, NAME_MAX, validateMemberName, validateUid } from '../validate.js';
 import { askConfirm, askText } from '../dialogs.js';
 import { clearProfile } from '../profile-data.js';
 
-const byThaiName = (a, b) => a.name.localeCompare(b.name, 'th');
 
 function levelSelect(value, props = {}) {
   return h('select', props,

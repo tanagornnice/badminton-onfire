@@ -95,7 +95,7 @@ const scoreFields = (score) => ({
  * game done + ปลดล็อกคอร์ท + 4 คน: ล้าง currentGame, waitSince = ตอนนี้ (กลับเข้าคิว)
  * @param {{score: {scoreA:number, scoreB:number, scoreA2?:number, scoreB2?:number}|null, winner: 'A'|'B'|'draw'|null}|null} [result]
  * @param [at]  เวลาจบ — admin ตอนออฟไลน์ส่งเวลาเครื่องได้ (stamp() ใน offline.js); สมาชิกต้องเป็นเวลา server
- *   score null = ไม่กรอกสกอร์; เซ็ต 2 เขียนเมื่อมี; winner เขียนลงเกมเมื่อไม่เป็น null (โหมดทีม / 'draw' = 2 เซ็ตเสมอ)
+ *   score null = ไม่กรอกสกอร์; เซ็ต 2 เขียนเมื่อมี; winner เขียนลงเกมเมื่อไม่เป็น null (โหมดทีม / เลือกฝั่งที่ชนะโดยไม่ใส่สกอร์ / 'draw' = 2 เซ็ตเสมอ)
  */
 export function endGame(sid, game, uid, result = null, at = serverTimestamp()) {
   const score = result?.score ?? null;

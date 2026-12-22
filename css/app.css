@@ -281,6 +281,7 @@ a.person:hover .name { text-decoration: underline; }
 .link-row > .ico:last-child { width: 1.15em; height: 1.15em; color: var(--muted); }
 .link-row:active { background: var(--court-soft); }
 .link-list + h2 { margin-top: 26px; }
+button.link-row { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 /* แถวพับได้ (js/views/page.js foldRow) */
 .fold-row > summary { cursor: pointer; list-style: none; }
 .fold-row > summary::-webkit-details-marker { display: none; }
@@ -372,6 +373,11 @@ textarea { min-height: 120px; resize: vertical; line-height: 1.45; }
 .scoreboard .score-steps .score-full { font-size: 1.15rem; font-weight: 800; }
 .score-dialog h2 { margin: 0; }
 .score-actions { flex-wrap: nowrap; }
+/* จบเกม: ฝั่งไหนชนะ */
+.pick-title { font-weight: 700; font-size: 1.1rem; }
+.pick-win .btn { min-width: 0; min-height: 76px; overflow-wrap: anywhere; line-height: 1.35; }
+.pick-team { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 0.3em; min-width: 0; }
+.btn-text { display: block; margin: 0 auto; min-height: 44px; border: 0; background: none; color: var(--court-deep); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 /* มือถือ: แผ่นขึ้นจากขอบล่าง ปุ่มอยู่ใกล้นิ้วโป้ง */
 @media (max-width: 640px) {
   .score-dialog { width: 100%; max-width: none; max-height: calc(100dvh - 12px); margin: auto 0 0; border-radius: 22px 22px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
@@ -596,6 +602,13 @@ button.seg-item { border: 0; background: none; font: inherit; cursor: pointer; }
 .badge:not(.got) strong { color: var(--muted); }
 .badge-pic { flex: none; width: 80px; }
 .badge-img { display: block; width: 80px; height: 80px; }
+.badge-next { margin: 14px 0 0; font-size: 1rem; }
+.badge:not(.got) .badge-pic, .badge:not(.got) .badge-img { width: 48px; height: 48px; }
+/* รูปที่เพิ่งทำเสร็จ (image-maker.js) — เลื่อนมาไม่ให้หัวแอปบัง */
+.made-image { scroll-margin-top: 76px; }
+.made-image:focus { outline: none; }
+.night-card { margin-top: 18px; }
+.my-stats .link-list { margin: 4px 0 0; }
 .badge-stars { display: flex; justify-content: center; gap: 2px; margin-top: 2px; color: var(--field-line); }
 .badge-stars span { display: grid; }
 .badge-stars .ico { width: 16px; height: 16px; }

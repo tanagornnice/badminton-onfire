@@ -7,6 +7,7 @@
 // มาสาย (Decisions + Q4): gameOffset ตอน check-in = ค่าต่ำสุดของ effectiveGames
 //   ของคนที่ "มาแล้ว" หรือ "พัก" (ไม่นับ "กลับแล้ว") — ไม่มีใครเลย = 0
 import { toMillis } from './roster.js';
+import { byThaiName } from './names.js';
 
 const ON_SITE = new Set(['arrived', 'resting']);
 
@@ -99,7 +100,7 @@ export function checkInOffset(entries, games, selfId) {
 /** สมาชิกที่ admin เพิ่มหน้างานได้: ใช้งานอยู่ และยังไม่ได้ลงชื่อ (หรือยกเลิกไปแล้ว) เรียงตามชื่อ */
 export function addableMembers(members, entries) {
   const joined = new Set(entries.filter((e) => e.status !== 'cancelled').map((e) => e.id));
-  return members.filter((m) => m.active && !joined.has(m.id)).sort((a, b) => a.name.localeCompare(b.name, 'th'));
+  return members.filter((m) => m.active && !joined.has(m.id)).sort(byThaiName);
 }
 
 /**

@@ -67,10 +67,10 @@ export function queueView(outlet, { sid }) {
   async function finish(game, teamText) {
     const asAdmin = canAdminGroup(getState(), gid);
     if (busy || (!asAdmin && needNet())) return;   // จบเกมตอนออฟไลน์ได้เฉพาะ admin
-    // phase 2: กรอกสกอร์ตอนจบเกม (ไม่บังคับ) — กดยกเลิก = ยังไม่จบเกม
+    // ถามฝั่งที่ชนะก่อน สกอร์ไม่บังคับ — กดยกเลิก = ยังไม่จบเกม
     const ans = await askScore({
       title: `จบเกมคอร์ท ${game.court}`,
-      teamA: teamText(game.teamA), teamB: teamText(game.teamB), okLabel: [icon('check'), 'จบเกม'], blankLabel: 'จบเกม ไม่ใส่สกอร์', initial: game, nextSet: true,
+      teamA: teamText(game.teamA), teamB: teamText(game.teamB), okLabel: [icon('check'), 'จบเกม'], initial: game, nextSet: true, ending: true,
       requireWinner: session?.queueMode === 'teams' && Boolean(game.teamAId),
     });
     if (!ans) return;

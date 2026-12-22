@@ -18,6 +18,14 @@ const label = (title, sub) => [h('strong', {}, title), sub ? h('span', { class: 
 export const linkRow = (ic, title, href, sub = null) => h('li', {},
   h('a', { class: 'link-row', href }, icon(ic), h('span', { class: 'grow' }, label(title, sub)), icon('chevron')));
 
+/** แถวปุ่ม หน้าตาเดียวกับ linkRow — คืน li ที่มี .setText(title, sub) */
+export function actionRow(ic, title, onclick) {
+  const text = h('span', { class: 'grow' }, label(title));
+  const li = h('li', {}, h('button', { class: 'link-row', type: 'button', onclick }, icon(ic), text, icon('chevron')));
+  li.setText = (t, s) => render(text, label(t, s));
+  return li;
+}
+
 /** แถวพับได้ หน้าตาเดียวกับ linkRow — คืน li ที่มี .details (ตัวพับ) และ .setText(title, sub) */
 export function foldRow(ic, title, sub, ...body) {
   const text = h('span', { class: 'grow' }, label(title, sub));

@@ -4,6 +4,7 @@ import { h, render } from '../dom.js';
 import { parseSets, gameWinner, gameResult, hasSet2, SCORE_MAX } from '../stats.js';
 import { toMillis } from '../roster.js';
 import { rollInput, openModal, closeModal } from '../motion.js';
+import { icon } from '../icons.js';
 
 const GAME_POINT = 21;   // ปุ่มลัด: แต้มจบเซ็ตปกติ
 
@@ -13,17 +14,21 @@ const GAME_POINT = 21;   // ปุ่มลัด: แต้มจบเซ็�
  * 2 เซ็ต (2026-12-14): ปุ่ม "+ เซ็ตที่ 2" เพิ่มป้ายคะแนนชุดที่ 2 — ผลนับเซ็ต (1–1 = เสมอ)
  * nextSet: มีเซ็ต 1 อยู่แล้ว → กางเซ็ต 2 ให้เลย (จบเกมหลังบันทึกเซ็ต 1 ไว้ระหว่างเกม)
  * fixedWinner: ผู้ชนะที่เลือกไว้ตอนจบเกม (ยังไม่มีสกอร์) — สกอร์ต้องตรงกัน
+ * ending (ตอนจบเกม 2026-12-22): ถามก่อนว่าฝั่งไหนชนะ สกอร์พับไว้ (มีสกอร์จากระหว่างเกม = กางให้);
+ *   ไม่ใช่โหมดทีม → มีปุ่มรอง "จบเกมแบบไม่รู้ผล" และคืน winner เฉพาะตอนไม่มีสกอร์ (มีสกอร์ = ผลอยู่ในสกอร์แล้ว)
  * requireWinner (โหมดทีมคงที่): มีปุ่มเลือกทีมที่ชนะ ต้องเลือกก่อนยืนยัน — กรอกสกอร์แล้วเลือกให้อัตโนมัติ;
  *   2 เซ็ตแล้วผลคิดจากเซ็ตเท่านั้น (ปุ่มเลือกปิดใช้)
- * @param {{title:string, teamA:string, teamB:string, initial?:{scoreA?:number|null, scoreB?:number|null, scoreA2?:number|null, scoreB2?:number|null, winner?:'A'|'B'|'draw'|null}, okLabel:any, requireWinner?:boolean}} opts
+ * @param {{title:string, teamA:string, teamB:string, initial?:{scoreA?:number|null, scoreB?:number|null, scoreA2?:number|null, scoreB2?:number|null, winner?:'A'|'B'|'draw'|null}, okLabel:any, requireWinner?:boolean, ending?:boolean}} opts
  * @returns {Promise<{score: {scoreA:number, scoreB:number, scoreA2?:number, scoreB2?:number}|null, winner: 'A'|'B'|'draw'|null} | null>} null = กดยกเลิก
  */
-export function askScore({ title, teamA, teamB, initial = {}, okLabel, blankLabel = null, blankHint = '0–0 = จบเกมโดยไม่บันทึกสกอร์', nextSet = false, requireWinner = false, fixedWinner = null }) {
+export function askScore({ title, teamA, teamB, initial = {}, okLabel, blankLabel = null, blankHint = '0–0 = ไม่มีสกอร์', nextSet = false, requireWinner = false, fixedWinner = null, ending = false }) {
+  const picks = requireWinner || ending;   // มีปุ่มเลือกฝั่งที่ชนะ
   return new Promise((resolve) => {
     let result = null;
-    let winner = requireWinner && (initial.winner === 'A' || initial.winner === 'B') ? initial.winner : null;
+    let winner = picks && (initial.winner === 'A' || initial.winner === 'B') ? initial.winner : null;
     const saved1 = initial.scoreA != null && initial.scoreB != null;
     let two = (initial.scoreA2 != null && initial.scoreB2 != null) || (nextSet && saved1);
+    let scoring = !ending || saved1;   // กางช่องสกอร์อยู่ไหม
     const err = h('p', { class: 'error small', style: 'margin:0', role: 'alert', hidden: true });
     const hint = h('p', { class: 'muted small center', style: 'margin:0' }); // ใต้เซ็ต 1 (เซ็ตเดียว)
     const resultLine = h('p', { class: 'muted small center', style: 'margin:0' }); // ใต้เซ็ต 2: ผลรวม 2 เซ็ต
@@ -37,6 +42,8 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, blankLabe
       return [blankA ? '0' : bd.a.input.value, blankB ? '0' : bd.b.input.value];
     };
     const current = () => parseSets(raw(b1), two ? raw(b2) : null);
+    // ตัดบรรทัดระหว่างคน ไม่ตัดกลางชื่อ
+    const people = (team) => h('span', { class: 'pick-team' }, team.split(' + ').map((name, i) => h('span', {}, i ? `+ ${name}` : name)));
     const label = (w) => (w === 'A' ? teamA : teamB);
 
     const refresh = () => {
@@ -44,7 +51,7 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, blankLabe
       const r = current();
       const res = r.ok && r.score ? gameResult(r.score) : null;
       const twoSets = Boolean(r.ok && r.score && r.score.scoreA2 != null);
-      if (requireWinner) {
+      if (picks) {
         if (twoSets) winner = res; // 2 เซ็ต: ผลจากเซ็ตเท่านั้น
         else {
           const x = num(b1.a.input), y = num(b1.b.input);
@@ -53,10 +60,13 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, blankLabe
         }
         pickA.disabled = twoSets;
         pickB.disabled = twoSets;
-        pickLabel.textContent = twoSets ? 'ทีมที่ชนะ — คิดจากผล 2 เซ็ตให้แล้ว' : 'ทีมที่ชนะ';
+        pickLabel.textContent = twoSets ? `${pickTitle} — คิดจากผล 2 เซ็ตให้แล้ว` : pickTitle;
         paintPick();
       }
       dialog.classList.toggle('two', two);
+      scoreBox.hidden = !scoring;
+      openScore.hidden = scoring;
+      unknownBtn.hidden = requireWinner || !ending || Boolean(r.ok && r.score);   // ใส่สกอร์แล้ว = รู้ผลแล้ว
       set2Btn.hidden = two;
       set2Wrap.hidden = !two;
       title1.hidden = !two;
@@ -108,14 +118,17 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, blankLabe
     const paintPick = () => {
       pickA.className = winner === 'A' ? 'btn' : 'btn secondary';
       pickB.className = winner === 'B' ? 'btn' : 'btn secondary';
+      render(pickA, winner === 'A' ? icon('check') : null, people(teamA));
+      render(pickB, winner === 'B' ? icon('check') : null, people(teamB));
       pickA.setAttribute('aria-pressed', String(winner === 'A'));
       pickB.setAttribute('aria-pressed', String(winner === 'B'));
     };
     const pick = (w, teamLabel) => h('button', {
-      class: 'btn secondary', type: 'button', 'aria-pressed': 'false', style: 'flex:1; min-width:0',
+      class: 'btn secondary', type: 'button', 'aria-pressed': 'false',
       onclick: () => { winner = w; paintPick(); err.hidden = true; }, // เลือกเอง: ไม่ sync กับสกอร์ (ถ้าขัดจะ error ตอนยืนยัน)
     }, teamLabel);
-    const pickLabel = h('span', { class: 'muted small' }, 'ทีมที่ชนะ');
+    const pickTitle = ending ? 'ฝั่งไหนชนะ?' : 'ทีมที่ชนะ';
+    const pickLabel = h('span', { class: ending ? 'pick-title' : 'muted small', id: 'pick-title' }, pickTitle);
     const pickA = pick('A', teamA);
     const pickB = pick('B', teamB);
     const b1 = board(initial.scoreA, initial.scoreB, 1);
@@ -135,6 +148,20 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, blankLabe
         }, 'ลบเซ็ตที่ 2')),
       b2.el,
       resultLine);
+    const scoreBox = h('div', { class: 'stack' }, title1, b1.el, hint, set2Btn, set2Wrap);
+    const openScore = h('div', { class: 'stack', style: 'gap:6px' },
+      h('button', {
+        class: 'btn secondary block', type: 'button',
+        onclick: () => { scoring = true; refresh(); okBtn.focus({ preventScroll: true }); },
+      }, '+ ใส่สกอร์ (ไม่บังคับ)'),
+      h('p', { class: 'muted small center', style: 'margin:0' }, 'เล่น 2 เซ็ตเสมอ 1–1 ให้ใส่สกอร์'));
+    const unknownBtn = h('button', {
+      class: 'btn-text', type: 'button',
+      onclick: () => { result = { score: null, winner: null }; closeModal(dialog); },
+    }, 'จบเกมแบบไม่รู้ผล');
+    const pickBox = picks ? h('div', { class: `stack${ending ? ' pick-win' : ''}`, style: 'gap:6px', role: 'group', 'aria-labelledby': 'pick-title' },
+      pickLabel,
+      h('div', { class: 'grid-2' }, pickA, pickB)) : null;
 
     const submit = (e) => {
       e.preventDefault();
@@ -150,15 +177,15 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, blankLabe
         err.hidden = false;
         return;
       }
-      if (requireWinner) {
-        if (!winner) { err.textContent = 'เลือกทีมที่ชนะ'; err.hidden = false; return; }
+      if (picks) {
+        if (!winner) { err.textContent = ending ? 'แตะฝั่งที่ชนะก่อน' : 'เลือกทีมที่ชนะ'; err.hidden = false; return; }
         // สกอร์ที่ถูกต้อง (ไม่ใช่ 0–0) ต้องสอดคล้องกับทีมที่เลือก
         if (r.score && res !== winner) {
           err.textContent = 'ผู้ชนะไม่ตรงกับสกอร์'; err.hidden = false; return;
         }
       }
       // ทุกโหมด: 2 เซ็ตเสมอ → winner 'draw' (rules ยอมรับเฉพาะ 1–1); นอกนั้นเหมือนเดิม
-      result = { score: r.score, winner: requireWinner ? winner : (res === 'draw' ? 'draw' : null) };
+      result = { score: r.score, winner: requireWinner || (ending && !r.score) ? winner : (res === 'draw' ? 'draw' : null) };
       closeModal(dialog);
     };
 
@@ -166,19 +193,16 @@ export function askScore({ title, teamA, teamB, initial = {}, okLabel, blankLabe
     const dialog = h('dialog', { class: 'text-dialog score-dialog' },
       h('form', { class: 'stack', onsubmit: submit },
         h('h2', {}, title),
-        title1,
-        b1.el,
-        hint,
-        set2Btn,
-        set2Wrap,
-        requireWinner ? h('div', { class: 'stack', style: 'gap:6px' },
-          pickLabel,
-          h('div', { class: 'row' }, pickA, pickB)) : null,
+        ending ? pickBox : null,
+        openScore,
+        scoreBox,
+        ending ? null : pickBox,
         err,
         h('div', { class: 'row score-actions' },
           h('button', { class: 'btn secondary', type: 'button', onclick: () => closeModal(dialog) }, 'ยกเลิก'),
           // โฟกัสแรกที่ปุ่มยืนยัน — ไม่ให้คีย์บอร์ดมือถือเด้งขึ้นทันทีที่เปิด
-          okBtn)),
+          okBtn),
+        unknownBtn),
     );
     nameDialog(dialog);
     refresh();

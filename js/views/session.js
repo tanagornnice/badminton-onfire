@@ -27,13 +27,12 @@ import { resolveMe, lineStep } from '../line-key.js';
 import { courtCount } from '../line-text.js';
 import { signupList } from './roster.js';
 import { mebar, askRest, createCall } from './mebar.js';
-import { foldRow } from './page.js';
+import { actionRow, foldRow } from './page.js';
+import { byThaiName } from '../names.js';
 import { icon } from '../icons.js';
 import { createBarMotion, createNumberMotion, createRowMotion, calm } from '../motion.js';
 import { welcomeView } from './welcome.js';
 import { copyAnnouncementButton, shareAnnouncementButton } from './announce.js';
-
-const byThaiName = (a, b) => a.name.localeCompare(b.name, 'th');
 
 export function sessionView(outlet, { sid }) {
   let session;           // undefined = กำลังโหลด, null = ไม่พบ
@@ -73,15 +72,17 @@ export function sessionView(outlet, { sid }) {
   const headerEl = h('div');
   const meEl = h('div', { class: 'me-zone' });
   // งานที่นาน ๆ ใช้ที พับไว้ → หน้าลงชื่อเหลือแค่สถานะของฉันกับรายชื่อ
-  const moreEl = h('div', { class: 'stack' });
-  const mineFold = foldRow('edit', '', null, moreEl);
+  let editNote = null, rename = null;   // ใส่ตอนวาด (ต้องรู้ว่าฉันคือใคร)
+  const noteRow = actionRow('edit', 'แก้หมายเหตุ', () => editNote?.());
+  const renameRow = actionRow('user', '', () => rename?.());
   const moreFold = foldRow('send', 'ส่งรายชื่อเข้า LINE', null,
     h('div', { class: 'grid-2 sheet-actions' },
       shareAnnouncementButton(() => ({ session, entries })), copyAnnouncementButton(() => ({ session, entries }))));
-  const shareEl = h('ul', { class: 'list link-list' }, mineFold, moreFold);
+  const shareEl = h('ul', { class: 'list link-list' }, noteRow, moreFold);
+  const tailEl = h('ul', { class: 'list link-list' });   // รอบที่ปิดแล้ว: เปลี่ยนชื่ออยู่ท้ายหน้า
   const call = createCall();
   const rosterEl = h('div');
-  const sheetEl = h('div', { class: 'sheet' }, meEl, shareEl, rosterEl);
+  const sheetEl = h('div', { class: 'sheet' }, meEl, shareEl, rosterEl, tailEl);
   const barEl = h('div');
   render(outlet, headerEl, sheetEl, barEl);
   const barMotion = createBarMotion();
@@ -376,31 +377,33 @@ export function sessionView(outlet, { sid }) {
     const entry = entries.find((e) => e.id === me.id);
     const signed = entry && entry.status !== 'cancelled';
     const canNote = session.status === 'open' && signed;
-    const rename = pick(`ไม่ใช่ ${me.name}? เปลี่ยนชื่อ`, 'btn small secondary block');
-    render(moreEl,
-      canNote
-        ? h('button', { class: 'btn small secondary block', type: 'button', disabled: busy, onclick: () => saveNote(me, entry) }, [icon('edit'), 'แก้หมายเหตุ']) : null,
-      rename);
-    mineFold.hidden = !canNote && !rename;
-    mineFold.setText([canNote ? 'แก้หมายเหตุ' : null, rename ? 'เปลี่ยนชื่อ' : null].filter(Boolean).join(' / '));
-    if (session.status !== 'open') return null;
+    const open = session.status === 'open';
+    noteRow.hidden = !canNote;
+    editNote = () => { if (!busy) saveNote(me, entry); };
+    renameRow.hidden = line === 'ready' || line === 'cached';   // ชื่อผูกกับ LINE แล้ว เปลี่ยนเองไม่ได้
+    renameRow.setText(`ไม่ใช่ ${me.name}? เปลี่ยนชื่อ`);
+    rename = () => { picking = true; drawAll(); };
+    const home = open ? shareEl : tailEl;
+    if (renameRow.parentNode !== home) home.append(renameRow);
+    if (!open) return null;
     if (!entry || entry.status === 'cancelled') {
       return h('div', { class: 'card stack' },
         h('label', { class: 'field' }, h('span', {}, 'หมายเหตุ (ไม่บังคับ)'), noteInput));
     }
     const playing = games.some((g) => g.status === 'playing' && [...g.teamA, ...g.teamB].includes(me.id));
+    // กำลังเล่น: แถบส้มบอกคอร์ทและคู่อยู่แล้ว ยังกลับบ้านไม่ได้ → ไม่แสดงปุ่มที่กดไม่ได้
+    if (!entry.note && (playing || entry.status === 'left')) return null;
     return h('div', { class: 'card stack' },
       entry.note ? h('p', { style: 'margin:0' }, h('span', { class: 'muted' }, 'หมายเหตุของฉัน: '), entry.note) : null,
       h('div', {},
         // ยกเลิกได้เฉพาะก่อนมาถึงสนาม (rules: arrived → cancelled ไม่ได้)
         entry.status === 'signed'
           ? h('button', { class: 'btn small danger', type: 'button', disabled: busy, onclick: () => cancel(me) }, 'ยกเลิกลงชื่อ')
-          : entry.status === 'left' ? null
+          : entry.status === 'left' || playing ? null
           : h('button', {
-              class: 'btn small secondary', type: 'button', disabled: busy || playing,
+              class: 'btn small secondary', type: 'button', disabled: busy,
               onclick: async () => (await askLeave()) && run(() => leave(sid, entry), 'บันทึกแล้ว'),
-            }, 'กลับบ้านแล้ว')),
-      playing ? h('p', { class: 'muted small', style: 'margin-bottom:0' }, 'จบเกมก่อนถึงจะกดกลับบ้านได้') : null);
+            }, 'กลับบ้านแล้ว')));
   }
 
   // ---------- วาด ----------
@@ -432,7 +435,7 @@ export function sessionView(outlet, { sid }) {
     shareEl.hidden = line === 'welcome' || line === 'pair' || picking;   // ตอนนั้นเหลืองานหลักอย่างเดียว
     drawBar();
     if (!session) return render(meEl);
-    mineFold.hidden = true;   // myStatusView เปิดเองเมื่อมีชื่อให้แก้
+    noteRow.hidden = renameRow.hidden = true;   // myStatusView เปิดเองเมื่อมีชื่อให้แก้
     // วาดใหม่ทุกครั้งที่ข้อมูลเปลี่ยน → คืน focus/cursor ให้ช่องที่กำลังพิมพ์อยู่ (ช่องค้นหา/หมายเหตุ)
     const focused = document.activeElement;
     const keep = (focused === search || focused === noteInput) ? focused : null;

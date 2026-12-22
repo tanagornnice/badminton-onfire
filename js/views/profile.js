@@ -143,7 +143,9 @@ export function profileView(outlet, { mid, mine = false, account = null }) {
     const p = member.profile;
     const gid = groupIdOf(member);
     const line = profileLine(p);
+    const own = getMyMemberId(gid) === mid;
     const canEdit = canEditProfile({ usesLine: liffEnabled(), myId: getMyMemberId(gid), member });
+    const locked = own && !canEdit && liffEnabled() && member.active;   // ชื่อนี้ยังไม่ผูกกับ LINE
     render(el,
       h('div', { class: 'band' }, back(),
         h('div', { class: 'profile-head' },
@@ -154,13 +156,14 @@ export function profileView(outlet, { mid, mine = false, account = null }) {
       h('div', { class: 'sheet' },
         p?.bio ? h('p', { class: 'profile-bio' }, p.bio) : null,
         line ? h('p', { class: 'muted', style: 'margin:0' }, line) : null,
-        !p?.bio && !line ? h('p', { class: 'muted', style: 'margin:0' }, canEdit ? 'ใส่รูปและแนะนำตัวให้เพื่อนในก๊วนรู้จัก' : 'ยังไม่ได้แนะนำตัว') : null,
+        locked ? h('p', { class: 'muted', style: 'margin:0' }, 'อยากใส่รูปและแนะนำตัว? เข้าสู่ระบบ LINE ที่หน้าลงชื่อก่อน')
+          : !p?.bio && !line ? h('p', { class: 'muted', style: 'margin:0' }, canEdit ? 'ใส่รูปและแนะนำตัวให้เพื่อนในก๊วนรู้จัก' : 'ยังไม่ได้แนะนำตัว') : null,
         canEdit ? h('button', { class: 'btn block profile-edit', type: 'button', disabled: opening, onclick: openForm }, [icon('edit'), 'แก้โปรไฟล์']) : null,
         statsEl,
         badgesEl,
         h('ul', { class: 'list link-list' },
           linkRow('chart', 'อันดับทั้งก๊วน', `#/g/${encodeURIComponent(gid)}/stats`),
-          getMyMemberId(gid) === mid ? changeGroup() : null),
+          own ? changeGroup() : null),
         account));
   }
 

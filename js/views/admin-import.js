@@ -11,8 +11,8 @@ import { planImport } from '../import-plan.js';
 import { LEVELS } from '../validate.js';
 import { courtCount } from '../line-text.js';
 import { pageBand } from './page.js';
+import { byThaiName } from '../names.js';
 
-const byThaiName = (a, b) => a.name.localeCompare(b.name, 'th');
 
 export function adminImportView(outlet, { sid }) {
   let session;

@@ -1,7 +1,10 @@
-// หัวข้อ "เหรียญ" ในหน้าโปรไฟล์ — ได้แล้วขึ้นก่อน ตามด้วยที่กำลังสะสม (พร้อมความคืบหน้า)
+// หัวข้อ "เหรียญ" ในหน้าโปรไฟล์ — ได้แล้วขึ้นก่อน ตามด้วย 2 อันที่ใกล้ได้ที่สุด ที่เหลือพับไว้
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
+import { foldRow } from './page.js';
 import { thaiDateYear } from '../line-text.js';
+
+const NEAR = 2;   // เหรียญที่ยังไม่ได้ แสดงเลยกี่อัน
 
 const HOW = {
   streak: 'ชนะติดกัน',
@@ -49,12 +52,18 @@ function badgeRow(b, nameOf) {
 export function badgesView({ badges, names, waiting }) {
   if (waiting) {
     return [h('h2', {}, 'เหรียญ'),
-      h('p', { class: 'muted' }, `รอแอดมินเตรียมข้อมูลรอบเก่า ${waiting} รอบ (หน้าจัดการก๊วน → เตรียมข้อมูลรอบเก่า)`)];
+      h('p', { class: 'muted' }, `รอแอดมินอัปเดตข้อมูล ${waiting} รอบ (หน้าจัดการก๊วน → อัปเดตเหรียญและสถิติย้อนหลัง)`)];
   }
   const got = badges.filter((b) => b.level);
+  const far = (b) => (b.next ? b.now / b.next : 0);
+  const locked = badges.filter((b) => !b.level).sort((x, y) => far(y) - far(x));
+  const near = locked.slice(0, NEAR), rest = locked.slice(NEAR);
+  const rows = (list) => h('ul', { class: 'badges' }, list.map((b) => badgeRow(b, (id) => names.get(id) || id)));
   return [
-    h('div', { class: 'row between' }, h('h2', {}, 'เหรียญ'), h('span', { class: 'muted small' }, `ได้แล้ว ${got.length} จาก ${badges.length}`)),
-    h('ul', { class: 'badges' }, [...got, ...badges.filter((b) => !b.level)].map((b) => badgeRow(b, (id) => names.get(id) || id))),
+    h('div', { class: 'row between' }, h('h2', {}, 'เหรียญ'), got.length ? h('span', { class: 'muted small' }, `ได้แล้ว ${got.length} จาก ${badges.length}`) : null),
+    got.length ? rows(got) : null,
+    near.length ? [h('h3', { class: 'badge-next' }, near.some((b) => b.now) ? 'ใกล้ที่สุด' : 'เริ่มสะสม'), rows(near)] : null,
+    rest.length ? h('ul', { class: 'list link-list' }, foldRow('medal', `ดูเหรียญที่เหลือ ${rest.length} อัน`, null, rows(rest))) : null,
     h('p', { class: 'legend' }, 'นับเฉพาะรอบที่ปิดแล้ว'),
   ];
 }

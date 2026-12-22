@@ -22,6 +22,7 @@ import { achievementsOf, featuredBadge } from '../achievements.js';
 import { badgeImg } from './badges.js';
 import { profileHref } from './avatar.js';
 import { icon } from '../icons.js';
+import { createNightCard } from './night-card.js';
 
 const todayBangkok = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
 
@@ -42,7 +43,7 @@ function tabs(active, { sid = null, gid }) {
 const detail = (r) => [
   `เล่น ${r.games} เกม`,
   r.scored ? `ชนะ ${r.winRate}%` : null,
-  r.games > r.scored ? `ไม่มีสกอร์ ${r.games - r.scored}` : null,
+  r.games > r.scored ? `ไม่รู้ผล ${r.games - r.scored}` : null,
 ].filter(Boolean).join(' · ');
 
 /** คู่หูของคนในแถว (เดือนนี้/ทั้งหมดเท่านั้น) */
@@ -194,6 +195,7 @@ export function sessionStatsView(outlet, { sid }) {
   let session;
   let entries = [];
   let games = [];
+  const night = createNightCard(() => ({ session, entries, games }));
 
   function draw() {
     if (session === undefined) return render(outlet, h('p', { class: 'muted center' }, 'กำลังโหลด…'));
@@ -204,8 +206,10 @@ export function sessionStatsView(outlet, { sid }) {
     const shuttles = shuttleUsageLine([session]);
     // วาดใหม่ทุกครั้งที่ข้อมูลขยับ → แถวที่แตะเปิดไว้ต้องยังเปิดอยู่
     const opened = new Set([...outlet.querySelectorAll('.srow[open]')].map((d) => d.dataset.id));
-    render(outlet, band(tabs('session', { sid, gid }), rankLead(rows, myId)),
-      statsSheet(rows, myId, `${session.venue} · ${done} เกม`, shuttles));
+    const sheet = statsSheet(rows, myId, `${session.venue} · ${done} เกม`, shuttles);
+    const card = night.view();
+    if (card) sheet.append(card);
+    render(outlet, band(tabs('session', { sid, gid }), rankLead(rows, myId)), sheet);
     for (const d of outlet.querySelectorAll('.srow')) d.open = opened.has(d.dataset.id);
   }
   draw();
@@ -219,7 +223,7 @@ export function sessionStatsView(outlet, { sid }) {
         draw();
       }, onError),
       watchEntries(sid, (list) => { entries = list; draw(); }, onError),
-      watchGames(sid, (list) => { games = list; draw(); }, onError),
+      watchGames(sid, (list) => { games = list; night.reset(); draw(); }, onError),
     ];
     return () => stops.forEach((s) => s());
   });
