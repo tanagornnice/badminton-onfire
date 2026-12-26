@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { backupFileName, backupStatus, buildBackup, openBackup, pack, unpack } from '../js/backup.js';
+import { backupFileName, backupStatus, buildBackup, openBackup, pack, planRestore, restoreSummary, roundWrites, unpack } from '../js/backup.js';
 
 class Ts {
   constructor(seconds, nanoseconds) { this.seconds = seconds; this.nanoseconds = nanoseconds; }
@@ -58,5 +58,59 @@ describe('ชื่อไฟล์และสถานะ', () => {
     assert.equal(backupStatus(null, NOW, day), 'ยังไม่เคยสำรอง');
     assert.equal(backupStatus(NOW - 30 * D, NOW, day), 'ล่าสุด วันนั้น');
     assert.equal(backupStatus(NOW - 31 * D, NOW, day), 'ล่าสุด วันนั้น · เกิน 30 วันแล้ว');
+  });
+});
+
+describe('นำกลับ', () => {
+  const data = () => ({
+    group: { id: 'old', groupName: 'เก่า', promptpayPhone: '0800000000', seasons: [{ name: 'S1', from: '2026-12-01' }], talliesReady: 2 },
+    members: [{ id: 'm1', name: 'ก' }, { id: 'm2', name: 'ข' }],
+    rounds: [
+      { id: 's2', date: '2026-12-15', groupId: 'old', entries: [], games: [] },
+      { id: 's1', date: '2026-12-08', groupId: 'old', entries: [], games: [] },
+    ],
+  });
+  const ids = (list) => list.map((x) => x.id);
+
+  it('เอาเฉพาะที่หายไป เรียงตามวันที่', () => {
+    const p = planRestore(data(), { group: { id: 'old' }, members: [{ id: 'm1', name: 'ก', groupId: 'old' }], sessions: [{ id: 's3', groupId: 'old' }] });
+    assert.deepEqual([ids(p.members), ids(p.rounds), p.keptMembers, p.keptRounds, p.settings, p.foreign], [['m2'], ['s1', 's2'], 1, 0, {}, false]);
+  });
+  it('ของที่ยังอยู่ในก๊วนอื่นก็ไม่แตะ', () => {
+    const p = planRestore(data(), { group: { id: 'new' }, members: [{ id: 'm1', groupId: 'old' }, { id: 'm2', groupId: 'old' }], sessions: [{ id: 's1', groupId: 'old' }, { id: 's2', groupId: 'old', restoring: true }] });
+    assert.deepEqual([ids(p.members), ids(p.rounds)], [[], []]);
+  });
+  it('รอบที่ค้างกลางทาง ทำต่อ', () => {
+    const p = planRestore(data(), { group: { id: 'old' }, members: [], sessions: [{ id: 's1', groupId: 'old', restoring: true }, { id: 's2', groupId: 'old' }] });
+    assert.deepEqual(ids(p.rounds), ['s1']);
+  });
+  it('ก๊วนใหม่ที่ว่าง: เติมเฉพาะค่าตั้งที่ยังไม่ได้ใส่ / มีรอบแล้ว = ไม่แตะ', () => {
+    const now = { group: { id: 'new', groupName: 'ใหม่', promptpayPhone: '', payVia: 'khunthong' }, members: [{ id: 'x', name: 'ก', groupId: 'new' }], sessions: [] };
+    const p = planRestore(data(), now);
+    assert.deepEqual(p.settings, { promptpayPhone: '0800000000', seasons: [{ name: 'S1', from: '2026-12-01' }] });
+    assert.deepEqual(p.sameNames, ['ก']);
+    assert.deepEqual(planRestore(data(), { ...now, sessions: [{ id: 'z', groupId: 'new' }] }).settings, {});
+  });
+  it('id แปลก = ไม่รับ', () => {
+    const now = { group: { id: 'old' }, members: [], sessions: [] };
+    for (const id of ['', 'a/b', 5, undefined]) assert.throws(() => planRestore({ ...data(), members: [{ id }] }, now), /ถูกแก้/);
+    assert.throws(() => planRestore({ ...data(), rounds: [{ id: 's9' }] }, now), /ถูกแก้/);
+  });
+  it('เกมที่กำลังเล่นไม่เอากลับ และแยกผู้ชนะ', () => {
+    const w = roundWrites({
+      id: 's1', date: 'd', restoring: true,
+      entries: [{ id: 'm1', currentGame: 'g2' }],
+      games: [{ id: 'g1', status: 'done', winner: 'A' }, { id: 'g2', status: 'playing' }, { id: 'g3', status: 'done', winner: null }],
+    }, 'new');
+    assert.deepEqual(w, {
+      session: { date: 'd', groupId: 'new' }, entries: [{ id: 'm1', currentGame: null }],
+      games: [{ id: 'g1', status: 'done' }, { id: 'g3', status: 'done' }], winners: [{ id: 'g1', winner: 'A' }],
+    });
+    assert.deepEqual(roundWrites({ id: 's1', date: 'd', entries: [], games: [] }, 'main').session, { date: 'd' });
+  });
+  it('สรุปบอกจำนวน วันที่ และเตือนคนละก๊วน', () => {
+    const p = planRestore(data(), { group: { id: 'new' }, members: [], sessions: [] });
+    const text = restoreSummary(p, { from: 'เก่า', savedOn: 'วันนี้', formatDay: (d) => d });
+    for (const s of ['2 รอบ: 2026-12-08, 2026-12-15', 'สมาชิก 2 คน: ก, ข', 'คนละก๊วน']) assert.ok(text.includes(s), s);
   });
 });

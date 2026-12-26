@@ -2,6 +2,7 @@
 // ไฟล์ = { app, version, sum, data } — sum = SHA-256 ของ data ใช้จับไฟล์ที่ถูกแก้หรือโหลดไม่ครบ
 // data = { createdAt, group, members: [...], rounds: [{ ...รอบ, entries: [...], games: [...] }] } (ทุก doc มี id)
 import { toMillis } from './roster.js';
+import { groupIdOf, inGroup } from './groups.js';
 
 export const BACKUP_VERSION = 1;
 const APP = 'tobgan-backup';
@@ -72,4 +73,74 @@ export function backupStatus(lastBackupAt, now, formatDay) {
   const at = toMillis(lastBackupAt);
   if (!Number.isFinite(at)) return 'ยังไม่เคยสำรอง';
   return `ล่าสุด ${formatDay(at)}${now - at > STALE_MS ? ' · เกิน 30 วันแล้ว' : ''}`;
+}
+
+// ---- นำกลับ ----
+
+const SETTINGS = ['promptpayPhone', 'payVia', 'seasons', 'statsFrom'];
+
+const goodId = (d) => typeof d?.id === 'string' && d.id !== '' && !d.id.includes('/');
+
+/**
+ * หาของที่หายไป — เพิ่มเฉพาะรอบ/สมาชิกที่ไม่มีอยู่ทั้งอัน (ทุกก๊วน) ไม่แตะของที่มีอยู่
+ * รอบที่มีเครื่องหมาย restoring = นำกลับค้างไว้กลางทาง → ทำต่อ
+ * @param {object} data จาก openBackup
+ * @param {{ group:object, members:Array, sessions:Array }} now ก๊วนปลายทาง + ของที่มีอยู่ของทุกก๊วน (สด)
+ */
+export function planRestore(data, { group, members, sessions }) {
+  if (![data.members, data.rounds].every((l) => Array.isArray(l) && l.every(goodId))
+    || !data.rounds.every((r) => [r.entries, r.games].every((l) => Array.isArray(l) && l.every(goodId)))) {
+    throw new Error('ไฟล์ไม่ครบหรือถูกแก้');
+  }
+  const mine = inGroup(group.id);
+  const has = new Set(members.map((m) => m.id));
+  const done = new Set(sessions.filter((s) => !(s.restoring && mine(s))).map((s) => s.id));
+  const newMembers = data.members.filter((m) => !has.has(m.id));
+  const rounds = data.rounds.filter((r) => !done.has(r.id)).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const names = new Set(members.filter(mine).map((m) => m.name));
+  const foreign = data.group?.id !== group.id;
+  return {
+    foreign,
+    members: newMembers,
+    rounds,
+    keptMembers: data.members.length - newMembers.length,
+    keptRounds: data.rounds.length - rounds.length,
+    sameNames: newMembers.map((m) => m.name).filter((n) => names.has(n)),
+    // ก๊วนใหม่ที่ยังว่าง: เติมค่าตั้งที่ยังไม่ได้ใส่ (ซีซัน เบอร์รับเงิน ฯลฯ) — ก๊วนที่มีรอบอยู่แล้วไม่แตะ
+    settings: foreign && rounds.length && !sessions.some((s) => mine(s) && !s.restoring)
+      ? Object.fromEntries(Object.entries(data.group || {})
+        .filter(([k]) => SETTINGS.includes(k) && (group[k] == null || group[k] === '')))
+      : {},
+  };
+}
+
+/** รอบในไฟล์ → สิ่งที่ต้องเขียน: เกมที่กำลังเล่นตอนสำรองไม่เอากลับ; winner แยกออกมาเขียนทีหลัง (rules ห้ามใส่ตอนสร้างเกม) */
+export function roundWrites({ entries, games, id, restoring, ...session }, gid) {
+  const done = games.filter((g) => g.status === 'done');
+  return {
+    session: toGroup(session, gid),
+    entries: entries.map((e) => (e.currentGame ? { ...e, currentGame: null } : e)),
+    games: done.map(({ winner, ...g }) => g),
+    winners: done.filter((g) => g.winner != null).map((g) => ({ id: g.id, winner: g.winner })),
+  };
+}
+
+/** ย้ายไปก๊วนปลายทาง (ข้อมูลเดิมของก๊วนแรกไม่มี groupId — คงไว้แบบเดิม) */
+export const toGroup = (d, gid) => (groupIdOf(d) === gid ? d : { ...d, groupId: gid });
+
+const some = (list, max = 8) => list.slice(0, max).join(', ') + (list.length > max ? ` และอีก ${list.length - max}` : '');
+
+/** ข้อความในกล่องยืนยัน */
+export function restoreSummary(plan, { from, savedOn, formatDay }) {
+  return [
+    `ไฟล์ของก๊วน ${from || '(ไม่มีชื่อ)'} · สำรองเมื่อ ${savedOn}`,
+    plan.foreign ? 'ไฟล์นี้มาจากคนละก๊วน ข้อมูลจะเข้ามาอยู่ในก๊วนที่เปิดอยู่นี้' : null,
+    '',
+    'จะเพิ่มกลับ',
+    plan.rounds.length ? `• ${plan.rounds.length} รอบ: ${some(plan.rounds.map((r) => formatDay(r.date)))}` : null,
+    plan.members.length ? `• สมาชิก ${plan.members.length} คน: ${some(plan.members.map((m) => m.name))}` : null,
+    Object.keys(plan.settings).length ? '• ค่าตั้งก๊วนที่ยังว่าง เช่น เบอร์ PromptPay และซีซัน' : null,
+    plan.keptRounds || plan.keptMembers ? `มีอยู่แล้ว ไม่แตะ: ${plan.keptRounds} รอบ · สมาชิก ${plan.keptMembers} คน` : null,
+    plan.sameNames.length ? `ชื่อซ้ำกับสมาชิกที่มีอยู่: ${some(plan.sameNames)} — จะมีชื่อนี้สองคน` : null,
+  ].filter((x) => x != null).join('\n');
 }
