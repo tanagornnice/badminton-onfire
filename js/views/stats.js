@@ -10,7 +10,7 @@ import { db, collection, getDocs } from '../firebase.js';
 import { afterSignIn, getState, setCurrentGroup, subscribe } from '../state.js';
 import { groupIdOf, inGroup } from '../groups.js';
 import { h, render, toast } from '../dom.js';
-import { watchSession, watchEntries, watchGames } from '../data.js';
+import { watchSession, watchEntries, watchGames, watchMembers } from '../data.js';
 import { playerStats, statsRows, rankLead, sessionsInRange, shuttleUsageLine, fmtDiff, WIN_POINTS, DRAW_POINTS } from '../stats.js';
 import { partnerStats, partnersOf, bestPairs, MIN_PAIR_GAMES } from '../partners.js';
 import { seasonsOf, seasonPeriods, currentSeason, periodText } from '../seasons.js';
@@ -23,6 +23,8 @@ import { badgeImg } from './badges.js';
 import { profileHref } from './avatar.js';
 import { icon } from '../icons.js';
 import { createNightCard } from './night-card.js';
+import { hero, podiumPeople } from './hero.js';
+import { podium } from '../figure.js';
 
 const todayBangkok = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
 
@@ -96,14 +98,14 @@ function addBadges(outlet, rounds, opts) {
   }
 }
 
-/** พื้นเขียวบนสุด: แท็บช่วงเวลา + อันดับของฉัน */
-function band(tabsEl, lead) {
-  return h('div', { class: 'band' },
+/** หัวหน้า: แท็บช่วงเวลา + อันดับของฉัน + 3 อันดับแรกยืนในสนาม (top = ผลจาก podium) */
+function band(tabsEl, lead, top = []) {
+  return hero('stats', h('div', { class: 'band' },
     h('h1', { class: 'sr-only' }, 'สถิติ'),
     tabsEl,
     lead ? h('div', { class: 'rank-lead' },
       lead.big != null ? h('div', { class: 'band-big' }, String(lead.big), h('span', { class: 'band-unit' }, ' แต้ม')) : null,
-      h('div', { class: 'grow' }, h('strong', {}, lead.title), lead.sub ? h('p', {}, lead.sub.replace(/ (\d)/g, '\u00a0$1')) : null)) : null);
+      h('div', { class: 'grow' }, h('strong', {}, lead.title), lead.sub ? h('p', {}, lead.sub.replace(/ (\d)/g, '\u00a0$1')) : null)) : null), podiumPeople(top));
 }
 
 /** แผ่นขาว: สรุปของช่วงนี้ + อันดับทุกคน */
@@ -122,7 +124,7 @@ const footnote = () => h('p', { class: 'muted small' },
 export function statsView(outlet, { range = 'month', gid }) {
   const myId = getMyMemberId(gid);
   setCurrentGroup(gid);
-  const show = (lead, sheet) => render(outlet, band(tabs(range, { gid }), lead), sheet);
+  const show = (lead, sheet, top) => render(outlet, band(tabs(range, { gid }), lead, top), sheet);
   const note = (cls, text) => h('div', { class: 'sheet' }, h('p', { class: cls }, text));
   show(null, note('muted center', 'กำลังโหลด…'));
   let turn = 0;        // ซีซันเปลี่ยนระหว่างโหลด / ออกจากหน้า → ทิ้งผลเก่า
@@ -151,7 +153,8 @@ export function statsView(outlet, { range = 'month', gid }) {
     const sessions = sessionsInRange(all, range, todayBangkok(), period.from, period.to);
     // ใช้รายการรอบที่เพิ่งอ่าน — คิดระหว่างรออ่านเกม ตารางขึ้นแล้วเหรียญตามทันที; โหลดไม่ได้ไม่กระทบตาราง
     const badgeRounds = closedRounds(gid, async () => all).then((r) => r.rounds, (err) => { console.warn('โหลดเหรียญไม่สำเร็จ:', err); return []; });
-    const names = new Map(memSnap.docs.map((d) => [d.id, d.data().name]));
+    const members = new Map(memSnap.docs.map((d) => [d.id, d.data()]));
+    const names = new Map([...members].map(([id, m]) => [id, m.name]));
     const games = (await Promise.all(sessions.map(async (s) => tallyGames(s)
       ?? (await read(s.id, 'sessions', s.id, 'games')).docs.map((d) => ({ id: d.id, ...d.data() }))))).flat();
     if (mine !== turn) return;
@@ -163,7 +166,7 @@ export function statsView(outlet, { range = 'month', gid }) {
     // แท็บเดือนนี้: บอกวันเริ่มนับเฉพาะเดือนที่เริ่มซีซันใหม่ (เดือนถัดไปนับครบเดือนอยู่แล้ว)
     const since = range === 'month' && period.from?.slice(0, 7) === todayBangkok().slice(0, 7) ? ` · นับตั้งแต่ ${thaiDateYear(period.from)}` : '';
     const picker = range === 'all' && periods.length ? seasonPicker(periods, period) : null;
-    show(rankLead(rows, myId), statsSheet(rows, myId, `${sessions.length} รอบ · ${done} เกม · ไม่รวมแขก${since}`, shuttles, pairs, picker));
+    show(rankLead(rows, myId), statsSheet(rows, myId, `${sessions.length} รอบ · ${done} เกม · ไม่รวมแขก${since}`, shuttles, pairs, picker), podium(rows, myId, members));
     badgeRounds.then((rounds) => { if (mine === turn) addBadges(outlet, rounds, { seasons: groupSeasons(gid), today: todayBangkok() }); });
     if (picker && picked) outlet.querySelector('.season-pick select')?.focus({ preventScroll: true });
   }
@@ -195,6 +198,8 @@ export function sessionStatsView(outlet, { sid }) {
   let session;
   let entries = [];
   let games = [];
+  let members = new Map();   // ใช้แค่เลือกตัวหญิง/ชายบนหัวหน้า — โหลดไม่ได้ก็ใช้ตัวมาตรฐาน
+  let stopMembers = null;
   const night = createNightCard(() => ({ session, entries, games }));
 
   function draw() {
@@ -209,7 +214,7 @@ export function sessionStatsView(outlet, { sid }) {
     const sheet = statsSheet(rows, myId, `${session.venue} · ${done} เกม`, shuttles);
     const card = night.view();
     if (card) sheet.append(card);
-    render(outlet, band(tabs('session', { sid, gid }), rankLead(rows, myId)), sheet);
+    render(outlet, band(tabs('session', { sid, gid }), rankLead(rows, myId), podium(rows, myId, members)), sheet);
     for (const d of outlet.querySelectorAll('.srow')) d.open = opened.has(d.dataset.id);
   }
   draw();
@@ -219,12 +224,16 @@ export function sessionStatsView(outlet, { sid }) {
     const stops = [
       watchSession(sid, (s) => {
         session = s;
-        if (s) { gid = groupIdOf(s); myId = getMyMemberId(gid); setCurrentGroup(gid); }
+        if (s) {
+          gid = groupIdOf(s); myId = getMyMemberId(gid); setCurrentGroup(gid);
+          stopMembers ??= watchMembers(gid, (list) => { members = new Map(list.map((m) => [m.id, m])); draw(); },
+            (err) => console.warn('โหลดตัวในสนามไม่สำเร็จ:', err));
+        }
         draw();
       }, onError),
       watchEntries(sid, (list) => { entries = list; draw(); }, onError),
       watchGames(sid, (list) => { games = list; night.reset(); draw(); }, onError),
     ];
-    return () => stops.forEach((s) => s());
+    return () => { stops.forEach((s) => s()); stopMembers?.(); };
   });
 }

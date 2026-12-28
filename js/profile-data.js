@@ -1,5 +1,5 @@
 // อ่าน / บันทึก / ล้างโปรไฟล์สมาชิก (members/{id}.profile + memberPhotos/{id})
-import { db, doc, getDoc, onSnapshot, writeBatch, deleteField, serverTimestamp } from './firebase.js';
+import { db, doc, getDoc, updateDoc, onSnapshot, writeBatch, deleteField, serverTimestamp } from './firebase.js';
 
 const memberRef = (mid) => doc(db, 'members', mid);
 const photoRef = (mid) => doc(db, 'memberPhotos', mid);
@@ -27,6 +27,9 @@ export function saveProfile(mid, { bio, hand, spot }, photo) {
   if (photo.remove) batch.delete(photoRef(mid));
   return batch.commit();
 }
+
+/** ตัวในสนาม (ค่าจาก FIGURES ใน js/figure.js) */
+export const saveFigure = (mid, figure) => updateDoc(memberRef(mid), { figure });
 
 /** admin: ลบรูปและข้อมูลที่สมาชิกใส่ไว้ทั้งหมด */
 export function clearProfile(mid) {

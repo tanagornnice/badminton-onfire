@@ -952,6 +952,27 @@ describe('โปรไฟล์สมาชิก (2026-12-15)', () => {
     delete missing.hand;
     await assertFails(updateDoc(doc(anon(), 'members/mL'), { profile: missing }));
   });
+  it('ตัวในสนาม: เจ้าของชื่อเลือกหญิง/ชายได้ และการบันทึกโปรไฟล์แบบเดิมยังได้', async () => {
+    await assertSucceeds(updateDoc(doc(anon(), 'members/mL'), { figure: 'f' }));
+    await assertSucceeds(updateDoc(doc(anon(), 'members/mL'), { figure: 'm' }));
+    await assertSucceeds(updateDoc(doc(anon(), 'members/mL'), { profile: profile() }));
+    assert.equal((await getDoc(doc(anon(), 'members/mL'))).data().figure, 'm');
+  });
+  it('ตัวในสนาม: ค่าอื่น / พ่วง field อื่น / ลบ / คนที่ไม่ใช่เจ้าของชื่อ ไม่ได้', async () => {
+    const { deleteField } = await import('firebase/firestore');
+    await updateDoc(doc(anon(), 'members/mL'), { figure: 'f' });
+    for (const bad of [{ figure: 'x' }, { figure: '' }, { figure: 1 }, { figure: null }, { figure: deleteField() }, { figure: 'm', level: 3 }, { figure: 'm', profile: profile() }]) {
+      await assertFails(updateDoc(doc(anon(), 'members/mL'), bad));
+    }
+    const other = testEnv.authenticatedContext('anon2').firestore();
+    await assertFails(updateDoc(doc(other, 'members/mL'), { figure: 'm' }));
+    await assertFails(updateDoc(doc(noAuth(), 'members/mL'), { figure: 'm' }));
+    for (const id of ['m1', 'mOff']) await assertFails(updateDoc(doc(anon(), `members/${id}`), { figure: 'm' }));
+  });
+  it('ตัวในสนาม: admin ของก๊วนตั้งแทนคนที่ไม่ได้ผูก LINE ได้ / admin ก๊วนอื่นไม่ได้', async () => {
+    await assertSucceeds(updateDoc(doc(coadmin(), 'members/m1'), { figure: 'f' }));
+    await assertFails(updateDoc(doc(testEnv.authenticatedContext('coB').firestore(), 'members/m1'), { figure: 'm' }));
+  });
   it('memberPhotos: เฉพาะชื่อที่ผูกแล้ว และไม่เกินขนาด', async () => {
     const ref = (db, id = 'mL') => doc(db, 'memberPhotos', id);
     await assertSucceeds(setDoc(ref(anon()), photo(PHOTO)));

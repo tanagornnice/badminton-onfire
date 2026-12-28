@@ -16,7 +16,8 @@ import { icon } from '../icons.js';
 import { h, render, toast, attempt } from '../dom.js';
 import { LEVELS, NAME_MAX, validateMemberName, validateUid } from '../validate.js';
 import { askConfirm, askText } from '../dialogs.js';
-import { clearProfile } from '../profile-data.js';
+import { clearProfile, saveFigure } from '../profile-data.js';
+import { FIGURES, hasFigure } from '../figure.js';
 
 
 function levelSelect(value, props = {}) {
@@ -127,6 +128,13 @@ function membersPage(outlet, gid, group) {
                 () => updateDoc(doc(db, 'members', m.id), { level: Number(e.target.value) }),
                 `${m.name}: ระดับ ${LEVELS[e.target.value]}`),
             }),
+            h('select', {
+              class: 'compact',
+              'aria-label': `ตัวในสนามของ ${m.name}`,
+              onchange: (e) => attempt(() => saveFigure(m.id, e.target.value), `${m.name}: ตัว${FIGURES[e.target.value]}`),
+            },
+              hasFigure(m) ? null : h('option', { value: '', disabled: true, selected: true }, 'เลือกตัวในสนาม'),
+              Object.entries(FIGURES).map(([v, label]) => h('option', { value: v, selected: v === m.figure }, `ตัว${label}`))),
             h('button', { class: 'btn small secondary', type: 'button', onclick: () => rename(m) }, 'แก้ชื่อ'),
             h('button', {
               class: `btn small ${m.active ? 'danger' : 'secondary'}`,
@@ -157,7 +165,7 @@ function membersPage(outlet, gid, group) {
         h('label', { class: 'field' }, h('span', {}, 'ระดับมือ'), newLevel),
         addBtn),
       h('h2', {}, 'รายชื่อสมาชิก'),
-      h('p', { class: 'muted small', style: 'margin:0' }, 'แตะชื่อเพื่อแก้ชื่อ ระดับมือ หรือปิดใช้งาน'),
+      h('p', { class: 'muted small', style: 'margin:0' }, 'แตะชื่อเพื่อแก้ชื่อ ระดับมือ ตัวหญิง/ชายในสนาม หรือปิดใช้งาน'),
       listEl,
       h('p', { class: 'muted small' },
         'ปิดใช้งาน = ลงชื่อเองไม่ได้ แต่ข้อมูลเดิมยังอยู่ (ไม่มีปุ่มลบ เพื่อไม่ให้ประวัติรอบเก่าเสีย)'),

@@ -66,6 +66,7 @@
   --shade-hi: rgba(4, 28, 19, 0.84);   /* เงาทับภาพให้อ่านตัวหนังสือออก */
   --shade-mid: rgba(4, 28, 19, 0.62);
   --shade-off: rgba(4, 28, 19, 0);
+  --shade-seg: rgba(4, 40, 24, 0.82);
   --shade-text: rgba(0, 20, 10, 0.75);
   --shadow-dialog: rgba(8, 40, 20, 0.3);
   --shadow-toast: rgba(0, 0, 0, 0.35);
@@ -436,6 +437,20 @@ body:has(.hero) main { order: 2; margin-top: calc(-1 * var(--topbar-h)); border-
 .hero ~ .sheet, div:has(> .hero) ~ .sheet { position: relative; }   /* มุมมนของแผ่นขาวทับภาพ */
 .hero-home { --hero-h: 172px; }
 .hero-bill { --hero-h: 202px; }
+.hero-stats { --hero-h: 274px; --shade-w: 11rem; --shade-end: 17rem; }
+.hero-me { --hero-h: 198px; --shade-w: 11rem; --shade-end: 17rem; }
+.hero-pic svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hero-pic .hero-marks { z-index: 1; }
+.hero-wide { display: none; }
+.hero-place circle { fill: var(--on-dark); }
+.hero-place text { fill: var(--court-ink); font-weight: 800; }
+.hero-place.me circle { fill: var(--me); }
+.hero-place.me text { fill: var(--me-ink); }
+.band.hero-on .seg { background: var(--shade-seg); text-shadow: none; }
+.hero .rank-lead { display: block; max-width: 12rem; }
+.hero .rank-lead strong { margin-top: 2px; font-size: 1.05rem; }
+.hero .profile-head { flex-direction: column; align-items: flex-start; gap: 8px; max-width: max(62%, 15rem); }
+.hero .avatar.lg { width: 64px; height: 64px; font-size: 1.7rem; text-shadow: none; }
 html:has(.hero-on), body:has(.hero-on) { background: var(--night); }   /* ขอบสองข้างบน iPad */
 .hero-on { background: var(--night); text-shadow: 0 1px 8px var(--shade-text); }
 .hero-on .band-sub { color: var(--on-dark); }
@@ -447,7 +462,7 @@ body:has(.hero-on) .topbar .btn { text-shadow: none; }
 .hero-bill .hero-pic { background-size: cover; background-position: 0 100%; }
 .hero-pic::after {
   content: ""; position: absolute; inset: 0;
-  background: linear-gradient(var(--shade-hi), var(--shade-off) calc(var(--topbar-h) + 8px)), linear-gradient(90deg, var(--shade-hi), var(--shade-mid) max(38%, 13rem), var(--shade-off) max(66%, 20rem));
+  background: linear-gradient(var(--shade-hi), var(--shade-off) calc(var(--topbar-h) + 8px)), linear-gradient(90deg, var(--shade-hi), var(--shade-mid) max(38%, var(--shade-w, 13rem)), var(--shade-off) max(66%, var(--shade-end, 20rem)));
 }
 /* หน้าจัดคิว: คอร์ทว่าง + คู่ที่เสนอ */
 .court-free + .court-free { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--on-court); }
@@ -618,6 +633,7 @@ button.seg-item { border: 0; background: none; font: inherit; cursor: pointer; }
 .my-stats { margin: 18px 0 4px; }
 .my-stats h2 { margin: 0 0 8px; }
 .my-stats > p { margin: 8px 0 0; }
+.figure-pick .seg { margin: 0; }
 .my-nums { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; }
 .my-nums > div { display: flex; flex-direction: column-reverse; }
 .my-nums dt { font-size: 0.875rem; color: var(--muted); }
@@ -726,6 +742,11 @@ a.owed-row .ico { color: var(--muted); }
   .topbar, main { max-width: 760px; }
   .hero { --hero-h: 236px; }
   .hero-home { --hero-h: 172px; }
+  .hero-stats { --hero-h: 286px; }
+  .hero-stats .seg { max-width: 380px; }
+  .hero .rank-lead { max-width: 330px; }
+  .hero-phone { display: none; }
+  .hero-wide { display: block; }
   .hero-sign .hero-pic, .hero-home .hero-pic { background-size: cover; background-position: 0 78%; }
   .mebar { padding-left: max(16px, calc(50% - 364px)); padding-right: max(16px, calc(50% - 364px)); }
 }

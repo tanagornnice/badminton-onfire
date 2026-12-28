@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { ART, artUrl, createArt } from '../js/art.js';
 import { HEROES } from '../js/views/hero.js';
+import { FIGURES, meArt, podiumArt } from '../js/figure.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const sw = readFileSync(ROOT + 'sw.js', 'utf8');
@@ -15,6 +16,24 @@ const sw = readFileSync(ROOT + 'sw.js', 'utf8');
 const PRINTS = {
   'bench.webp': '0ebbf65485a2',
   'low.webp': 'ce77b154ee01',
+  'me-f-o.webp': 'dd6f1fd88cc4',
+  'me-f-w.webp': '9a1cba87be6a',
+  'me-m-o.webp': 'f712eab8d17d',
+  'me-m-w.webp': '63a215ca0b90',
+  'me.webp': 'fa7c0f54d543',
+  'pod-1-f-o.webp': '420431ee2037',
+  'pod-1-f-w.webp': 'e0820bcc363e',
+  'pod-1-m-o.webp': '2f48368cda98',
+  'pod-1-m-w.webp': '1576e421f1cf',
+  'pod-2-f-o.webp': 'd3822a56ac56',
+  'pod-2-f-w.webp': '8a8552f06680',
+  'pod-2-m-o.webp': '0805fa29de19',
+  'pod-2-m-w.webp': '0b137dcd058d',
+  'pod-3-f-n.webp': 'f1d846a1c99d',
+  'pod-3-f-o.webp': '4689f8fa939e',
+  'pod-3-m-n.webp': 'a9f055740712',
+  'pod-3-m-o.webp': '2c3e5b0a3e97',
+  'pod.webp': 'c8ec6be1d5ca',
 };
 
 describe('ไฟล์ภาพ', () => {
@@ -24,8 +43,15 @@ describe('ไฟล์ภาพ', () => {
     assert.deepEqual(now, PRINTS);
   });
   it('ภาพหัวหน้าทุกหน้ามีไฟล์จริง', () => {
-    assert.deepEqual(Object.keys(HEROES), ['sign', 'home', 'bill']);
+    assert.deepEqual(Object.keys(HEROES), ['sign', 'home', 'bill', 'stats', 'me']);
     for (const name of Object.values(HEROES)) assert.ok(`${name}.webp` in PRINTS, name);
+  });
+});
+
+describe('ภาพคน', () => {
+  it('มีครบทุกแบบที่โค้ดเรียกได้', () => {
+    const all = Object.keys(FIGURES).flatMap((figure) => [true, false].flatMap((me) => [meArt(figure, me), ...[1, 2, 3].map((place) => podiumArt({ place, figure, me }))]));
+    assert.deepEqual(all.filter((n) => !(`${n}.webp` in PRINTS)), []);
   });
 });
 

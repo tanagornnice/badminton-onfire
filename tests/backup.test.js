@@ -11,7 +11,7 @@ const NOW = Date.UTC(2026, 11, 22);
 const input = () => ({
   now: NOW,
   group: { id: 'main', groupName: 'ก๊วนทดสอบ', promptpayPhone: '0800000000', createdBy: 'uid1', lastBackupAt: ts(1) },
-  members: [{ id: 'm1', name: 'ผู้เล่น1', level: 2, lineKey: 'k'.repeat(64), uids: ['uid1'], profile: { bio: 'x', updatedAt: ts(5, 123456789) } }],
+  members: [{ id: 'm1', name: 'ผู้เล่น1', level: 2, figure: 'f', lineKey: 'k'.repeat(64), uids: ['uid1'], profile: { bio: 'x', updatedAt: ts(5, 123456789) } }],
   rounds: [{
     id: 's1', date: '2026-12-15', courts: [{ id: 1, active: true }], shuttleLast: { by: 'uid1' }, createdBy: 'uid1', perHead: 112.5,
     entries: [{ id: 'm1', name: 'ผู้เล่น1', paid: true, arrivedAt: ts(9), waitSince: null }],
@@ -29,6 +29,7 @@ describe('ไฟล์สำรอง', () => {
     assert.deepEqual(unpack(round.entries[0], ts), { id: 'm1', name: 'ผู้เล่น1', paid: true, arrivedAt: ts(9), waitSince: null });
     assert.deepEqual(unpack(data.members[0].profile, ts).updatedAt, ts(5, 123456789));
     assert.equal(round.games[0].scoreA, 21);
+    assert.equal(data.members[0].figure, 'f');
   });
   it('ไม่มีกุญแจ LINE รหัสเครื่อง หรือรหัสบัญชีในไฟล์', async () => {
     const text = await buildBackup(input());

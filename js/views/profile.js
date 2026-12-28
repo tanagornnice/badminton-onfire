@@ -11,7 +11,7 @@ import { LEVELS, LEVEL_NAMES } from '../validate.js';
 import { getMyMemberId } from '../me.js';
 import { liffEnabled, initLiff } from '../liff.js';
 import { BIO_MAX, HANDS, SPOTS, profileLine, validateProfile, canEditProfile } from '../profile.js';
-import { watchMember, loadLargePhoto, saveProfile } from '../profile-data.js';
+import { watchMember, loadLargePhoto, saveProfile, saveFigure } from '../profile-data.js';
 import { deviceStep } from '../device.js';
 import { claimDevice } from '../device-data.js';
 import { readPhoto } from '../photo.js';
@@ -22,6 +22,8 @@ import { avatar } from './avatar.js';
 import { partnerLines } from './stats.js';
 import { badgesView } from './badges.js';
 import { linkRow } from './page.js';
+import { hero } from './hero.js';
+import { FIGURES, figureOf, hasFigure, meArt } from '../figure.js';
 import { icon } from '../icons.js';
 
 const todayBangkok = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
@@ -85,6 +87,7 @@ export function profileView(outlet, { mid, mine = false, account = null }) {
   let largeFor = null;   // รูปเล็กที่รูปใหญ่ชุดนี้คู่กัน (เปลี่ยนรูป → โหลดใหม่)
   let editing = false;   // เปิดฟอร์มอยู่ → ห้ามวาดทับ (ข้อความที่พิมพ์จะหาย)
   let opening = false;
+  let picking = false;   // กำลังบันทึกตัวในสนาม
   let gone = false;
   const statsEl = h('section', { class: 'my-stats', hidden: true });
   const badgesEl = h('section', { class: 'my-stats', hidden: true });
@@ -147,18 +150,19 @@ export function profileView(outlet, { mid, mine = false, account = null }) {
     const canEdit = canEditProfile({ usesLine: liffEnabled(), myId: getMyMemberId(gid), member });
     const locked = own && !canEdit && liffEnabled() && member.active;   // ชื่อนี้ยังไม่ผูกกับ LINE
     render(el,
-      h('div', { class: 'band' }, back(),
+      hero('me', h('div', { class: 'band' }, back(),
         h('div', { class: 'profile-head' },
           avatar({ name: member.name, photo: large || p?.photo }, { size: 'lg' }),
           h('div', { class: 'grow' },
             h('h1', { class: 'band-mid' }, member.name),
-            h('p', {}, `ระดับ ${LEVELS[member.level] || '-'} · ${LEVEL_NAMES[member.level] || '-'}`)))),
+            h('p', {}, `ระดับ ${LEVELS[member.level] || '-'} · ${LEVEL_NAMES[member.level] || '-'}`)))), [{ art: meArt(figureOf(member), own) }]),
       h('div', { class: 'sheet' },
         p?.bio ? h('p', { class: 'profile-bio' }, p.bio) : null,
         line ? h('p', { class: 'muted', style: 'margin:0' }, line) : null,
         locked ? h('p', { class: 'muted', style: 'margin:0' }, 'อยากใส่รูปและแนะนำตัว? เข้าสู่ระบบ LINE ที่หน้าลงชื่อก่อน')
           : !p?.bio && !line ? h('p', { class: 'muted', style: 'margin:0' }, canEdit ? 'ใส่รูปและแนะนำตัวให้เพื่อนในก๊วนรู้จัก' : 'ยังไม่ได้แนะนำตัว') : null,
         canEdit ? h('button', { class: 'btn block profile-edit', type: 'button', disabled: opening, onclick: openForm }, [icon('edit'), 'แก้โปรไฟล์']) : null,
+        own ? figurePick(canEdit) : null,
         statsEl,
         badgesEl,
         h('ul', { class: 'list link-list' },
@@ -167,25 +171,54 @@ export function profileView(outlet, { mid, mine = false, account = null }) {
         account));
   }
 
-  /** ชื่อที่เครื่องจำไว้อาจไม่ใช่บัญชี LINE ที่เข้าอยู่ → เช็คกับ lineKey ก่อนเปิดฟอร์ม */
+  /** เลือกตัวหญิง/ชายของฉัน — คนที่ยังไม่ผูก LINE ให้แอดมินตั้งแทน */
+  function figurePick(canEdit) {
+    const now = hasFigure(member) ? member.figure : null;
+    return h('section', { class: 'my-stats figure-pick' },
+      h('h2', { id: 'figure-title' }, 'ตัวของฉันในสนาม'),
+      canEdit ? h('div', { class: 'seg', role: 'group', 'aria-labelledby': 'figure-title', 'aria-busy': picking ? 'true' : null },
+        Object.entries(FIGURES).map(([v, label]) => h('button', {
+          class: `seg-item${v === now ? ' on' : ''}`, type: 'button', 'aria-pressed': String(v === now), onclick: () => pickFigure(v),
+        }, label))) : null,
+      h('p', { class: 'muted small' }, !canEdit ? `${now ? `ตอนนี้ใช้ตัว${FIGURES[now]}` : 'ยังไม่ได้เลือก ตอนนี้ใช้ตัวมาตรฐาน'} · อยากเปลี่ยน บอกแอดมินให้ตั้งให้ได้`
+        : now ? 'เพื่อนในก๊วนเห็นตัวนี้ เปลี่ยนเมื่อไรก็ได้' : 'ยังไม่ได้เลือก ตอนนี้ใช้ตัวมาตรฐาน'));
+  }
+
+  async function pickFigure(v) {
+    if (picking || member?.figure === v) return;
+    picking = true; draw();
+    if (deviceStep(member, getState().user?.uid) === 'ok' || await provenOwner()) {
+      const write = attempt(() => saveFigure(mid, v), 'เปลี่ยนตัวในสนามแล้ว');
+      const ok = await Promise.race([write, new Promise((r) => setTimeout(r, SAVE_WAIT_MS, 'queued'))]);
+      if (ok === 'queued' && !gone) toast('เน็ตช้าหรือหลุด จะบันทึกให้เมื่อต่อเน็ตได้');
+    }
+    picking = false; draw();
+  }
+
   async function openForm() {
     if (opening) return;
     opening = true; draw();
-    let line = null;
-    const ok = await attempt(async () => { line = await initLiff(); });
+    const ok = await provenOwner();
     opening = false;
     if (gone) return;
     draw();
     if (!ok) return;
+    editing = true;
+    drawForm();
+  }
+
+  /** ชื่อที่เครื่องจำไว้อาจไม่ใช่บัญชี LINE ที่เข้าอยู่ → เช็คกับ lineKey ก่อนแก้; ไม่ผ่าน = บอกเหตุผลแล้วคืนค่าว่าง */
+  async function provenOwner() {
+    let line = null;
+    const ok = await attempt(async () => { line = await initLiff(); });
+    if (gone || !ok) return false;
     if (line?.pair) return toast('เชื่อมกับ LINE ที่หน้าลงชื่อก่อน', 'error');
     if (line?.redirecting) return toast('กำลังไปหน้าเข้าสู่ระบบ LINE…');
     if (!line || !member?.lineKey || line.lineKey !== member.lineKey) return toast('บัญชี LINE นี้ไม่ได้ผูกกับชื่อนี้', 'error');
     const uid = getState().user?.uid;
     const step = deviceStep(member, uid);
     if (step === 'ask') return toast('เครื่องนี้ยังไม่ได้รับอนุญาตให้ใช้ชื่อนี้ — ขออนุญาตที่หน้าลงชื่อก่อน', 'error');
-    if (step === 'claim' && !(await attempt(() => claimDevice(member.id, uid)))) return;
-    editing = true;
-    drawForm();
+    return step === 'ok' || attempt(() => claimDevice(member.id, uid));
   }
 
   function drawForm() {

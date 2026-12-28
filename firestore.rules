@@ -133,12 +133,17 @@ service cloud.firestore {
       // ย้ายสมาชิกข้ามก๊วนได้เฉพาะ owner
       allow update: if (isGroupAdmin(groupOfData(resource.data))
         && (groupOfData(request.resource.data) == groupOfData(resource.data) || isOwner()))
-        || bindLine() || claimDevice() || addDevice() || editProfile();
+        || bindLine() || claimDevice() || addDevice() || editProfile() || pickFigure();
       allow delete: if isGroupAdmin(groupOfData(resource.data));
 
       function editProfile() {
         return canEditProfile(resource.data) && changedOnly(['profile'])
           && 'profile' in request.resource.data && profileOk(request.resource.data.profile);
+      }
+      // ตัวในสนาม หญิง/ชาย (ค่าต้องตรงกับ js/figure.js) — แยกจาก profile เพราะแอปรุ่นเก่าบันทึก profile ทับทั้งก้อน
+      function pickFigure() {
+        return canEditProfile(resource.data) && changedOnly(['figure'])
+          && request.resource.data.get('figure', '') in ['f', 'm'];
       }
       function profileOk(p) {
         return p is map
