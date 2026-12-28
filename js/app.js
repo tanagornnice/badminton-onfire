@@ -161,7 +161,7 @@ setNotFound((outlet) => {
 });
 
 startFolds();
-trackBars(tabbar, document.getElementById('app'));
+trackBars(tabbar, document.getElementById('app'), document.querySelector('.topbar'));
 startAppState();
 startOffline(document.getElementById('net-badge'));
 const pairId = pairIdFrom(location.search);   // เปิดใน LINE เพื่อเชื่อมแอปหน้าโฮม → หน้ายืนยันหน้าเดียว ไม่ใช้ router

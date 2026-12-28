@@ -12,6 +12,7 @@ import { getMyMemberId } from '../me.js';
 import { pickLive, dayTag } from '../rounds.js';
 import { sessionLines } from './roster.js';
 import { pageBand, linkRow } from './page.js';
+import { hero } from './hero.js';
 
 const loading = () => h('p', { class: 'muted center' }, 'กำลังโหลด…');
 
@@ -82,7 +83,7 @@ export function groupHomeView(outlet, { gid }) {
         }
         const mine = new Map();
         const draw = () => render(outlet,
-          pageBand(null, 'รอบที่เปิดลงชื่อ'),
+          hero('home', pageBand(null, 'รอบที่เปิดลงชื่อ')),
           h('div', { class: 'sheet' },
             sessions.length
               ? h('ul', { class: 'list link-list' }, roundRows(sessions, mine))

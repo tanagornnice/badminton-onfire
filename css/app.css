@@ -62,11 +62,17 @@
   --star: #f2b705;            /* ดาวเหรียญที่ได้แล้ว */
   --star-line: #7a5600;
   --scrim: rgba(8, 32, 18, 0.5);
+  --night: #0b2a1e;           /* พื้นใต้ภาพสนาม */
+  --shade-hi: rgba(4, 28, 19, 0.84);   /* เงาทับภาพให้อ่านตัวหนังสือออก */
+  --shade-mid: rgba(4, 28, 19, 0.62);
+  --shade-off: rgba(4, 28, 19, 0);
+  --shade-text: rgba(0, 20, 10, 0.75);
   --shadow-dialog: rgba(8, 40, 20, 0.3);
   --shadow-toast: rgba(0, 0, 0, 0.35);
   --radius: 18px;
   --radius-sm: 12px;
   /* ความสูงแถบล่าง — js/bars.js แก้ตามจริงเมื่อตัวหนังสือใหญ่ขึ้น */
+  --topbar-h: calc(64px + env(safe-area-inset-top));
   --tabbar-h: calc(70px + env(safe-area-inset-bottom));
   --mebar-h: 68px;
   font-size: 16px;
@@ -420,6 +426,29 @@ a.back:active { background: var(--court-soft); }
 .band .btn.line { background: transparent; border: 2px solid var(--on-dark); color: var(--on-dark); padding: 4px 10px; }
 .band .btn.line:hover { background: var(--court-deep); border-color: var(--on-dark); }
 .band-nav { margin-bottom: 6px; }
+
+/* ---------- ภาพสนามหลังหัวหน้า (js/views/hero.js) ----------
+   ภาพกินขึ้นไปใต้หัวจอ: ดึงแผ่นหน้าขึ้นไปซ้อนใต้ .topbar ส่วนแถบออฟไลน์/รอบเก่าอยู่เหนือภาพ
+   ภาพยังไม่มา = พื้นเขียวเดิม ความสูงเท่ากัน */
+body:has(.hero) .topbar { order: 1; position: relative; z-index: 2; }
+body:has(.hero) main { order: 2; margin-top: calc(-1 * var(--topbar-h)); border-radius: 0; }
+.hero { position: relative; isolation: isolate; overflow: hidden; min-height: calc(var(--topbar-h) + var(--hero-h, 216px)); padding-top: calc(var(--topbar-h) + 4px); box-shadow: none; }
+.hero ~ .sheet, div:has(> .hero) ~ .sheet { position: relative; }   /* มุมมนของแผ่นขาวทับภาพ */
+.hero-home { --hero-h: 172px; }
+.hero-bill { --hero-h: 202px; }
+html:has(.hero-on), body:has(.hero-on) { background: var(--night); }   /* ขอบสองข้างบน iPad */
+.hero-on { background: var(--night); text-shadow: 0 1px 8px var(--shade-text); }
+.hero-on .band-sub { color: var(--on-dark); }
+body:has(.hero-on) .topbar { text-shadow: 0 1px 6px var(--shade-text); }
+body:has(.hero-on) .topbar .subline { color: var(--on-dark); }
+body:has(.hero-on) .topbar .btn { text-shadow: none; }
+.hero-pic { position: absolute; inset: 0; z-index: -1; background: 46% 0 / auto 100% no-repeat; }
+.hero-home .hero-pic { background-size: auto 128%; background-position: 46% 100%; }
+.hero-bill .hero-pic { background-size: cover; background-position: 0 100%; }
+.hero-pic::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(var(--shade-hi), var(--shade-off) calc(var(--topbar-h) + 8px)), linear-gradient(90deg, var(--shade-hi), var(--shade-mid) max(38%, 13rem), var(--shade-off) max(66%, 20rem));
+}
 /* หน้าจัดคิว: คอร์ทว่าง + คู่ที่เสนอ */
 .court-free + .court-free { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--on-court); }
 .court-free h2 { margin: 0; font-size: 1.35rem; color: inherit; }
@@ -695,6 +724,9 @@ a.owed-row .ico { color: var(--muted); }
 /* ---------- iPad ---------- */
 @media (min-width: 700px) {
   .topbar, main { max-width: 760px; }
+  .hero { --hero-h: 236px; }
+  .hero-home { --hero-h: 172px; }
+  .hero-sign .hero-pic, .hero-home .hero-pic { background-size: cover; background-position: 0 78%; }
   .mebar { padding-left: max(16px, calc(50% - 364px)); padding-right: max(16px, calc(50% - 364px)); }
 }
 @media (min-width: 1000px) {

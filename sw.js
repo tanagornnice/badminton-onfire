@@ -5,8 +5,11 @@
 // แก้ไฟล์แอปแล้วต้องรัน npm run stamp ให้ BUILD เปลี่ยน ไม่งั้นผู้ใช้ไม่ได้ของใหม่ (tests/sw.test.js เช็คให้)
 // localhost (ตอนพัฒนา) + ไฟล์ที่ไม่มีในสำเนา → network-first ตามเดิม
 // เพิ่มไฟล์ใหม่ในแอป → ต้องเพิ่มใน SHELL ด้วย (tests/sw.test.js เช็คให้)
-const BUILD = '75b30490a7e4';
-const CACHE = `badminton-shell-v62-${BUILD}`;
+const BUILD = '4924550e5979';
+const CACHE = `badminton-shell-v63-${BUILD}`;
+// ภาพประกอบเก็บแยก: โหลดเฉพาะที่เปิดดู และไม่โหลดซ้ำเมื่อปล่อยเวอร์ชันใหม่ (เลขชุดต้องตรงกับ ART ใน js/art.js)
+const ART_SET = 1;
+const ART_CACHE = `tobgan-art-${ART_SET}`;
 const DEV = ['localhost', '127.0.0.1'].includes(self.location.hostname);
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const NETWORK_TIMEOUT_MS = 6000;
@@ -92,6 +95,7 @@ const SHELL = [
   'js/story-data.js',
   'js/tally.js',
   'js/tally-data.js',
+  'js/art.js',
   'js/backup.js',
   'js/backup-data.js',
   'js/achievements.js',
@@ -140,6 +144,7 @@ const SHELL = [
   'js/views/bill.js',
   'js/views/court.js',
   'js/views/guard.js',
+  'js/views/hero.js',
   'js/views/home.js',
   'js/views/queue.js',
   'js/views/mebar.js',
@@ -199,7 +204,7 @@ async function fingerprint(files) {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('badminton-shell-') && k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => (k.startsWith('badminton-shell-') && k !== CACHE) || (k.startsWith('tobgan-art-') && k !== ART_CACHE)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -213,8 +218,21 @@ self.addEventListener('fetch', (event) => {
   if (!isShell(url)) return; // Firestore / Auth / อื่น ๆ → ปล่อยผ่านตามปกติ
   // หน้าอื่นในโดเมน (เช่น docs/) ไม่ใช่ตัวแอป → ปล่อยผ่าน ห้ามเก็บทับ index.html
   if (req.mode === 'navigate' && !HOME.includes(url.pathname)) return;
+  if (url.pathname.startsWith(ART_PATH)) return event.respondWith(artFirst(req));
   event.respondWith(DEV ? networkFirst(req) : cacheFirst(req));
 });
+
+const ART_PATH = new URL('img/court/', self.location.href).pathname;
+
+/** ภาพไม่เคยถูกแก้ทับชื่อเดิม → มีในเครื่องแล้วไม่ต้องถามเน็ตอีก */
+async function artFirst(req) {
+  const cache = await caches.open(ART_CACHE);
+  const hit = await cache.match(req);
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res.status === 200) await cache.put(req, res.clone()).catch(() => {});   // ที่เก็บเต็ม = ใช้ภาพได้แต่ไม่จำ
+  return res;
+}
 
 const HOME = ['./', 'index.html'].map((u) => new URL(u, self.location.href).pathname);
 

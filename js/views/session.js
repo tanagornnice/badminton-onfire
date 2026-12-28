@@ -33,6 +33,7 @@ import { icon } from '../icons.js';
 import { createBarMotion, createNumberMotion, createRowMotion, calm } from '../motion.js';
 import { welcomeView } from './welcome.js';
 import { copyAnnouncementButton, shareAnnouncementButton } from './announce.js';
+import { hero } from './hero.js';
 
 export function sessionView(outlet, { sid }) {
   let session;           // undefined = กำลังโหลด, null = ไม่พบ
@@ -413,11 +414,11 @@ export function sessionView(outlet, { sid }) {
     const { big, text } = rosterLead(session, entriesReady ? entries : null);
     const [count, seats] = big.split('/');
     const countEl = h('span', {}, count);
-    render(headerEl, h('div', { class: 'band' },
+    render(headerEl, hero('sign', h('div', { class: 'band' },
       h('h1', { class: 'sr-only' }, 'ลงชื่อ'),
       h('div', { class: 'band-big' }, countEl, `/${seats}`),
       h('p', {}, text),
-      h('p', { class: 'band-sub' }, `${session.venue} · ${courtCount(session).text}`)));
+      h('p', { class: 'band-sub' }, `${session.venue} · ${courtCount(session).text}`))));
     countMotion(countEl, entriesReady ? Number(count) : null);
   }
   function drawBar() {

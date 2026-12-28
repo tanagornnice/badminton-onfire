@@ -28,6 +28,7 @@ import { bestGuessLine } from '../guesses.js';
 import { loadMyOwed } from '../owed-data.js';
 import { askConfirm, askOwing } from '../dialogs.js';
 import { foldRow } from './page.js';
+import { hero } from './hero.js';
 
 /** ลิงก์หน้า bill (ตัด query string เช่น ?prod) */
 export const billUrl = (sid) => `${location.origin}${location.pathname}#/s/${sid}/bill`;
@@ -243,8 +244,8 @@ export function billView(outlet, { sid }) {
     }
     if (session.status !== 'closed' || session.perHead == null) {
       return render(el,
-        h('div', { class: 'band' }, h('h1', { class: 'sr-only' }, 'จ่ายเงิน'),
-          h('div', { class: 'band-mid' }, 'ยังไม่มียอด'), h('p', {}, 'แอดมินจะสรุปยอดหลังเล่นเสร็จ')),
+        hero('bill', h('div', { class: 'band' }, h('h1', { class: 'sr-only' }, 'จ่ายเงิน'),
+          h('div', { class: 'band-mid' }, 'ยังไม่มียอด'), h('p', {}, 'แอดมินจะสรุปยอดหลังเล่นเสร็จ'))),
         h('div', { class: 'sheet' }, owedCard(), h('p', { class: 'muted', style: 'margin:0' }, 'ยอดของรอบนี้และ QR สำหรับจ่ายจะขึ้นที่หน้านี้')));
     }
 
@@ -301,11 +302,11 @@ export function billView(outlet, { sid }) {
     const khun = viaKhunthong() && session.perHead > 0;
     const bar = khun ? null : payBar(me);
     render(el,
-      h('div', { class: 'band' },
+      hero('bill', h('div', { class: 'band' },
         h('h1', { class: 'sr-only' }, 'จ่ายเงิน'),
         h('div', { class: 'band-big' }, formatBaht(session.perHead), h('span', { class: 'band-unit' }, ' บาท')),
         h('p', {}, !me ? 'ต่อคน' : me.paid ? [icon('check'), `${me.name} จ่ายแล้ว`]
-          : claimed(me) ? `${me.name} แจ้งโอนแล้ว รอแอดมินยืนยัน` : `${me.name} ยังไม่ได้จ่าย`)),
+          : claimed(me) ? `${me.name} แจ้งโอนแล้ว รอแอดมินยืนยัน` : `${me.name} ยังไม่ได้จ่าย`))),
       h('div', { class: 'sheet' },
         khun ? [khunthongCard(isAdmin, me, payers.length - paidCount), paidCount < payers.length ? drawQrFold(qr, me, phone) : null] : qr,
         owedCard(),
