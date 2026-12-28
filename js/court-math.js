@@ -1,6 +1,8 @@
 // สนามจริงในหน้าคิวสด (pure — ทดสอบใน Node ได้): ใครอยู่ฝั่งไหน มุมกล้อง และลำดับตีโต้ 1 แต้ม
 // พิกัดเป็นเมตรจากกลางสนาม: x ขวา, y สูง, z เข้าหาจอ (ฝั่งใกล้ = z บวก, เน็ต = 0)
 import { ACTS, HITS } from './court-meta.js';
+import { resultWinner } from './stats.js';
+import { toMillis } from './roster.js';
 
 // ---------- ใครอยู่ตรงไหน ----------
 
@@ -21,6 +23,24 @@ export const topFirst = (g, flip) => (flip
 export function focusCourt(courts, myId, iAmNext) {
   const mine = myId && courts.find((c) => (c.players ?? c.holder)?.includes(myId));
   return (mine || (iAmNext && courts.find((c) => !c.players)) || courts[0])?.id ?? null;
+}
+
+const FRESH_MS = 60000;
+
+/**
+ * เกมของคอร์ทเปลี่ยน → ฉากควรเล่นอะไร; เพิ่งเปิดหน้า, เกมถูกยกเลิก หรือเกิดขึ้นนานแล้ว (จอเพิ่งกลับมาเปิด) = null
+ * @param {string|null|undefined} was id เกมที่เห็นก่อนหน้า (undefined = ยังไม่เคยเห็นคอร์ทนี้)
+ * @param {string|null} now
+ * @returns {{act:'enter'}|{act:'leave', side:'near'|'far'|null}|null} side = ฝั่งที่ชนะ, null = เสมอหรือไม่รู้ผล
+ */
+export function courtMove(was, now, games, myId, nowMs) {
+  if (was === undefined || was === now) return null;
+  const game = games.find((g) => g.id === (now ?? was));
+  if (!game || nowMs - toMillis(now ? game.startedAt : game.endedAt) > FRESH_MS) return null;
+  if (now) return { act: 'enter' };
+  if (game.status !== 'done') return null;
+  const winner = resultWinner(game);
+  return { act: 'leave', side: winner && ((winner === 'A') === sides(game, myId).flip ? 'near' : 'far') };
 }
 
 /** ภาพของผู้เล่น: ฉัน = ส้ม, ฝั่งใกล้ = ขาว, ฝั่งไกล = น้ำเงิน */
@@ -203,4 +223,47 @@ export function rallyAt(t) {
   const fly = t < PLAN.home ? PLAN.flights.findLast((f) => f.at <= t) : null;
   const u = fly ? Math.min(1, (t - fly.at) / fly.ms) : 0;
   return { people, bird: fly ? { at: fly.path(u), next: fly.path(Math.min(1.02, u + 0.02)) } : null, done: false };
+}
+
+// ---------- จบเกม: ดีใจแล้วเดินออกขวา · เกมใหม่: เดินเข้าจากซ้าย ----------
+// rest = จุดที่ยืนก่อนออก/หลังเข้า (ป้ายชื่อเดินไปกับคนโดยห่างจากเท้าเท่าตอนยืน)
+
+const WALK_STEP = 1.2;     // เมตรต่อ 1 รอบก้าว เท้าจึงไม่ลื่น
+const JOY_WAIT = 180;      // รอกล่องจบเกมเลื่อนออก
+const JOY_TIMES = 2;
+const JOY_GAP = 70;        // คู่หูไม่กระโดดพร้อมกันเป๊ะ
+const EDGE = (i) => (isFar(i) ? 6.6 : 4.6);   // พ้นขอบภาพ
+const OUT = [[90, 1350], [0, 950], [90, 1350], [0, 950]];   // [ออกตัวช้า ms, เดิน ms] คนขวาไปก่อน
+const IN = [1050, 1500, 1050, 1500];
+const slowStart = (u) => u * u * (1.6 - 0.6 * u);
+const walkFrame = (gone) => ACTS.walk.f + (Math.floor((gone / WALK_STEP) * ACTS.walk.n) % ACTS.walk.n);
+
+/** @param {{side?:'near'|'far'|null, from?:number[][]}} opts side = ฝั่งที่ชนะ, from = จุดที่ทุกคนยืนอยู่ตอนเกมจบ */
+export function leaveAt(t, { side = null, from = SPOTS } = {}) {
+  const go = JOY_WAIT + (side ? JOY_TIMES * ACTS.joy.end + JOY_GAP : 0);
+  let done = true;
+  const people = from.map(([x, z], i) => {
+    const u = Math.min(1, (t - go - OUT[i][0]) / OUT[i][1]);
+    if (u < 1) done = false;
+    if (u <= 0) {
+      const joy = t - JOY_WAIT - (i % 2) * JOY_GAP;
+      const happy = side === (isFar(i) ? 'far' : 'near') && joy >= 0 && joy < JOY_TIMES * ACTS.joy.end;
+      return { x, z, alpha: 1, frame: (happy ? swingFrame(ACTS.joy, joy % ACTS.joy.end) : null) ?? readyFrame(i, t) };
+    }
+    const gone = (EDGE(i) - x) * slowStart(u);
+    return { x: x + gone, z, alpha: Math.min(1, (1 - u) * 5), frame: walkFrame(gone) };
+  });
+  return { people, rest: from, bird: null, done };
+}
+
+export function enterAt(t) {
+  let done = true;
+  const people = SPOTS.map(([x, z], i) => {
+    const u = Math.min(1, t / IN[i]);
+    if (u === 1) return { x, z, alpha: 1, frame: readyFrame(i, t) };
+    done = false;
+    const gone = (x + EDGE(i)) * (1 - slowStart(1 - u));
+    return { x: gone - EDGE(i), z, alpha: Math.min(1, u * 5), frame: walkFrame(gone) };
+  });
+  return { people, rest: SPOTS, bird: null, done };
 }

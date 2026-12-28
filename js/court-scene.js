@@ -1,11 +1,11 @@
-// ฉากคอร์ทจริงของหน้าคิวสด: ภาพสนาม + ผู้เล่น 4 คนตีโต้ได้ 1 แต้ม (ตำแหน่ง/ท่ามาจาก js/court-math.js)
+// ฉากคอร์ทจริงของหน้าคิวสด: ภาพสนาม + ผู้เล่น 4 คน ตีโต้ 1 แต้ม / ดีใจแล้วเดินออก / เดินเข้าคอร์ท (ตำแหน่ง ท่ามาจาก js/court-math.js)
 // หน้าคิววาดใหม่ทุกครั้งที่ข้อมูลเข้า → 1 คอร์ทใช้ฉากเดิมตลอด วาดซ้ำระหว่างตีโต้ต้องไม่เริ่มใหม่
 // ภาพเป็นของเสริม: ยังมาไม่ครบ = สนามเส้นแบบเดิมทั้งคอร์ท; เห็นภาพสนามไปแล้วค่อยมีคนใหม่ที่ภาพยังไม่มา = ป้ายชื่อบนสนามจริง
 // ไม่มีทางเห็นคนแค่บางคน
 import { h } from './dom.js';
 import { anim, calm } from './motion.js';
 import { art, artUrl } from './art.js';
-import { FRAME, kitArt, proj, rallyAt, stillAt, tagSpots } from './court-math.js';
+import { FRAME, enterAt, kitArt, leaveAt, proj, rallyAt, stillAt, tagSpots } from './court-math.js';
 import { NET, SHEETS } from './court-meta.js';
 
 export const HALL = ['hall', 'net'];
@@ -18,6 +18,7 @@ const VIEW = { phone: 384, wide: 322, wideTop: 78, maxZoom: 1.3 };
 const SHADOW_COLS = 16;
 const SHADOW_ROWS = 8;
 const WISH_MS = 8000;             // ภาพมาช้ากว่านี้ = ไม่เล่นย้อนหลัง
+const WAIT_MS = 900;              // คู่ใหม่รอภาพชุดผู้เล่นได้นานเท่านี้ ช้ากว่านี้ = ขึ้นชื่อก่อน แล้วคนจางเข้ามายืน
 const FADE = [{ opacity: 0 }, { opacity: 1 }];
 
 const pic = (cls, name) => h('div', { class: cls, style: `background-image:url("${artUrl(name)}")` });
@@ -35,7 +36,8 @@ function createFigure({ kit, sheet, shadow }) {
   let shown = -1;
   return {
     el,
-    paint(frame, at) {
+    paint(frame, at, alpha = 1) {
+      el.style.opacity = alpha;
       el.style.transform = `translate(${at.x}px, ${at.y}px) scale(${at.m / k.m})`;
       if (frame === shown) return;
       shown = frame;
@@ -68,6 +70,9 @@ export function createScene(onReady) {
   let size = null;      // { w, h, k, drop } ของกล่องบนจอ
   let state = stillAt();
   let raf = 0;
+  let walk = null;      // 'leave' | 'enter' = กำลังเดินออก/เข้า
+  let due = null;       // คู่ใหม่รอภาพชุดผู้เล่นก่อนเดินเข้า: ซ่อนป้ายชื่อไว้ก่อน (Animation) จบแล้ว = เลิกรอ ขึ้นชื่อเลย
+  let last = null;      // ข้อมูลล่าสุดที่หน้าคิวส่งมา
   let wish = 0;         // ขอให้ตีโต้ไว้ตอนภาพยังไม่มา
   let gone = false;
   const again = art.ready(HALL);   // เคยเห็นภาพสนามแล้วในการเปิดแอปครั้งนี้ → ขึ้นภาพทันที ไม่กลับไปสนามเส้น
@@ -87,11 +92,15 @@ export function createScene(onReady) {
   function paint(next) {
     state = next;
     const feet = next.people.map((p) => proj([p.x, 0, p.z]));
-    team.forEach((f, i) => f.paint(next.people[i].frame, feet[i]));
+    team.forEach((f, i) => f.paint(next.people[i].frame, feet[i], next.people[i].alpha));
     if (size && labels.length) {
       const { w, k, drop } = size;
-      const spots = tagSpots(feet.map((f) => ({ x: w / 2 + (f.x - FRAME.w / 2) * k, y: drop + f.y * k })), labels, size);
-      labels.forEach((tag, i) => { tag.el.style.transform = `translate(${spots[i].x}px, ${spots[i].y}px)`; });
+      const rest = next.rest ? next.rest.map(([x, z]) => proj([x, 0, z])) : feet;
+      const spots = tagSpots(rest.map((f) => ({ x: w / 2 + (f.x - FRAME.w / 2) * k, y: drop + f.y * k })), labels, size);
+      labels.forEach((tag, i) => {
+        tag.el.style.transform = `translate(${spots[i].x + (feet[i].x - rest[i].x) * k}px, ${spots[i].y}px)`;
+        tag.el.style.opacity = next.people[i].alpha ?? 1;
+      });
     }
     const b = next.bird;
     bird.hidden = birdShade.hidden = !b;
@@ -102,25 +111,45 @@ export function createScene(onReady) {
     birdShade.style.transform = `translate(${ground.x}px, ${ground.y}px) scale(${ground.m / 60})`;
   }
 
-  /** หยุดแล้วกลับไปยืนที่เดิม */
+  /** หยุดทุกท่า: ตีโต้/เดินเข้า = กลับไปยืนที่จุดยืน, เดินออก = ออกไปแล้ว */
   function stop() {
     cancelAnimationFrame(raf);
     raf = wish = 0;
-    paint(stillAt());
+    due?.cancel();
+    due = null;
+    const left = walk === 'leave';
+    walk = null;
+    el.classList.remove('walking');
+    if (left) { set(last); anim(free, FADE, 240); } else paint(stillAt());
   }
 
-  function rally() {
-    if (calm()) return;
-    if (!team.length) { wish = performance.now(); return; }
+  /** เล่นภาพตามเวลาจนจบ */
+  function run(at, then = null) {
     cancelAnimationFrame(raf);
     const t0 = performance.now();
+    paint(at(0));
     const step = (t) => {
       if (!el.isConnected) return stop();
-      paint(rallyAt(Math.max(0, t - t0)));
+      paint(at(Math.max(0, t - t0)));
       raf = state.done ? 0 : requestAnimationFrame(step);
+      if (state.done) then?.();
     };
     raf = requestAnimationFrame(step);
   }
+
+  function rally() {
+    if (calm() || walk) return;   // กำลังเดินเข้า = จะตีเองเมื่อถึงที่
+    if (!team.length) { wish = performance.now(); return; }
+    run(rallyAt);
+  }
+
+  function goWalk(kind, at, then) {
+    walk = kind;
+    el.classList.add('walking');
+    run(at, () => { stop(); then(); });
+  }
+  /** ตอนนี้มีคนให้ดูเดินออกไหม */
+  const canLeave = () => team.length > 0 && view.parentElement === el && view.isConnected && !calm();
 
   /** วัดกล่องใหม่ (เรียกหลังวางฉากลงหน้าแล้ว) */
   function fit() {
@@ -146,10 +175,19 @@ export function createScene(onReady) {
    * @param {Array<{name:string, me:boolean, figure:'f'|'m'|null}>} [next.people] ใกล้ 2 ไกล 2; figure null = ยังไม่รู้ รอก่อน
    * @param {string} [next.message] ข้อความบนคอร์ทว่าง
    * @param {() => Element} next.flat สนามเส้นแบบเดิม ใช้ตอนภาพยังมาไม่ครบ
+   * @param {ReturnType<import('./court-math.js').courtMove>} [next.move] เกมเพิ่งเปลี่ยน → ท่าที่เล่น
    */
-  function set({ court, known, game, people = [], message = '', flat }) {
-    if (keys.game !== game) stop();
+  function set({ move = null, ...next }) {
+    const { court, known, game, people = [], message = '', flat } = last = next;
+    if (keys.game !== game) {
+      if (move?.act === 'leave' && canLeave()) {
+        const from = state.people.map((p) => [p.x, p.z]);
+        hit.hidden = true;
+        goWalk('leave', (t) => leaveAt(t, { side: move.side, from }), onReady);
+      } else stop();
+    }
     keys.game = game;
+    if (walk === 'leave') return;   // คนเก่ายังเดินออกไม่หมด
     const kits = people.length === 4 && people.every((p) => p.figure) ? people.map((p, i) => kitArt({ me: p.me, far: i > 1, figure: p.figure })) : [];
     const kitsReady = kits.length > 0 && have(['bird', ...new Set(kits.flatMap((k) => [k.sheet, k.shadow]))]);
     const hallReady = have(HALL);
@@ -180,16 +218,22 @@ export function createScene(onReady) {
     hit.hidden = !team.length || calm();
     hit.setAttribute('aria-label', `ดูลูกตีโต้ ${court}`);
     paint(state);
-    if (team.length && wish) {
+    if (move?.act === 'enter' && people.length && !calm()) due = anim(tags, [{ opacity: 0 }, { opacity: 0 }], WAIT_MS);
+    if (!team.length) return;
+    if (due?.playState === 'running') {
+      stop();   // เลิกซ่อนป้ายชื่อ
+      goWalk('enter', enterAt, rally);
+    } else if (wish) {
       if (performance.now() - wish < WISH_MS) rally();
       wish = 0;
     }
   }
 
   return {
-    el, set, fit, rally, stop,
+    el, set, fit, rally, stop, canLeave,
+    leaving: () => walk === 'leave',
     /** เห็นภาพสนามจริงอยู่ (ไม่ใช่สนามเส้น) */
     real: () => view.parentElement === el,
-    end() { gone = true; box.disconnect(); stop(); },
+    end() { gone = true; box.disconnect(); cancelAnimationFrame(raf); },
   };
 }

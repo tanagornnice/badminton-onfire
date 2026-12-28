@@ -10,6 +10,7 @@ import { HEROES } from '../js/views/hero.js';
 import { FIGURES, meArt, podiumArt } from '../js/figure.js';
 import { kitArt } from '../js/court-math.js';
 import { HALL, THUMBS } from '../js/court-scene.js';
+import { END_ART } from '../js/views/end-pic.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const sw = readFileSync(ROOT + 'sw.js', 'utf8');
@@ -75,6 +76,10 @@ describe('ภาพคน', () => {
     const all = [...HALL, 'bird', ...Object.values(THUMBS), ...kits.flatMap((k) => [k.sheet, k.shadow])];
     assert.deepEqual(all.filter((n) => !(`${n}.webp` in PRINTS)), []);
   });
+});
+
+describe('ภาพหลังกล่องจบเกม', () => {
+  it('มีไฟล์จริง', () => assert.deepEqual(END_ART.filter((n) => !(`${n}.webp` in PRINTS)), []));
 });
 
 describe('โหลดภาพ', () => {

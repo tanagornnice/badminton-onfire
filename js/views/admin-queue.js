@@ -19,6 +19,7 @@ import { stamp } from '../offline.js';
 import { splitRoster, toMillis, formatElapsed, isStaleGame } from '../roster.js';
 import { LEVELS } from '../validate.js';
 import { askScore, askMidScore, liveScoreText, midScoreLabel, gameHistory } from './score.js';
+import { loadEndPic } from './end-pic.js';
 import { courtWide, courtPick } from './court.js';
 import { icon } from '../icons.js';
 import { teamQueue, suggestTeamGames } from '../team-queue.js';
@@ -297,6 +298,7 @@ export function adminQueueView(outlet, { sid }) {
       const teams = session.teams || [];
       ctx = { q, tq: teamQueue(teams, q.people, games, freeCourts(session, games)), teams, games, nameOf: (id) => nameOf(q, id) };
     }
+    if (session.status === 'open') loadEndPic();   // กล่องจบเกม
     const { free, rest: otherCourts } = courtCards(q, ctx);
     render(el,
       h('div', { class: 'band' },

@@ -1,7 +1,7 @@
 // Unit test: สนามจริงในหน้าคิวสด — ใครอยู่ฝั่งไหน, คอร์ทที่โชว์ใหญ่, มุมกล้อง, ลำดับตีโต้ 1 แต้ม
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { SPOTS, focusCourt, kitArt, proj, rallyAt, RALLY_MS, sides, stillAt, tagSpots, topFirst } from '../js/court-math.js';
+import { SPOTS, courtMove, enterAt, focusCourt, kitArt, leaveAt, proj, rallyAt, RALLY_MS, sides, stillAt, tagSpots, topFirst } from '../js/court-math.js';
 import { ACTS, NET, SHEETS } from '../js/court-meta.js';
 
 const game = { id: 'g1', teamA: ['a', 'b'], teamB: ['c', 'd'], scoreA: 21, scoreB: 15, scoreA2: 8, scoreB2: 11 };
@@ -132,6 +132,100 @@ describe('ตีโต้ 1 แต้ม', () => {
       const way = Math.sign(b.at[2] - a.at[2]);
       if (was && way && way !== was) assert.ok(all[k].people.some((p) => swing(p.frame)), `${all[k].t} ms`);
       was = way || was;
+    }
+  });
+});
+
+describe('courtMove: เกมของคอร์ทเปลี่ยนแล้วฉากเล่นอะไร', () => {
+  const NOW = 1_800_000_000_000;
+  const done = (x = {}) => ({ id: 'g1', teamA: ['a', 'b'], teamB: ['c', 'd'], status: 'done', endedAt: NOW - 2000, scoreA: 21, scoreB: 15, ...x });
+  const next = (x = {}) => ({ id: 'g2', teamA: ['e', 'f'], teamB: ['h', 'i'], status: 'playing', startedAt: NOW - 1000, ...x });
+  const move = (was, now, games, me = null) => courtMove(was, now, games, me, NOW);
+
+  it('เพิ่งเปิดหน้า หรือเกมเดิม = ไม่เล่น', () => {
+    assert.equal(move(undefined, 'g2', [next()]), null);
+    assert.equal(move(undefined, null, [done()]), null);
+    assert.equal(move('g2', 'g2', [next()]), null);
+    assert.equal(move(null, null, []), null);
+  });
+  it('จบเกม = ฝั่งที่ชนะดีใจ ตามฝั่งที่เห็นบนจอ', () => {
+    assert.deepEqual(move('g1', null, [done()]), { act: 'leave', side: 'far' });            // A อยู่ไกล
+    assert.deepEqual(move('g1', null, [done()], 'b'), { act: 'leave', side: 'near' });       // ฉันอยู่ A = ใกล้จอ
+    assert.deepEqual(move('g1', null, [done()], 'c'), { act: 'leave', side: 'far' });
+    assert.deepEqual(move('g1', null, [done({ scoreA: null, scoreB: null, winner: 'B' })]), { act: 'leave', side: 'near' });
+  });
+  it('เสมอ / ไม่รู้ผล = เดินออกเฉย ๆ', () => {
+    assert.deepEqual(move('g1', null, [done({ scoreA2: 10, scoreB2: 21, winner: 'draw' })]), { act: 'leave', side: null });
+    assert.deepEqual(move('g1', null, [done({ scoreA: null, scoreB: null })]), { act: 'leave', side: null });
+  });
+  it('ยกเลิกเกม (ถูกลบ) = ไม่เล่น', () => assert.equal(move('g1', null, []), null));
+  it('เวลาจบยังรอ server = เพิ่งจบ', () => assert.equal(move('g1', null, [done({ endedAt: null })])?.act, 'leave'));
+  it('กลับมาเปิดจอหลังเกมจบหรือเริ่มไปนานแล้ว = ไม่เล่นย้อนหลัง', () => {
+    assert.equal(move('g1', null, [done({ endedAt: NOW - 61_000 })]), null);
+    assert.equal(move(null, 'g2', [next({ startedAt: NOW - 61_000 })]), null);
+  });
+  it('เกมใหม่ลงคอร์ท = เดินเข้า แม้เกมเก่าเพิ่งจบพร้อมกัน', () => {
+    assert.deepEqual(move(null, 'g2', [next()]), { act: 'enter' });
+    assert.deepEqual(move('g1', 'g2', [done(), next()]), { act: 'enter' });
+  });
+});
+
+describe('เดินออกและเดินเข้าคอร์ท', () => {
+  const step = 10;
+  const film = (at) => { const out = []; for (let t = 0; t < 20_000; t += step) { out.push(at(t)); if (out.at(-1).done) return out; } throw new Error('ไม่จบ'); };
+  const isJoy = (f) => f >= ACTS.joy.f && f < ACTS.joy.f + ACTS.joy.t.length;
+  const isWalk = (f) => f >= ACTS.walk.f && f < ACTS.walk.f + ACTS.walk.n;
+  const smooth = (all) => {
+    for (let k = 1; k < all.length; k += 1) all[k].people.forEach((p, i) => assert.ok(Math.hypot(p.x - all[k - 1].people[i].x, p.z - all[k - 1].people[i].z) <= 0.09, `คนที่ ${i} ที่ ${k * step} ms`));
+    for (const s of all) {
+      assert.equal(s.bird, null);
+      assert.equal(s.people.length, 4);
+      for (const p of s.people) assert.ok(p.alpha >= 0 && p.alpha <= 1 && SHEETS['near-f'].cells[p.frame], JSON.stringify(p));
+    }
+  };
+  it('ฝั่งที่ชนะดีใจอยู่กับที่ก่อน อีกฝั่งไม่ดีใจ แล้วทุกคนเดินออกขวาจนหาย', () => {
+    for (const [side, happy] of [['near', [0, 1]], ['far', [2, 3]]]) {
+      const all = film((t) => leaveAt(t, { side }));
+      smooth(all);
+      for (let i = 0; i < 4; i += 1) {
+        const joys = all.filter((s) => isJoy(s.people[i].frame));
+        assert.equal(joys.length > 0, happy.includes(i), `${side} คนที่ ${i}`);
+        for (const s of joys) assert.deepEqual([s.people[i].x, s.people[i].z], SPOTS[i]);
+        assert.ok(all.some((s) => isWalk(s.people[i].frame)));
+      }
+      const firstStep = all.findIndex((s) => s.people.some((p) => isWalk(p.frame)));
+      const lastJoy = all.findLastIndex((s) => s.people.some((p) => isJoy(p.frame)));
+      assert.ok(firstStep > lastJoy, 'เริ่มเดินหลังดีใจจบ');
+      for (const p of all.at(-1).people) assert.ok(p.alpha === 0 && p.x > 3.05);
+    }
+  });
+  it('ไม่มีผู้ชนะ = ไม่มีใครดีใจ และจบเร็วกว่า', () => {
+    const all = film((t) => leaveAt(t));
+    smooth(all);
+    assert.ok(all.every((s) => s.people.every((p) => !isJoy(p.frame))));
+    assert.ok(all.length < film((t) => leaveAt(t, { side: 'near' })).length);
+  });
+  it('จบเกมกลางการตีโต้ = เดินออกจากจุดที่ยืนอยู่ ไม่วาร์ปกลับที่เดิม', () => {
+    const from = rallyAt(2400).people.map((p) => [p.x, p.z]);
+    assert.notDeepEqual(from, SPOTS);
+    const all = film((t) => leaveAt(t, { side: 'far', from }));
+    smooth(all);
+    assert.deepEqual(all[0].people.map((p) => [p.x, p.z]), from);
+    assert.deepEqual(all[0].rest, from);
+  });
+  it('คู่ใหม่เดินเข้าจากซ้ายไปหยุดที่จุดยืน', () => {
+    const all = film(enterAt);
+    smooth(all);
+    for (const p of all[0].people) assert.ok(p.x < -3.05 && p.alpha === 0);
+    const end = all.at(-1);
+    assert.deepEqual(end.people.map((p) => [p.x, p.z]), SPOTS);
+    assert.ok(end.people.every((p) => p.alpha === 1 && !isWalk(p.frame)));
+    assert.deepEqual(end.rest, SPOTS);
+    assert.ok(all.some((s) => isWalk(s.people[1].frame)));
+  });
+  it('คู่เดียวกันไม่เดินทะลุกัน', () => {
+    for (const at of [enterAt, (t) => leaveAt(t, { side: 'near' })]) {
+      for (const s of film(at)) for (const [l, r] of [[0, 1], [2, 3]]) assert.ok(s.people[l].x <= s.people[r].x + 0.01);
     }
   });
 });

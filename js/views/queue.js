@@ -17,15 +17,16 @@ import { myBar } from '../my-bar.js';
 import { createQueueMotion, createBarMotion, calm } from '../motion.js';
 import { art, artUrl } from '../art.js';
 import { figureOf } from '../figure.js';
-import { focusCourt, sides, topFirst } from '../court-math.js';
+import { courtMove, focusCourt, sides, topFirst } from '../court-math.js';
 import { createScene, THUMBS, WIDE } from '../court-scene.js';
+import { loadEndPic } from './end-pic.js';
 import { mebar, askRest, createCall } from './mebar.js';
 import { LEVELS } from '../validate.js';
 import { getMyMemberId } from '../me.js';
 import { createWake, keepAwake } from '../wake.js';
 import { createShuttleCard } from './shuttle.js';
 import { levelLegend } from './roster.js';
-import { askScore, askMidScore, liveScoreText, midScoreLabel, gameHistory, canAddScore } from './score.js';
+import { askScore, askMidScore, endedText, liveScoreText, midScoreLabel, gameHistory, canAddScore } from './score.js';
 import { courtField } from './court.js';
 import { personTag } from './avatar.js';
 import { icon } from '../icons.js';
@@ -53,6 +54,9 @@ export function queueView(outlet, { sid }) {
   let gotMembers = false;    // รู้แล้วว่าใครใช้ตัวไหน (ก่อนรู้ = ยังไม่โหลดภาพคน จะได้ไม่โหลดผิดชุด)
   const wide = matchMedia(WIDE);
   const scenes = new Map();  // คอร์ท → { scene, game } ฉากเดิมข้ามการวาดใหม่
+  const seen = new Map();    // คอร์ท → id เกมที่เห็นครั้งก่อน (รวมคอร์ทที่ไม่ได้โชว์ใหญ่)
+  let seenAt = null;         // ข้อมูลครบครั้งแรกเมื่อไร
+  let focus = null;          // คอร์ทที่โชว์ใหญ่บนมือถือ
   let picked = null;         // คอร์ทที่แตะเลือกดูเองบนมือถือ
   let myGame = null;         // เกมที่ฉันกำลังเล่น ณ การวาดครั้งก่อน
   const asked = new Set();   // ภาพย่อที่กำลังโหลด
@@ -90,7 +94,7 @@ export function queueView(outlet, { sid }) {
       const result = { score: ans.score, winner: ans.winner };
       await (asAdmin ? outbox.send(endGame(sid, game, getState().user.uid, result, stamp()))
         : endGame(sid, game, getState().user.uid, result));
-      toast(`จบเกมคอร์ท ${game.court} แล้ว`);
+      toast(endedText(game, result, teamText));
     } catch (err) {
       console.error(err);
       // อีกคนกดจบไปก่อนแล้ว → rules ปฏิเสธ (เกมไม่ใช่ playing แล้ว)
@@ -159,8 +163,21 @@ export function queueView(outlet, { sid }) {
     return scenes.get(id);
   }
 
+  /** เกมที่เพิ่งจบ/เพิ่งลงคอร์ทตั้งแต่การวาดครั้งก่อน: คอร์ท → ท่าที่ฉากควรเล่น */
+  function newMoves(courts) {
+    seenAt ??= performance.now();
+    // ช่วงแรกหลังเปิดหน้าข้อมูลมาจากเครื่องก่อนแล้วตามด้วย server → ยังไม่ใช่เรื่องที่เพิ่งเกิด
+    const live = performance.now() - seenAt > 1000 && !document.hidden;
+    return new Map(courts.map(({ id, game }) => {
+      const now = game?.id ?? null;
+      const move = live ? courtMove(seen.get(id), now, games, myId, Date.now()) : null;
+      seen.set(id, now);
+      return [id, move];
+    }));
+  }
+
   /** ตีโต้ 1 แต้มเมื่อ: เปิดมาเจอเกมที่คอร์ทหลัก หรือเกมใหม่ลงคอร์ท (แตะสนามก็เล่น — อยู่ในฉากเอง) */
-  function playNew(courts, focus) {
+  function playNew(courts) {
     for (const [id, s] of scenes) if (!courts.some((c) => c.id === id)) { s.scene.stop(); s.game = undefined; }
     for (const { id, game } of courts) {
       const s = sceneOf(id);
@@ -229,9 +246,14 @@ export function queueView(outlet, { sid }) {
       : Boolean(next) && [...next.teamA, ...next.teamB].some((p) => p.id === myId);
     // ถึงคิวฉันลงคอร์ท = กลับมาที่คอร์ทของฉัน แม้กำลังดูคอร์ทอื่นอยู่
     const mineNow = q.playing.find((g) => myId && [...g.teamA, ...g.teamB].includes(myId))?.id ?? null;
-    if ((mineNow && mineNow !== myGame) || !list.some((c) => c.id === picked)) picked = null;
+    const called = Boolean(mineNow) && mineNow !== myGame;
+    if (called || !list.some((c) => c.id === picked)) picked = null;
     myGame = mineNow;
-    const focus = picked ?? focusCourt(list, myId, iAmNext);
+    const moves = ready ? newMoves(list) : new Map();
+    // เกมที่ดูอยู่เพิ่งจบ = ดูจนเดินออกหมดก่อนค่อยสลับคอร์ท
+    const watched = scenes.get(focus)?.scene;
+    const stay = !called && list.some((c) => c.id === focus && !c.game) && (watched?.leaving() || (moves.get(focus)?.act === 'leave' && watched?.canLeave()));
+    focus = picked ?? (stay ? focus : focusCourt(list, myId, iAmNext));
     const big = wide.matches ? list : list.filter((c) => c.id === focus);
     const small = list.filter((c) => !big.includes(c) && (isOpen || c.game));
 
@@ -242,13 +264,13 @@ export function queueView(outlet, { sid }) {
       const { scene } = sceneOf(c.id);
       const g = c.game;
       if (!g) {
-        scene.set({ court: `คอร์ท ${c.id}`, known: ready, game: null, message: emptyText(c), flat: () => courtField({ message: emptyText(c) }) });
-        return h('section', { class: 'ct', 'data-court': c.id }, head(c.id, 'ว่าง'), scene.el,
+        scene.set({ court: `คอร์ท ${c.id}`, known: ready, game: null, move: moves.get(c.id), message: emptyText(c), flat: () => courtField({ message: emptyText(c) }) });
+        return h('section', { class: 'ct', 'data-court': c.id }, head(c.id, scene.leaving() ? 'จบเกมแล้ว' : 'ว่าง'), scene.el,
           c.hold && isOpen ? holdLine(c.hold.team, c.hold.streak) : null);
       }
       const { near, far, flip } = sides(g, myId);
       scene.set({
-        court: `คอร์ท ${c.id}`, known: ready, game: g.id,
+        court: `คอร์ท ${c.id}`, known: ready, game: g.id, move: moves.get(c.id),
         people: [...near, ...far].map((id) => ({ name: name(id), me: id === myId, figure: gotMembers ? figureOf(members.get(id)) : null })),
         flat: () => courtField({ teamA: far, teamB: near, nameOf: name, myId }),
       });
@@ -360,7 +382,8 @@ export function queueView(outlet, { sid }) {
     );
     if (focused?.classList.contains('scene-hit') && el.contains(focused)) focused.focus({ preventScroll: true });
     big.forEach((c) => sceneOf(c.id).scene.fit());
-    if (ready) playNew(big, focus);
+    if (isOpen && (mineNow || isAdmin)) loadEndPic();
+    if (ready) playNew(big);
     motion.after(pos, ready ? new Map(shown.map((c) => [c.id, playingByCourt.get(c.id)?.id ?? null])) : null);
     barMotion(el, bar, ready);
     call(games, myId, name, ready);

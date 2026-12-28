@@ -111,6 +111,7 @@ function tagsIn(tags, at) {
 
 /** มีเกมลงคอร์ท: สนามเปิดจากเน็ต ชื่อเลื่อนเข้าที่; คอร์ทของฉัน = เส้นส้มวิ่งรอบ แล้วป้ายชื่อฉันติดสี */
 function courtIn(ct, at) {
+  if (ct?.querySelector('.scene.walking')) return;   // คนเดินเข้าพร้อมป้ายชื่อเอง
   const tags = ct?.querySelectorAll('.scene-tag');
   if (tags?.length) { tagsIn(tags, at); return; }
   const field = ct?.querySelector('.court-field');
@@ -212,6 +213,12 @@ export function createRowMotion(onNew) {
 /** กล่องสกอร์บนมือถือเป็นแผ่นติดขอบล่าง (ตรงกับ @media ใน app.css) */
 const isSheet = (dialog) => dialog.classList.contains('score-dialog') && matchMedia('(max-width: 640px)').matches;
 
+/** ส่วนที่เลื่อนขึ้น/ลง: มีภาพเต็มจอข้างหลัง (js/views/end-pic.js) = เลื่อนเฉพาะแผ่น ภาพจางเอง */
+const sheetParts = (dialog) => {
+  const pic = dialog.querySelector('.end-pic');
+  return { pic, sheet: pic ? pic.nextElementSibling : dialog };
+};
+
 /** เปิด <dialog>; onClose เรียกทันทีที่ปิด (ไม่รอภาพจางจบ). ปิดด้วย closeModal(dialog) เท่านั้น */
 export function openModal(dialog, onClose = null) {
   // Esc / ปุ่มย้อนกลับของ Android
@@ -223,7 +230,11 @@ export function openModal(dialog, onClose = null) {
   document.body.append(dialog);
   dialog.showModal();
   if (calm()) fadeIn(dialog, 160);
-  else if (isSheet(dialog)) anim(dialog, [{ transform: 'translateY(100%)' }, { transform: 'none' }], 340);
+  else if (isSheet(dialog)) {
+    const { pic, sheet } = sheetParts(dialog);
+    anim(sheet, [{ transform: 'translateY(100%)' }, { transform: 'none' }], 340);
+    if (pic) fadeIn(pic, 240);
+  }
   else anim(dialog, [{ opacity: 0, transform: 'translateY(24px) scale(0.97)' }, { opacity: 1, transform: 'none' }], 240);
 }
 
@@ -240,6 +251,13 @@ export function closeModal(dialog) {
   dialog.scrollTop = top;
   const out = { easing: 'ease-in' };
   leave(scrim, [{ opacity: 1 }, { opacity: 0 }], 170, 0, out);
+  const { pic, sheet: part } = sheetParts(dialog);
+  if (pic && sheet && !calm()) {
+    anim(part, [{ transform: 'none' }, { transform: 'translateY(100%)' }], 170, { ...out, fill: 'both' });
+    anim(pic, [{ opacity: 1 }, { opacity: 0 }], 170, { ...out, fill: 'both' });
+    leave(dialog, [{ opacity: 1 }, { opacity: 1 }], 170);   // ลบเมื่อสองส่วนข้างในออกจบ
+    return;
+  }
   leave(dialog, calm() ? [{ opacity: 1 }, { opacity: 0 }]
     : sheet ? [{ transform: 'none' }, { transform: 'translateY(100%)' }]
     : [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(12px)' }], 170, 0, out);
