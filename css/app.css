@@ -514,10 +514,60 @@ button.court-pick:hover { background: var(--court-soft); }
 .row-note { margin: -6px 0 4px 40px; overflow-wrap: anywhere; }
 .bill-lines { font-variant-numeric: tabular-nums; }
 .sheet h2 { margin: 0 0 4px; }
-/* 2 คอร์ทต่อแถว; ตัวหนังสือใหญ่จนช่องแคบกว่า 8.5rem → แถวละคอร์ท */
-.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8.5rem, calc(50% - 6px))), 1fr)); gap: 16px 12px; }
-.ct { min-width: 0; }
-.ct:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* คอร์ทในหน้าคิวสด: ภาพสนามจริง (js/court-scene.js) — มือถือ 1 คอร์ทเต็มความกว้าง ภาพขึ้นไปใต้หัวจอ, จอกว้างเห็นทุกคอร์ท
+   สัดส่วนตรงกับ VIEW ใน court-scene.js; ตัวหนังสือใหญ่จนหัวคอร์ททับคนฝั่งไกล → ภาพเลื่อนลง (--drop) */
+.band.courts { min-height: 0; padding: 0 0 34px; }
+.ct { position: relative; min-width: 0; container-type: inline-size; }
+.ct > :not(.scene, .ct-head), .courts > :not(.pair) { margin-left: 16px; margin-right: 16px; }
+.courts .btn.block { width: calc(100% - 32px); }
+.courts .btn { text-shadow: none; }
+.scene {
+  --head-end: calc(var(--topbar-h) + 1.9rem);
+  --drop: max(0px, var(--head-end) - 27.7vw);
+  position: relative; isolation: isolate; overflow: hidden; height: calc(min(100vw, 507px) * 0.9846 + var(--drop));
+}
+.scene > .court-field { position: absolute; inset: calc(var(--head-end) + 6px) 16px 10px; height: auto; }
+.scene-view { position: absolute; inset: 0; background: var(--night); }
+.scene-view::after {   /* เงาใต้หัวจอและหัวคอร์ท */
+  content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: calc(var(--head-end) + 24px); pointer-events: none;
+  background: linear-gradient(var(--shade-hi) 45%, var(--shade-off));
+}
+.scene-cam { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+.scene-cam div { position: absolute; background-repeat: no-repeat; }
+.scene-cam > div { margin-left: -195px; }   /* กึ่งกลางกรอบภาพ 390 px */
+.scene-cam > .scene-hall { left: -125px; top: 0; width: 640px; height: 450px; background-size: 100% 100%; }
+.scene-net { background-size: 100% 100%; }
+.fig { left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+.scene-cam > .scene-bird { width: 52px; height: 36px; margin: -18px 0 0 -221px; background-size: 100% 100%; }
+.scene-cam > .scene-bird-shadow { width: 18px; height: 6px; margin: -3px 0 0 -204px; border-radius: 50%; background: var(--shade-hi); opacity: 0.6; filter: blur(1.5px); }
+.scene-tags { position: absolute; z-index: 1; inset: 0; pointer-events: none; }
+.scene-tag {
+  position: absolute; left: 0; top: 0; max-width: 44%; padding: 1px 9px; border-radius: 7px; background: var(--card); color: var(--court-ink);
+  font-weight: 800; line-height: 1.4; text-align: center; text-shadow: none; overflow: hidden; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
+.scene-tag.long { font-size: 0.875rem; }
+.scene-tag.me { background: var(--me); color: var(--me-ink); }
+.scene-free {
+  position: absolute; z-index: 1; left: 50%; top: calc(var(--drop) + (100% - var(--drop)) * 0.61); transform: translate(-50%, -50%); width: max-content; max-width: calc(100% - 32px);
+  padding: 10px 20px; border-radius: 14px; background: var(--shade-hi); font-weight: 700; line-height: 1.4; text-align: center; text-shadow: none;
+}
+.scene-free b { display: block; font-size: 1.35rem; font-weight: 800; }
+.scene-hit { position: absolute; z-index: 2; inset: var(--head-end) 0 0; width: 100%; border: 0; background: none; cursor: pointer; }
+.scene-hit:focus-visible { outline-offset: -5px; }
+.scene [hidden] { display: none; }
+.courts .ct-head { position: absolute; z-index: 1; left: 16px; right: 16px; top: var(--topbar-h); padding: 0; }
+/* คอร์ทอื่นบนมือถือ */
+.minis { display: grid; gap: 10px; margin: 0 0 24px; }
+.mini { display: flex; gap: 14px; align-items: center; width: 100%; min-height: 76px; padding: 0; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mini:hover { background: var(--court-soft); }
+.mini-pic { flex: none; width: 104px; height: 72px; border-radius: 10px; background: var(--field) center / cover; }
+.mini .grow > * { display: block; line-height: 1.4; overflow-wrap: anywhere; }
+.mini .grow > .mini-head { display: flex; justify-content: space-between; gap: 8px; }
+.mini-head > span { font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.mini small { color: var(--muted); font-size: 0.875rem; }
+.mini .grow > .pill { display: inline-block; margin-top: 2px; }
+.mini > .ico { flex: none; color: var(--court); }
 .ct-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 0 2px 6px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ct-head h2 { margin: 0; font-size: 1rem; color: inherit; white-space: nowrap; }
 .ct-head span { font-size: 0.9rem; text-align: right; }
@@ -542,8 +592,6 @@ button.court-pick:hover { background: var(--court-soft); }
 .court-field.empty { display: grid; place-items: center; padding: 12px; border-style: dashed; background: none; text-align: center; }
 .court-field.empty span { max-width: 8em; text-wrap: balance; }
 .court-field.empty::before { content: none; }
-.ct:last-child:nth-child(odd) .court-field.empty { height: 6.875rem; }
-.ct:last-child:nth-child(odd) .court-field.empty span { max-width: none; }
 .ct.mine .court-field { border-color: var(--me); }
 .pl { position: absolute; width: 50%; height: 33%; display: grid; place-items: center; padding: 0 3px; text-align: center; font-size: 1.15rem; font-weight: 800; line-height: 1.25; }
 .pl span { max-width: 100%; padding: 2px 6px; border-radius: 6px; background: var(--field); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
@@ -748,8 +796,18 @@ a.owed-row .ico { color: var(--muted); }
   .hero-phone { display: none; }
   .hero-wide { display: block; }
   .hero-sign .hero-pic, .hero-home .hero-pic { background-size: cover; background-position: 0 78%; }
+  .band.courts { --zoom: 1.12; padding: calc(var(--topbar-h) + 6px) 16px 34px; }   /* ภาพสนามกว้าง 640 px × zoom */
+  .courts .pair { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, calc(639px * var(--zoom)))); justify-content: center; gap: 18px 14px; }
+  .ct:last-child:nth-child(odd):not(:only-child) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 7px); }
+  .ct > :not(.scene, .ct-head), .courts > :not(.pair) { margin-left: 0; margin-right: 0; }
+  .courts .btn.block { width: 100%; }
+  .scene { --head-end: 2.4rem; --drop: 0px; height: calc(min(100cqw, 390px * var(--zoom)) * 0.8256); border-radius: 16px; }
+  .scene-view::after { height: 3.6rem; background: linear-gradient(var(--shade-hi), var(--shade-off)); }
+  .scene-free { top: 49%; }
+  .courts .ct-head { left: 14px; right: 14px; top: 10px; }
   .mebar { padding-left: max(16px, calc(50% - 364px)); padding-right: max(16px, calc(50% - 364px)); }
 }
+@media (min-width: 700px) and (max-height: 899px) { .band.courts { --zoom: 0.98; } }
 @media (min-width: 1000px) {
   /* เฉพาะหน้าคิวสด / จัดคิว ใช้เต็มความกว้าง — หน้าอ่าน/กรอกฟอร์มกว้าง 760 พอ */
   body:has(.desk, .live) .topbar, body:has(.desk, .live) main { max-width: 1240px; }
@@ -766,9 +824,8 @@ a.owed-row .ico { color: var(--muted); }
   .desk h2 { margin: 0 0 4px; }
 
   /* คิวสด: คอร์ทเรียงแถวเดียว, คู่ถัดไป | คิว */
-  .live .pair { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
-  .live .ct:last-child:nth-child(odd) { grid-column: auto; }
-  .live .ct:last-child:nth-child(odd) .court-field.empty { height: 17rem; }
+  .courts .pair { grid-template-columns: repeat(var(--cols-land), minmax(0, calc(639px * var(--zoom)))); }
+  .ct:last-child:nth-child(odd):not(:only-child) { grid-column: auto; justify-self: stretch; width: auto; }
   .live > .sheet { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: repeat(5, auto) 1fr; gap: 0 28px; }
   .live > .sheet > * { grid-column: 1; }
   .live > .sheet > [data-flip="s-queue"] { grid-column: 2; grid-row: 1 / span 6; }

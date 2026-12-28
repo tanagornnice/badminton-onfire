@@ -1,0 +1,206 @@
+// สนามจริงในหน้าคิวสด (pure — ทดสอบใน Node ได้): ใครอยู่ฝั่งไหน มุมกล้อง และลำดับตีโต้ 1 แต้ม
+// พิกัดเป็นเมตรจากกลางสนาม: x ขวา, y สูง, z เข้าหาจอ (ฝั่งใกล้ = z บวก, เน็ต = 0)
+import { ACTS, HITS } from './court-meta.js';
+
+// ---------- ใครอยู่ตรงไหน ----------
+
+/** ทีมของฉันอยู่ฝั่งใกล้จอเสมอ (เฉพาะการแสดงผล); ไม่ได้อยู่ในเกม = A บน (ไกล) B ล่าง (ใกล้) */
+export function sides(game, myId) {
+  const flip = Boolean(myId) && game.teamA.includes(myId);
+  return { near: flip ? game.teamA : game.teamB, far: flip ? game.teamB : game.teamA, flip };
+}
+
+/** เกมเดียวกันที่ A = ทีมที่เห็นอยู่บน — ใช้พิมพ์สกอร์ให้เรียงบน–ล่างตามภาพ */
+export const topFirst = (g, flip) => (flip
+  ? { ...g, teamA: g.teamB, teamB: g.teamA, scoreA: g.scoreB, scoreB: g.scoreA, scoreA2: g.scoreB2, scoreB2: g.scoreA2 } : g);
+
+/**
+ * คอร์ทที่โชว์ใหญ่บนมือถือ: คอร์ทของฉัน → คอร์ทว่างที่ฉันจะได้ลง → คอร์ทแรก
+ * @param {Array<{id:number, players:string[]|null, holder:string[]|null}>} courts players = null คือว่าง, holder = ทีมที่ครองคอร์ทอยู่
+ */
+export function focusCourt(courts, myId, iAmNext) {
+  const mine = myId && courts.find((c) => (c.players ?? c.holder)?.includes(myId));
+  return (mine || (iAmNext && courts.find((c) => !c.players)) || courts[0])?.id ?? null;
+}
+
+/** ภาพของผู้เล่น: ฉัน = ส้ม, ฝั่งใกล้ = ขาว, ฝั่งไกล = น้ำเงิน */
+export function kitArt({ me, far, figure }) {
+  const kit = `${far ? 'far' : 'near'}-${figure}`;
+  return { kit, sheet: `${far ? 'n' : me ? 'o' : 'w'}-${figure}`, shadow: `${kit}-s` };
+}
+
+// ---------- กล้อง (ต้องตรงกับตอนเรนเดอร์ภาพ hall / net / ผู้เล่น) ----------
+
+export const FRAME = { w: 390, h: 450 };   // กรอบภาพที่กล้องมอง (px)
+const EYE = [0, 5.3, 11.4];
+const LOOK = [0, 0, 0.45];
+const ZOOM = 0.76;
+const sub = (a, b) => a.map((v, i) => v - b[i]);
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const unit = (a) => a.map((v) => v / Math.hypot(...a));
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const DEEP = unit(sub(LOOK, EYE));
+const RIGHT = unit(cross(DEEP, [0, 1, 0]));
+const UP = cross(RIGHT, DEEP);
+
+/** จุดในสนาม → ตำแหน่งในกรอบภาพ; m = px ต่อเมตรที่ระยะนั้น */
+export function proj(p) {
+  const d = sub(p, EYE);
+  const m = FRAME.h / (dot(d, DEEP) * ZOOM);
+  return { x: FRAME.w / 2 + dot(d, RIGHT) * m, y: FRAME.h / 2 - dot(d, UP) * m, m };
+}
+
+const TAG_EDGE = 4;
+const TAG_DROP = [10, 10, 5, 5];   // ป้ายอยู่ใต้เท้ากี่ px
+
+/**
+ * มุมซ้ายบนของป้ายชื่อ: กึ่งกลางใต้เท้า; คู่เดียวกันทับกัน = แยกออกข้าง ๆ เท่ากัน; ไม่ตกขอบสนาม
+ * (ป้ายกว้างไม่เกิน 44% ของสนามใน css จึงวางคู่กันได้เสมอ)
+ * @param {Array<{x:number,y:number}>} feet ตำแหน่งเท้า (px บนจอ) ใกล้ 2 ไกล 2
+ * @param {Array<{w:number,h:number}>} tags
+ * @param {{w:number,h:number}} box
+ */
+export function tagSpots(feet, tags, box) {
+  const out = feet.map((f, i) => ({ x: f.x - tags[i].w / 2, y: Math.min(f.y + TAG_DROP[i], box.h - TAG_EDGE - tags[i].h) }));
+  for (const [l, r] of [[0, 1], [2, 3]]) {
+    const over = Math.max(0, out[l].x + tags[l].w + TAG_EDGE - out[r].x);
+    out[l].x = Math.max(TAG_EDGE, out[l].x - over / 2);
+    out[r].x = Math.max(out[l].x + tags[l].w + TAG_EDGE, out[r].x + over / 2);
+    out[r].x = Math.min(box.w - TAG_EDGE - tags[r].w, out[r].x);
+    out[l].x = Math.min(out[l].x, out[r].x - TAG_EDGE - tags[l].w);
+  }
+  return out;
+}
+
+// ---------- ตีโต้ 1 แต้ม: เวลา (ms) → ท่าและตำแหน่งของทุกคน ----------
+
+/** จุดยืน [x, z]: ฝั่งใกล้ ซ้าย ขวา, ฝั่งไกล ซ้าย ขวา */
+export const SPOTS = [[-1.45, 4], [1.45, 4], [-1.45, -3.4], [1.45, -3.4]];
+const isFar = (i) => i > 1;
+
+// ใครตี ท่าอะไร ยืนตรงไหน แล้วลูกลอยไปหาคนถัดไป: กี่ ms, สูงสุดกี่เมตร, ออกตัวแรงแค่ไหน
+const HIT_LIST = [
+  { who: 0, act: 'clear', at: [-1.45, 4], fly: 1040, top: 2.92, push: 1.45 },
+  { who: 3, act: 'clear', at: [1.45, -4.5], fly: 880, top: 2.95, push: 1.7 },
+  { who: 1, act: 'net', at: [1.0, 2.05], fly: 560, top: 1.86, push: 1.2 },
+  { who: 2, act: 'lift', at: [-0.95, -2.0], fly: 1200, top: 3.35, push: 1.0 },
+  { who: 0, act: 'smash', at: [-1.0, 4.35], fly: 330, push: 1.15 },
+];
+const LAND = [0.55, 0.06, -4.7];
+const BOUNCE_MS = 300;
+const REST_MS = 520;
+const BACK_MS = 760;
+
+const lerp = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
+/** จุดที่ไม้โดนลูก */
+function contact({ who, act, at }) {
+  const [x, y, z] = HITS[act];
+  const s = isFar(who) ? -1 : 1;
+  return [at[0] + x * s, y, at[1] + z * s];
+}
+/** ทางลูก: โค้งถึงความสูง top กลางทาง */
+const arc = (a, b, top, push) => (u) => {
+  const e = 1 - (1 - u) ** push;
+  return [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * u + 4 * (top - (a[1] + b[1]) / 2) * u * (1 - u), a[2] + (b[2] - a[2]) * e];
+};
+
+const ease = (u) => (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) ** 2);
+/** ตำแหน่งตอน t: การเดินล่าสุดที่เริ่มแล้ว (เดินใหม่ทับของเก่าได้ โดยออกจากจุดที่อยู่ตอนนั้น) */
+function placeAt(moves, spot, t) {
+  const m = moves.findLast((x) => x.at <= t);
+  return m ? lerp(m.from, m.to, ease(Math.min(1, (t - m.at) / m.ms))) : spot;
+}
+
+const PLAN = (() => {
+  const people = SPOTS.map(() => ({ moves: [], acts: [] }));
+  const flights = [];
+  const orders = [];   // การเดินทั้งหมด เรียงตามเวลาก่อนค่อยหาจุดออกตัว
+  const go = (who, at, to, ms) => orders.push({ who, at, to, ms });
+  const swing = (who, at, name) => people[who].acts.push({ at, name });
+  const lead = (name) => ACTS[name].hit;
+
+  swing(0, 0, 'clear');
+  let t = lead('clear');
+  const hitMs = HIT_LIST.map((hit, i) => { const at = t; if (i < 4) t += hit.fly; return at; });
+  HIT_LIST.slice(1).forEach((hit, i) => swing(hit.who, hitMs[i + 1] - lead(hit.act), hit.act));
+  // เดินไปหาลูกให้ถึงก่อนเริ่มเหวี่ยง
+  const reach = (n, at, spare = 0) => go(HIT_LIST[n].who, at, HIT_LIST[n].at, hitMs[n] - lead(HIT_LIST[n].act) - spare - at);
+  reach(1, hitMs[0] + 90);
+  reach(2, hitMs[0] + 560, 40);
+  reach(3, hitMs[1] + 430, 10);
+  reach(4, hitMs[3] + 90);
+  // คนที่ไม่ได้ตีขยับช่วยคู่
+  go(0, hitMs[0] + 420, [-0.55, 4.3], 560);
+  go(3, hitMs[1] + 420, [0.9, -3.9], 620);
+  go(1, hitMs[2] + 330, [1.35, 2.9], 620);
+  go(3, hitMs[3] + 150, [1.3, -3.6], 500);
+  go(2, hitMs[3] + 520, [-1.2, -3.0], 640);
+  go(3, hitMs[4] + 60, [0.95, -3.9], 300);
+  const down = hitMs[4] + HIT_LIST[4].fly;
+  const home = down + BOUNCE_MS + REST_MS;
+  SPOTS.forEach((spot, i) => go(i, home, spot, BACK_MS));
+
+  orders.sort((a, b) => a.at - b.at);
+  for (const { who, at, to, ms } of orders) {
+    const { moves } = people[who];
+    const from = placeAt(moves, SPOTS[who], at);
+    if (Math.hypot(to[0] - from[0], to[1] - from[1]) >= 0.05) moves.push({ at, ms, from, to });
+  }
+
+  HIT_LIST.forEach((hit, i) => {
+    const a = contact(hit);
+    const b = i < 4 ? contact(HIT_LIST[i + 1]) : LAND;
+    flights.push({ at: hitMs[i], ms: hit.fly, path: arc(a, b, hit.top ?? (a[1] + b[1]) / 2 + 0.12, hit.push) });
+  });
+  const [x, y, z] = LAND;
+  flights.push({ at: down, ms: BOUNCE_MS, path: (u) => [x + 0.35 * u, y + 0.42 * Math.max(0, Math.sin(Math.PI * u)), z - 0.45 * u] });
+  return { people, flights, home, end: home + BACK_MS };
+})();
+
+export const RALLY_MS = PLAN.end;
+
+/** ภาพของท่าตีหลังเริ่มเหวี่ยง ms นี้ — ยังไม่ขยับ/จบท่าแล้ว = null */
+function swingFrame({ f, t, end }, ms) {
+  if (ms < t[0] / 2 || ms >= end) return null;
+  let i = 0;
+  while (i < t.length - 1 && ms > (t[i] + t[i + 1]) / 2) i += 1;
+  return f + i;
+}
+
+/** ภาพก้าวเท้าตามระยะที่เดินไปแล้ว: วิ่งหน้า-ถอยหลัง หรือสไลด์ข้าง */
+function stepFrame({ from, to, at, ms }, far, t) {
+  const s = far ? -1 : 1;
+  const ahead = (from[1] - to[1]) * s;
+  const right = (to[0] - from[0]) * s;
+  const front = Math.abs(ahead) > Math.abs(right) * 0.9;
+  const { f, n } = front ? ACTS.run : ACTS.side;
+  const gone = Math.hypot(to[0] - from[0], to[1] - from[1]) * ease((t - at) / ms);
+  const k = Math.floor((gone / (front ? 1.7 : 0.95)) * n) % n;
+  return f + ((front ? ahead : right) > 0 ? k : n - 1 - k);
+}
+
+const PHASE = [0, 0.35, 0.6, 0.85];   // ไม่ย่อเข่าพร้อมกันทุกคน
+const readyFrame = (i, t) => ACTS.idle.f + (Math.floor((t / 560 + PHASE[i]) * ACTS.idle.n) % ACTS.idle.n);
+
+/** ยืนรอ ไม่มีลูก */
+export const stillAt = () => ({ people: SPOTS.map(([x, z]) => ({ x, z, frame: ACTS.idle.f })), bird: null, done: true });
+
+/**
+ * ภาพ ณ เวลา t (ms) ของการตีโต้
+ * @returns {{people:Array<{x,z,frame:number}>, bird:{at:number[], next:number[]}|null, done:boolean}} next = จุดถัดไปของลูก (ใช้หันหัวลูก)
+ */
+export function rallyAt(t) {
+  if (t >= PLAN.end) return stillAt();
+  const people = PLAN.people.map(({ moves, acts }, i) => {
+    const [x, z] = placeAt(moves, SPOTS[i], t);
+    const move = moves.findLast((m) => m.at <= t);
+    const act = acts.findLast((a) => a.at <= t);
+    // อย่างที่เริ่มทีหลังชนะ: เหวี่ยงไม้ระหว่างเดิน = ท่าตี
+    const frame = act && !(move?.at > act.at) ? swingFrame(ACTS[act.name], t - act.at)
+      : move && t < move.at + move.ms ? stepFrame(move, isFar(i), t) : null;
+    return { x, z, frame: frame ?? readyFrame(i, t) };
+  });
+  const fly = t < PLAN.home ? PLAN.flights.findLast((f) => f.at <= t) : null;
+  const u = fly ? Math.min(1, (t - fly.at) / fly.ms) : 0;
+  return { people, bird: fly ? { at: fly.path(u), next: fly.path(Math.min(1.02, u + 0.02)) } : null, done: false };
+}

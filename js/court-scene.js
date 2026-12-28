@@ -1,0 +1,195 @@
+// ฉากคอร์ทจริงของหน้าคิวสด: ภาพสนาม + ผู้เล่น 4 คนตีโต้ได้ 1 แต้ม (ตำแหน่ง/ท่ามาจาก js/court-math.js)
+// หน้าคิววาดใหม่ทุกครั้งที่ข้อมูลเข้า → 1 คอร์ทใช้ฉากเดิมตลอด วาดซ้ำระหว่างตีโต้ต้องไม่เริ่มใหม่
+// ภาพเป็นของเสริม: ยังมาไม่ครบ = สนามเส้นแบบเดิมทั้งคอร์ท; เห็นภาพสนามไปแล้วค่อยมีคนใหม่ที่ภาพยังไม่มา = ป้ายชื่อบนสนามจริง
+// ไม่มีทางเห็นคนแค่บางคน
+import { h } from './dom.js';
+import { anim, calm } from './motion.js';
+import { art, artUrl } from './art.js';
+import { FRAME, kitArt, proj, rallyAt, stillAt, tagSpots } from './court-math.js';
+import { NET, SHEETS } from './court-meta.js';
+
+export const HALL = ['hall', 'net'];
+export const THUMBS = { full: 'thumb', free: 'thumb-free' };
+/** จอกว้าง = เห็นทุกคอร์ทพร้อมกัน (ตรงกับ @media ใน css/app.css) */
+export const WIDE = '(min-width: 700px)';
+
+// ส่วนของกรอบภาพที่เห็น (px ที่ขนาดจริง): มือถือเต็มกรอบใต้หัวจอ, จอกว้างตัดผนังด้านบนออก
+const VIEW = { phone: 384, wide: 322, wideTop: 78, maxZoom: 1.3 };
+const SHADOW_COLS = 16;
+const SHADOW_ROWS = 8;
+const WISH_MS = 8000;             // ภาพมาช้ากว่านี้ = ไม่เล่นย้อนหลัง
+const FADE = [{ opacity: 0 }, { opacity: 1 }];
+
+const pic = (cls, name) => h('div', { class: cls, style: `background-image:url("${artUrl(name)}")` });
+
+/** ผู้เล่น 1 คน: แผ่นภาพรวมทุกท่า เลื่อนให้เห็นทีละเฟรม */
+function createFigure({ kit, sheet, shadow }) {
+  const k = SHEETS[kit];
+  const body = pic('fig-body', sheet);
+  const shade = pic('fig-shadow', shadow);
+  body.style.backgroundSize = `${k.sheet[0]}px ${k.sheet[1]}px`;
+  Object.assign(shade.style, {
+    left: `${k.x}px`, top: `${k.y}px`, width: `${k.w}px`, height: `${k.h}px`, backgroundSize: `${k.w * SHADOW_COLS}px ${k.h * SHADOW_ROWS}px`,
+  });
+  const el = h('div', { class: 'fig' }, shade, body);
+  let shown = -1;
+  return {
+    el,
+    paint(frame, at) {
+      el.style.transform = `translate(${at.x}px, ${at.y}px) scale(${at.m / k.m})`;
+      if (frame === shown) return;
+      shown = frame;
+      const [x, y, width, height, left, top] = k.cells[frame];
+      Object.assign(body.style, {
+        left: `${k.x + left}px`, top: `${k.y + top}px`, width: `${width}px`, height: `${height}px`, backgroundPosition: `${-x}px ${-y}px`,
+      });
+      shade.style.backgroundPosition = `${-(frame % SHADOW_COLS) * k.w}px ${-Math.floor(frame / SHADOW_COLS) * k.h}px`;
+    },
+  };
+}
+
+/** @param {() => void} onReady ภาพที่รออยู่มาแล้ว → หน้าควรวาดใหม่ */
+export function createScene(onReady) {
+  const figs = h('div', { class: 'scene-figs' });
+  const net = pic('scene-net', 'net');
+  Object.assign(net.style, { left: `${NET[0]}px`, top: `${NET[1]}px`, width: `${NET[2] - NET[0]}px`, height: `${NET[3] - NET[1]}px` });
+  const bird = pic('scene-bird', 'bird');
+  const birdShade = h('div', { class: 'scene-bird-shadow' });
+  const cam = h('div', { class: 'scene-cam', 'aria-hidden': 'true' }, pic('scene-hall', 'hall'), birdShade, figs, net, bird);
+  const tags = h('div', { class: 'scene-tags' });
+  const free = h('div', { class: 'scene-free' });
+  const hit = h('button', { class: 'scene-hit', type: 'button', hidden: true, onclick: () => rally() });
+  const view = h('div', { class: 'scene-view' }, cam, tags, free, hit);
+  const el = h('div', { class: 'scene' });
+
+  let team = [];        // ผู้เล่นที่วาดอยู่ (ว่าง = ภาพยังไม่ครบ)
+  let labels = [];      // [{ el, w, h }] ป้ายชื่อ + ขนาดบนจอ
+  let keys = { game: null, kits: '', names: '' };
+  let size = null;      // { w, h, k, drop } ของกล่องบนจอ
+  let state = stillAt();
+  let raf = 0;
+  let wish = 0;         // ขอให้ตีโต้ไว้ตอนภาพยังไม่มา
+  let gone = false;
+  const again = art.ready(HALL);   // เคยเห็นภาพสนามแล้วในการเปิดแอปครั้งนี้ → ขึ้นภาพทันที ไม่กลับไปสนามเส้น
+  const waiting = new Set();
+
+  /** พร้อมแล้ว = true; ยัง = เริ่มโหลด แล้วเรียก onReady เมื่อครบ */
+  function have(names) {
+    if (art.ready(names)) return true;
+    const key = names.join();
+    if (!waiting.has(key)) {
+      waiting.add(key);
+      art.load(names).then((ok) => { waiting.delete(key); if (ok && !gone) onReady(); });
+    }
+    return false;
+  }
+
+  function paint(next) {
+    state = next;
+    const feet = next.people.map((p) => proj([p.x, 0, p.z]));
+    team.forEach((f, i) => f.paint(next.people[i].frame, feet[i]));
+    if (size && labels.length) {
+      const { w, k, drop } = size;
+      const spots = tagSpots(feet.map((f) => ({ x: w / 2 + (f.x - FRAME.w / 2) * k, y: drop + f.y * k })), labels, size);
+      labels.forEach((tag, i) => { tag.el.style.transform = `translate(${spots[i].x}px, ${spots[i].y}px)`; });
+    }
+    const b = next.bird;
+    bird.hidden = birdShade.hidden = !b;
+    if (!b) return;
+    const [at, to, ground] = [proj(b.at), proj(b.next), proj([b.at[0], 0, b.at[2]])];
+    const turn = Math.atan2(to.y - at.y, to.x - at.x) * 180 / Math.PI - 172.6;   // ภาพลูกหันหัวไปทางซ้าย
+    bird.style.transform = `translate(${at.x}px, ${at.y}px) rotate(${turn}deg) scale(${at.m * 0.0065})`;
+    birdShade.style.transform = `translate(${ground.x}px, ${ground.y}px) scale(${ground.m / 60})`;
+  }
+
+  /** หยุดแล้วกลับไปยืนที่เดิม */
+  function stop() {
+    cancelAnimationFrame(raf);
+    raf = wish = 0;
+    paint(stillAt());
+  }
+
+  function rally() {
+    if (calm()) return;
+    if (!team.length) { wish = performance.now(); return; }
+    cancelAnimationFrame(raf);
+    const t0 = performance.now();
+    const step = (t) => {
+      if (!el.isConnected) return stop();
+      paint(rallyAt(Math.max(0, t - t0)));
+      raf = state.done ? 0 : requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+  }
+
+  /** วัดกล่องใหม่ (เรียกหลังวางฉากลงหน้าแล้ว) */
+  function fit() {
+    const w = el.clientWidth;
+    const height = el.clientHeight;
+    if (!w || !view.isConnected) return;
+    const wide = matchMedia(WIDE).matches;
+    const k = wide ? height / VIEW.wide : Math.min(w / FRAME.w, VIEW.maxZoom);
+    const drop = wide ? -VIEW.wideTop * k : height - VIEW.phone * k;
+    size = { w, h: height, k, drop };
+    cam.style.transform = `translate(${w / 2}px, ${drop}px) scale(${k})`;
+    for (const tag of labels) Object.assign(tag, { w: tag.el.offsetWidth, h: tag.el.offsetHeight });
+    paint(state);
+  }
+  const box = new ResizeObserver(fit);
+  box.observe(el);
+
+  /**
+   * @param {object} next
+   * @param {string} next.court ชื่อคอร์ท
+   * @param {boolean} next.known ข้อมูลรอบมาครบแล้ว (ก่อนครบ = ยังไม่บอกว่าคอร์ทว่าง)
+   * @param {string|null} next.game id ของเกม (null = คอร์ทว่าง)
+   * @param {Array<{name:string, me:boolean, figure:'f'|'m'|null}>} [next.people] ใกล้ 2 ไกล 2; figure null = ยังไม่รู้ รอก่อน
+   * @param {string} [next.message] ข้อความบนคอร์ทว่าง
+   * @param {() => Element} next.flat สนามเส้นแบบเดิม ใช้ตอนภาพยังมาไม่ครบ
+   */
+  function set({ court, known, game, people = [], message = '', flat }) {
+    if (keys.game !== game) stop();
+    keys.game = game;
+    const kits = people.length === 4 && people.every((p) => p.figure) ? people.map((p, i) => kitArt({ me: p.me, far: i > 1, figure: p.figure })) : [];
+    const kitsReady = kits.length > 0 && have(['bird', ...new Set(kits.flatMap((k) => [k.sheet, k.shadow]))]);
+    const hallReady = have(HALL);
+    const first = view.parentElement !== el;
+    const whole = known && (!people.length || kitsReady);   // เปิดครั้งแรก: ขึ้นภาพจริงเมื่อครบทั้งคอร์ทเท่านั้น
+    if (!hallReady || ![0, 4].includes(people.length) || (first && !again && !whole)) { el.replaceChildren(flat()); return; }
+
+    if (first) { el.replaceChildren(view); anim(view, FADE, 240); }
+    const kitKey = kitsReady ? kits.map((k) => k.sheet).join() : '';
+    if (keys.kits !== kitKey) {
+      keys.kits = kitKey;
+      team = kitsReady ? kits.map(createFigure) : [];
+      figs.replaceChildren(...team.map((f) => f.el));
+      if (!team.length) stop();   // ไม่มีคน = ไม่มีลูก
+      if (team.length && !first) anim(figs, FADE, 240);
+    }
+    const nameKey = JSON.stringify(people.map((p) => [p.name, p.me]));
+    if (keys.names !== nameKey) {
+      keys.names = nameKey;
+      labels = people.map((p) => ({ el: h('span', { class: `scene-tag${p.me ? ' me' : ''}${p.name.length > 8 ? ' long' : ''}` }, p.name), w: 0, h: 0 }));
+      tags.replaceChildren(...labels.map((t) => t.el));
+      const say = (list) => list.map((p) => p.name).join(' และ ');
+      if (people.length) { tags.setAttribute('role', 'img'); tags.setAttribute('aria-label', `${say(people.slice(0, 2))} พบ ${say(people.slice(2))}`); }
+      else { tags.removeAttribute('role'); tags.removeAttribute('aria-label'); }
+    }
+    free.hidden = Boolean(people.length) || !known;
+    free.replaceChildren(h('b', {}, 'ว่าง'), message);
+    hit.hidden = !team.length || calm();
+    hit.setAttribute('aria-label', `ดูลูกตีโต้ ${court}`);
+    paint(state);
+    if (team.length && wish) {
+      if (performance.now() - wish < WISH_MS) rally();
+      wish = 0;
+    }
+  }
+
+  return {
+    el, set, fit, rally, stop,
+    /** เห็นภาพสนามจริงอยู่ (ไม่ใช่สนามเส้น) */
+    real: () => view.parentElement === el,
+    end() { gone = true; box.disconnect(); stop(); },
+  };
+}

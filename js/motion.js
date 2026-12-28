@@ -102,8 +102,17 @@ function swapBar(bar, ghost, at) {
     : [{ opacity: 0, transform: 'translateY(70%)' }, { opacity: 1, transform: 'none' }], 300, { at, delay: 40 }));
 }
 
+/** ฉากจริง: คนจางเข้าเอง (js/court-scene.js) ตรงนี้ป้ายชื่อตามเข้ามา ฝั่งไกลก่อน — ใช้ translate เพราะ transform เป็นตำแหน่งของป้าย */
+function tagsIn(tags, at) {
+  const still = calm();
+  tags.forEach((tag, i) => anim(tag, still ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, translate: '0 12px' }, { opacity: 1, translate: '0 0' }],
+    320, { at, delay: still ? 0 : 80 + 60 * ((i + 2) % 4) }));
+}
+
 /** มีเกมลงคอร์ท: สนามเปิดจากเน็ต ชื่อเลื่อนเข้าที่; คอร์ทของฉัน = เส้นส้มวิ่งรอบ แล้วป้ายชื่อฉันติดสี */
 function courtIn(ct, at) {
+  const tags = ct?.querySelectorAll('.scene-tag');
+  if (tags?.length) { tagsIn(tags, at); return; }
   const field = ct?.querySelector('.court-field');
   if (!field || field.classList.contains('empty')) return;
   if (calm()) { fadeIn(field, 240, at); return; }
@@ -357,7 +366,7 @@ export function createQueueMotion(root) {
     for (const [court, kind] of courtChanges(was, now)) {
       const find = () => root.querySelector(`[data-court="${court}"]`);
       if (kind === 'start') play(`court-${court}`, 1300, (at) => courtIn(find(), at));
-      else play(`court-${court}`, 240, (at) => { const f = find()?.querySelector('.court-field'); if (f) fadeIn(f, 240, at); });
+      else play(`court-${court}`, 240, (at) => { const f = find()?.querySelector('.court-field, .scene-free'); if (f) fadeIn(f, 240, at); });
     }
   });
 

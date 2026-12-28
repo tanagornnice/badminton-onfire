@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { ART, artUrl, createArt } from '../js/art.js';
 import { HEROES } from '../js/views/hero.js';
 import { FIGURES, meArt, podiumArt } from '../js/figure.js';
+import { kitArt } from '../js/court-math.js';
+import { HALL, THUMBS } from '../js/court-scene.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const sw = readFileSync(ROOT + 'sw.js', 'utf8');
@@ -15,12 +17,23 @@ const sw = readFileSync(ROOT + 'sw.js', 'utf8');
 // เครื่องผู้ใช้เก็บภาพไว้ถาวร: แก้ภาพ = ขึ้นเลขโฟลเดอร์ใหม่ (js/art.js + sw.js) แล้วจดลายนิ้วมือใหม่ที่นี่
 const PRINTS = {
   'bench.webp': '0ebbf65485a2',
+  'bird.webp': '121b9dfebce6',
+  'far-f-s.webp': 'f25ea3feec12',
+  'far-m-s.webp': '2c9dabc3509b',
+  'hall.webp': '969bffcd849a',
   'low.webp': 'ce77b154ee01',
   'me-f-o.webp': 'dd6f1fd88cc4',
   'me-f-w.webp': '9a1cba87be6a',
   'me-m-o.webp': 'f712eab8d17d',
   'me-m-w.webp': '63a215ca0b90',
   'me.webp': 'fa7c0f54d543',
+  'n-f.webp': '4e9d83aea228',
+  'n-m.webp': '4832bb47acc6',
+  'near-f-s.webp': 'd61f0100fc28',
+  'near-m-s.webp': 'eb9fac594ff8',
+  'net.webp': 'efe7bf58378b',
+  'o-f.webp': 'b356c5861e69',
+  'o-m.webp': '0e099427a602',
   'pod-1-f-o.webp': '420431ee2037',
   'pod-1-f-w.webp': 'e0820bcc363e',
   'pod-1-m-o.webp': '2f48368cda98',
@@ -34,6 +47,10 @@ const PRINTS = {
   'pod-3-m-n.webp': 'a9f055740712',
   'pod-3-m-o.webp': '2c3e5b0a3e97',
   'pod.webp': 'c8ec6be1d5ca',
+  'thumb-free.webp': 'd068397c1601',
+  'thumb.webp': 'abbd99caf1a9',
+  'w-f.webp': 'c6e68db61698',
+  'w-m.webp': 'ecd2ab163cc1',
 };
 
 describe('ไฟล์ภาพ', () => {
@@ -51,6 +68,11 @@ describe('ไฟล์ภาพ', () => {
 describe('ภาพคน', () => {
   it('มีครบทุกแบบที่โค้ดเรียกได้', () => {
     const all = Object.keys(FIGURES).flatMap((figure) => [true, false].flatMap((me) => [meArt(figure, me), ...[1, 2, 3].map((place) => podiumArt({ place, figure, me }))]));
+    assert.deepEqual(all.filter((n) => !(`${n}.webp` in PRINTS)), []);
+  });
+  it('คิวสด: สนาม ลูก ภาพย่อ และผู้เล่นทุกชุด', () => {
+    const kits = Object.keys(FIGURES).flatMap((figure) => [[true, false], [false, false], [false, true]].map(([me, far]) => kitArt({ me, far, figure })));
+    const all = [...HALL, 'bird', ...Object.values(THUMBS), ...kits.flatMap((k) => [k.sheet, k.shadow])];
     assert.deepEqual(all.filter((n) => !(`${n}.webp` in PRINTS)), []);
   });
 });

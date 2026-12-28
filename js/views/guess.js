@@ -2,7 +2,7 @@
 import { db, doc, setDoc, serverTimestamp } from '../firebase.js';
 import { errorText } from '../error-text.js';
 import { h, toast, needNet } from '../dom.js';
-import { guessLeft, canGuess, splitOf, guessRows } from '../guesses.js';
+import { guessLeft, canGuess, splitOf, splitText, guessRows } from '../guesses.js';
 
 const TOP = 3;
 
@@ -19,18 +19,18 @@ export async function saveGuess(sid, memberId, game, side) {
   }
 }
 
-/** "คนทาย บน 5 · ล่าง 3" (ฝั่งในรูปสนาม) หลังปิดทาย — ไม่มีคนทาย/ยังไม่ปิด = null */
-export function splitLine(guesses, game, cls = 'guess-line') {
+/** "คนทาย บน 5 · ล่าง 3" (ฝั่งในรูปสนาม; flip = ทีม A อยู่ล่าง) หลังปิดทาย — ไม่มีคนทาย/ยังไม่ปิด = null */
+export function splitLine(guesses, game, cls = 'guess-line', flip = false) {
   if (!guesses || guessLeft(game, Date.now())) return null;
-  const n = splitOf(guesses, game.id);
-  return n.A + n.B ? h('p', { class: cls }, h('span', {}, 'คนทาย'), ' ', h('span', {}, `บน ${n.A} · ล่าง ${n.B}`)) : null;
+  const text = splitText(splitOf(guesses, game.id), flip);
+  return text ? h('p', { class: cls }, h('span', {}, 'คนทาย'), ' ', h('span', {}, text)) : null;
 }
 
 /**
  * ช่องใต้สนามของเกมที่กำลังเล่น
- * @param {{guesses:Array|null, game, me:object|undefined, nameOf:(id)=>string, onPick:(side:'A'|'B')=>void}} o guesses null = ยังโหลดไม่ได้
+ * @param {{guesses:Array|null, game, me:object|undefined, nameOf:(id)=>string, onPick:(side:'A'|'B')=>void, flip?:boolean}} o guesses null = ยังโหลดไม่ได้
  */
-export function guessBox({ guesses, game, me, nameOf, onPick }) {
+export function guessBox({ guesses, game, me, nameOf, onPick, flip = false }) {
   if (!guesses) return null;
   const left = guessLeft(game, Date.now());
   const mine = me && guesses.find((g) => g.id === me.id)?.picks?.[game.id];
@@ -39,7 +39,7 @@ export function guessBox({ guesses, game, me, nameOf, onPick }) {
   const teamText = (ids) => ids.flatMap((id, i) => [i ? ' ' : null, h('span', {}, `${i ? '+ ' : ''}${nameOf(id)}`)]);
   const n = splitOf(guesses, game.id);
   const myLine = mine ? h('p', { class: 'guess-line' }, h('span', {}, 'คุณทาย'), ' ', teamText(team[mine]), ' ', h('span', {}, `ฝั่งนี้ ${n[mine]} จาก ${n.A + n.B} คน`)) : null;
-  if (!left) return myLine ?? splitLine(guesses, game);
+  if (!left) return myLine ?? splitLine(guesses, game, undefined, flip);
   if (!canGuess(me, game)) return null;
   const btn = (side) => h('button', {
     class: `guess-btn${mine === side ? ' on' : ''}`, type: 'button', 'aria-pressed': String(mine === side),

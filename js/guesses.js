@@ -22,6 +22,9 @@ export function splitOf(guesses, gameId) {
   return n;
 }
 
+/** "บน 5 · ล่าง 3" ตามฝั่งที่เห็นในสนาม (flip = ทีม A อยู่ล่าง) — ไม่มีคนทาย = null */
+export const splitText = ({ A, B }, flip = false) => (A + B ? `บน ${flip ? B : A} · ล่าง ${flip ? A : B}` : null);
+
 /**
  * อันดับนักทาย: ถูกมากสุด → ผิดน้อยกว่า → ชื่อ; เกมที่เสมอ/ไม่มีผลไม่นับ
  * @param {Map<string,string>} names id → ชื่อ (คนที่ถูกลบออกจากรอบไม่ขึ้น)

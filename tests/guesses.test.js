@@ -1,13 +1,21 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { GUESS_MS, guessLeft, canGuess, splitOf, guessRows, bestGuessLine } from '../js/guesses.js';
+import { GUESS_MS, guessLeft, canGuess, splitOf, splitText, guessRows, bestGuessLine } from '../js/guesses.js';
 
 const T = 1_000_000_000;
 const game = (x = {}) => ({ id: 'g1', teamA: ['a', 'b'], teamB: ['c', 'd'], status: 'playing', startedAt: new Date(T), scoreA: null, scoreB: null, ...x });
 const done = (id, a, b, x = {}) => game({ id, status: 'done', scoreA: a, scoreB: b, ...x });
 const names = new Map([['m1', 'หนึ่ง'], ['m2', 'สอง'], ['m3', 'สาม'], ['m4', 'สี่']]);
 const G = (id, picks) => ({ id, picks });
+
+describe('คนทาย บน/ล่าง', () => {
+  it('A อยู่บน; สลับฝั่งแล้วคนทายต้องสลับตาม', () => {
+    assert.equal(splitText({ A: 5, B: 3 }), 'บน 5 · ล่าง 3');
+    assert.equal(splitText({ A: 5, B: 3 }, true), 'บน 3 · ล่าง 5');
+  });
+  it('ไม่มีคนทาย = null', () => assert.equal(splitText({ A: 0, B: 0 }), null));
+});
 
 describe('ทายผลข้างสนาม', () => {
   it('ทายได้ 5 นาทีแรก', () => {
