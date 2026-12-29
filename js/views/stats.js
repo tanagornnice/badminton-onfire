@@ -198,9 +198,9 @@ export function sessionStatsView(outlet, { sid }) {
   let session;
   let entries = [];
   let games = [];
-  let members = new Map();   // ใช้แค่เลือกตัวหญิง/ชายบนหัวหน้า — โหลดไม่ได้ก็ใช้ตัวมาตรฐาน
+  let members = null;   // ใช้แค่เลือกตัวหญิง/ชาย (null = ยังไม่รู้) — โหลดไม่ได้ หัวหน้าใช้ตัวมาตรฐาน รูปไฮไลต์ไม่มีคน
   let stopMembers = null;
-  const night = createNightCard(() => ({ session, entries, games }));
+  const night = createNightCard(() => ({ session, entries, games, members }));
 
   function draw() {
     if (session === undefined) return render(outlet, h('p', { class: 'muted center' }, 'กำลังโหลด…'));
@@ -214,7 +214,7 @@ export function sessionStatsView(outlet, { sid }) {
     const sheet = statsSheet(rows, myId, `${session.venue} · ${done} เกม`, shuttles);
     const card = night.view();
     if (card) sheet.append(card);
-    render(outlet, band(tabs('session', { sid, gid }), rankLead(rows, myId), podium(rows, myId, members)), sheet);
+    render(outlet, band(tabs('session', { sid, gid }), rankLead(rows, myId), podium(rows, myId, members ?? new Map())), sheet);
     for (const d of outlet.querySelectorAll('.srow')) d.open = opened.has(d.dataset.id);
   }
   draw();

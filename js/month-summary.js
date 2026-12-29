@@ -18,13 +18,14 @@ export const monthLabel = (month) => {
 
 const isGuest = (id) => String(id).startsWith('guest_');
 
-/** คนที่ได้ค่ามากสุด → { names (สูงสุด 3), more, value } หรือ null */
+/** คนที่ได้ค่ามากสุด → { ids, names (สูงสุด 3), more, value } หรือ null */
 function topOf(counts, names) {
   const top = Math.max(0, ...counts.values());
   if (!top) return null;
-  const best = [...counts].filter(([, n]) => n === top).map(([id]) => names.get(id) || id)
-    .sort((a, b) => a.localeCompare(b, 'th'));
-  return { names: best.slice(0, 3), more: Math.max(0, best.length - 3), value: top };
+  const best = [...counts].filter(([, n]) => n === top).map(([id]) => ({ id, name: names.get(id) || id }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'th'));
+  const shown = best.slice(0, 3);
+  return { ids: shown.map((p) => p.id), names: shown.map((p) => p.name), more: Math.max(0, best.length - 3), value: top };
 }
 
 /** "มาบ่อยสุด: ชื่อ, ชื่อ และอีก N คน (ค่า หน่วย)" */

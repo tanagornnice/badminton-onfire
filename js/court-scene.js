@@ -2,11 +2,13 @@
 // หน้าคิววาดใหม่ทุกครั้งที่ข้อมูลเข้า → 1 คอร์ทใช้ฉากเดิมตลอด วาดซ้ำระหว่างตีโต้ต้องไม่เริ่มใหม่
 // ภาพเป็นของเสริม: ยังมาไม่ครบ = สนามเส้นแบบเดิมทั้งคอร์ท; เห็นภาพสนามไปแล้วค่อยมีคนใหม่ที่ภาพยังไม่มา = ป้ายชื่อบนสนามจริง
 // ไม่มีทางเห็นคนแค่บางคน
+// จอข้างสนามใช้ฉากเดียวกันแบบ cover: ซูมเต็มช่องที่สูงต่ำไม่เท่ากัน (ช่องสูงกว่าภาพ = มีผ้าม่านต่อขึ้นไป)
 import { h } from './dom.js';
 import { anim, calm } from './motion.js';
 import { art, artUrl } from './art.js';
-import { FRAME, enterAt, kitArt, leaveAt, proj, rallyAt, stillAt, tagSpots } from './court-math.js';
+import { FRAME, clearHeads, coverFit, enterAt, headAt, kitArt, leaveAt, proj, rallyAt, stillAt, tagSpots } from './court-math.js';
 import { NET, SHEETS } from './court-meta.js';
+import { isLongName } from './names.js';
 
 export const HALL = ['hall', 'net'];
 export const THUMBS = { full: 'thumb', free: 'thumb-free' };
@@ -50,18 +52,22 @@ function createFigure({ kit, sheet, shadow }) {
   };
 }
 
-/** @param {() => void} onReady ภาพที่รออยู่มาแล้ว → หน้าควรวาดใหม่ */
-export function createScene(onReady) {
+/**
+ * @param {() => void} onReady ภาพที่รออยู่มาแล้ว → หน้าควรวาดใหม่
+ * @param {{cover?:boolean}} [opts] cover = จอข้างสนาม: เต็มช่องขนาดไหนก็ได้ หัวคอร์ท (.ct-head ข้างฉาก) ทับอยู่ด้านบน
+ */
+export function createScene(onReady, { cover = false } = {}) {
   const figs = h('div', { class: 'scene-figs' });
   const net = pic('scene-net', 'net');
   Object.assign(net.style, { left: `${NET[0]}px`, top: `${NET[1]}px`, width: `${NET[2] - NET[0]}px`, height: `${NET[3] - NET[1]}px` });
   const bird = pic('scene-bird', 'bird');
   const birdShade = h('div', { class: 'scene-bird-shadow' });
-  const cam = h('div', { class: 'scene-cam', 'aria-hidden': 'true' }, pic('scene-hall', 'hall'), birdShade, figs, net, bird);
+  const cam = h('div', { class: 'scene-cam', 'aria-hidden': 'true' }, pic('scene-hall', 'hall'), birdShade, figs, net);
+  const sky = h('div', { class: 'scene-cam scene-sky', 'aria-hidden': 'true' }, bird);   // ลูกอยู่หน้าป้ายชื่อเสมอ
   const tags = h('div', { class: 'scene-tags' });
   const free = h('div', { class: 'scene-free' });
   const hit = h('button', { class: 'scene-hit', type: 'button', hidden: true, onclick: () => rally() });
-  const view = h('div', { class: 'scene-view' }, cam, tags, free, hit);
+  const view = h('div', { class: 'scene-view' }, cover ? pic('scene-curtain', 'pod') : null, cam, tags, sky, free, hit);
   const el = h('div', { class: 'scene' });
 
   let team = [];        // ผู้เล่นที่วาดอยู่ (ว่าง = ภาพยังไม่ครบ)
@@ -96,9 +102,11 @@ export function createScene(onReady) {
     if (size && labels.length) {
       const { w, k, drop } = size;
       const rest = next.rest ? next.rest.map(([x, z]) => proj([x, 0, z])) : feet;
-      const spots = tagSpots(rest.map((f) => ({ x: w / 2 + (f.x - FRAME.w / 2) * k, y: drop + f.y * k })), labels, size);
+      const onScreen = (f) => ({ x: w / 2 + (f.x - FRAME.w / 2) * k, y: drop + f.y * k, m: f.m * k });
+      const heads = next.people.slice(0, 2).map((p, i) => headAt(onScreen(feet[i]), p));
+      const spots = clearHeads(tagSpots(rest.map(onScreen), labels, size).map((s, i) => ({ x: s.x + (feet[i].x - rest[i].x) * k, y: s.y })), labels, heads);
       labels.forEach((tag, i) => {
-        tag.el.style.transform = `translate(${spots[i].x + (feet[i].x - rest[i].x) * k}px, ${spots[i].y}px)`;
+        tag.el.style.transform = `translate(${spots[i].x}px, ${spots[i].y}px)`;
         tag.el.style.opacity = next.people[i].alpha ?? 1;
       });
     }
@@ -151,16 +159,26 @@ export function createScene(onReady) {
   /** ตอนนี้มีคนให้ดูเดินออกไหม */
   const canLeave = () => team.length > 0 && view.parentElement === el && view.isConnected && !calm();
 
+  /** ซูมและตำแหน่งของภาพในกล่อง */
+  function zoom(w, height) {
+    if (cover) return coverFit({ w, h: height, head: parseFloat(el.style.getPropertyValue('--head-end')) || 0 });
+    const wide = matchMedia(WIDE).matches;
+    const k = wide ? height / VIEW.wide : Math.min(w / FRAME.w, VIEW.maxZoom);
+    return { k, drop: wide ? -VIEW.wideTop * k : height - VIEW.phone * k };
+  }
+
   /** วัดกล่องใหม่ (เรียกหลังวางฉากลงหน้าแล้ว) */
   function fit() {
     const w = el.clientWidth;
     const height = el.clientHeight;
-    if (!w || !view.isConnected) return;
-    const wide = matchMedia(WIDE).matches;
-    const k = wide ? height / VIEW.wide : Math.min(w / FRAME.w, VIEW.maxZoom);
-    const drop = wide ? -VIEW.wideTop * k : height - VIEW.phone * k;
+    if (!w || !el.isConnected) return;
+    const head = cover && el.parentElement.querySelector('.ct-head');
+    if (head) el.style.setProperty('--head-end', `${head.offsetTop + head.offsetHeight}px`);
+    if (!view.isConnected) return;
+    const { k, drop } = zoom(w, height);
     size = { w, h: height, k, drop };
-    cam.style.transform = `translate(${w / 2}px, ${drop}px) scale(${k})`;
+    if (cover) el.style.setProperty('--k', k);   // ตัวหนังสือบนป้ายชื่อโตตามคน
+    cam.style.transform = sky.style.transform = `translate(${w / 2}px, ${drop}px) scale(${k})`;
     for (const tag of labels) Object.assign(tag, { w: tag.el.offsetWidth, h: tag.el.offsetHeight });
     paint(state);
   }
@@ -207,7 +225,7 @@ export function createScene(onReady) {
     const nameKey = JSON.stringify(people.map((p) => [p.name, p.me]));
     if (keys.names !== nameKey) {
       keys.names = nameKey;
-      labels = people.map((p) => ({ el: h('span', { class: `scene-tag${p.me ? ' me' : ''}${p.name.length > 8 ? ' long' : ''}` }, p.name), w: 0, h: 0 }));
+      labels = people.map((p) => ({ el: h('span', { class: `scene-tag${p.me ? ' me' : ''}${isLongName(p.name) ? ' long' : ''}` }, p.name), w: 0, h: 0 }));
       tags.replaceChildren(...labels.map((t) => t.el));
       const say = (list) => list.map((p) => p.name).join(' และ ');
       if (people.length) { tags.setAttribute('role', 'img'); tags.setAttribute('aria-label', `${say(people.slice(0, 2))} พบ ${say(people.slice(2))}`); }

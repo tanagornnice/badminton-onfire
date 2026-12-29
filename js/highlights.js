@@ -57,7 +57,7 @@ export function nightFacts({ groupName, session, entries, games, revenged = new 
   const back = [...new Set([...revenged.values()].flat())].map(name);
   return {
     groupName, date: session.date, games: done.length, people: payersOf(entries).length,
-    star: { names: stars.map((r) => name(r.id)), wins: first.wins, draws: first.draws, losses: first.losses },
+    star: { ids: stars.map((r) => r.id), names: stars.map((r) => name(r.id)), wins: first.wins, draws: first.draws, losses: first.losses },
     pair: bestPairOf(done, name),
     close: closestOf(done, name),
     revenged: back.length ? back : null,

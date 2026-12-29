@@ -1,17 +1,21 @@
 // จอข้างสนาม (#/s/:sid/board) — iPad แนวนอนข้างคอร์ท อ่านได้จากไกล ๆ, ดูอย่างเดียว
+// ทุกคอร์ทเป็นสนามจริง (js/court-scene.js); ภาพมาไม่ครบ = สนามเส้น ข้อมูลเท่ากัน
 // พอดีจอเดียวเสมอ: ขนาดตัวหนังสืออิงขนาดช่องของคอร์ท (container units ใน app.css)
 import { errorText } from '../error-text.js';
 import { afterSignIn, setCurrentGroup } from '../state.js';
 import { groupIdOf } from '../groups.js';
 import { h, render, toast } from '../dom.js';
-import { watchSession, watchEntries, watchGames, watchGuesses } from '../data.js';
+import { watchSession, watchEntries, watchGames, watchGuesses, watchMembers } from '../data.js';
 import { buildQueue, freeCourts } from '../queue-state.js';
 import { suggestNextGame } from '../pairing.js';
 import { teamQueue } from '../team-queue.js';
 import { toMillis, formatElapsed } from '../roster.js';
-import { isValidScore, hasSet2 } from '../stats.js';
-import { boardCourts, boardCols, resultOf } from '../board.js';
-import { createQueueMotion } from '../motion.js';
+import { boardCourts, boardCols, resultOf, setsOf, nextRally } from '../board.js';
+import { createScene } from '../court-scene.js';
+import { courtMove } from '../court-math.js';
+import { figureOf } from '../figure.js';
+import { art, artUrl } from '../art.js';
+import { calm, createQueueMotion } from '../motion.js';
 import { createWake } from '../wake.js';
 import { icon } from '../icons.js';
 import { courtField } from './court.js';
@@ -19,6 +23,8 @@ import { storyTeller, storyLine, revengeText } from './story.js';
 import { splitLine } from './guess.js';
 
 const REDRAW_MS = 30_000;   // อัปเดตเวลาที่เล่น
+const RALLY_EVERY = 20_000;   // ระหว่างเกม: ตีโต้ให้ดู 1 แต้มทุกเท่านี้ สลับทีละคอร์ท
+const SETTLE_MS = 1000;      // ช่วงแรกหลังเปิดหน้าข้อมูลมาจากเครื่องก่อนแล้วตามด้วย server → ยังไม่ใช่เรื่องที่เพิ่งเกิด
 
 export function boardView(outlet, { sid }) {
   let session;
@@ -28,6 +34,14 @@ export function boardView(outlet, { sid }) {
   let gotEntries = false;
   let gotGames = false;
   let timer = null;
+  let members = null;          // null = ยังไม่รู้ว่าใครเลือกตัวไหน; โหลดไม่สำเร็จ = ตัวมาตรฐาน
+  let stopMembers = null;
+  let readyAt = null;          // ข้อมูลครบครั้งแรกเมื่อไร
+  let lastRally = null;        // คอร์ทที่เพิ่งตีโต้ให้ดู
+  const scenes = new Map();    // คอร์ท → ฉากเดิมข้ามการวาดใหม่
+  const seen = new Map();      // คอร์ท → id เกมที่เห็นครั้งก่อน
+  const rallied = new Map();   // คอร์ท → id เกมที่ตีโต้เปิดเกมไปแล้ว
+  const under = new Map();     // คอร์ท → ที่ใต้สนามตอนเล่น (px) จองไว้ตอนจบเกม สนามจะได้ไม่ขยับ
   const el = h('div', { class: 'board' });
   const motion = createQueueMotion(el);
   const wake = createWake();
@@ -37,28 +51,78 @@ export function boardView(outlet, { sid }) {
   const message = (text) => render(el, h('p', { class: 'board-msg' }, text), h('div', { class: 'board-foot' }, h('div', { class: 'grow' }), closeBtn()));
   render(outlet, el);
 
-  function courtBox({ id, kind, game }, name, stories, holder) {
-    const box = (right, ...body) => h('section', { class: `bct ${kind}`, 'data-court': id },
-      h('div', { class: 'ct-head' }, h('h2', {}, `คอร์ท ${id}`), h('span', {}, right)), ...body);
-    if (kind === 'free') return box('ว่าง', courtField({ message: holder ? `${holder.players.map(name).join(' + ')} รอทีมคู่แข่ง` : 'รอคู่ถัดไป' }));
-    if (kind === 'result') {
-      const r = resultOf(game);
-      const revenge = revengeText(stories, game, name);
-      return box('จบเกม', h('div', { class: 'court-field result' },
-        h('p', { class: 'res-who' }, r.ids.flatMap((team, i) => [i ? h('span', { class: 'res-vs' }, 'กับ') : null, h('span', {}, team.map(name).join(' + '))])),
-        h('p', { class: 'res-title' }, r.title),
-        r.score ? h('p', { class: 'res-score' }, r.score.split(', ').flatMap((s) => [h('span', {}, s), ' '])) : null,
-        revenge ? h('p', { class: 'res-revenge' }, [icon('flame'), revenge]) : null));
-    }
-    const field = courtField({ teamA: game.teamA, teamB: game.teamB, nameOf: name });
-    if (isValidScore(game)) {
-      const sets = [[game.scoreA, game.scoreB], ...(hasSet2(game) ? [[game.scoreA2, game.scoreB2]] : [])];
-      const side = (i) => h('div', { class: 'bscore-row' }, sets.map((s) => h('span', { class: s[i] > s[1 - i] ? 'win' : '' }, String(s[i]))));
-      field.append(h('div', { class: 'bscore' }, side(0), side(1)));
-      field.setAttribute('aria-label', `${field.getAttribute('aria-label')} สกอร์ ${sets.map((s) => s.join('–')).join(', ')}`);
-    }
-    return box(formatElapsed(Date.now() - toMillis(game.startedAt)), field, storyLine(stories, game.teamA, game.teamB, name), splitLine(guesses, game, 'board-guess'));
+  function sceneOf(id) {
+    if (!scenes.has(id)) scenes.set(id, createScene(() => draw(), { cover: true }));
+    return scenes.get(id);
   }
+
+  /** สกอร์บนหัวคอร์ท: น้ำเงิน = ฝั่งไกล (ทีม A), ขาว = ฝั่งใกล้ (ทีม B) */
+  function scorePill(game) {
+    const sets = setsOf(game);
+    if (!sets.length) return null;
+    const num = (mine, other) => h('span', { class: mine > other ? 'win' : '' }, String(mine));
+    return h('div', { class: 'bsc', role: 'img', 'aria-label': `สกอร์ ${sets.map((s) => s.join('–')).join(', ')}` },
+      h('i', { class: 'far' }), sets.map(([a, b]) => h('b', {}, num(a, b), '–', num(b, a))), h('i', { class: 'near' }));
+  }
+
+  function resultPanel(game, name, stories) {
+    const r = resultOf(game);
+    const revenge = revengeText(stories, game, name);
+    return h('div', { class: 'bres', style: art.ready(['low']) ? `background-image:url("${artUrl('low')}")` : null },
+      h('p', { class: 'res-title' }, r.title),
+      h('p', { class: 'res-who' }, r.ids.flatMap((team, i) => [i ? h('span', { class: 'res-vs' }, 'กับ') : null, h('span', {}, team.map(name).join(' + '))])),
+      r.score ? h('p', { class: 'res-score' }, r.score.split(', ').flatMap((s) => [h('span', {}, s), ' '])) : null,
+      revenge ? h('p', { class: 'res-revenge' }, [icon('flame'), revenge]) : null);
+  }
+
+  function courtBox({ id, kind, game }, name, stories, holder) {
+    const box = (right, score, ...body) => h('section', { class: `bct ${kind}`, 'data-court': id }, ...body,
+      h('div', { class: 'ct-head' }, h('h2', {}, `คอร์ท ${id}`), score, h('span', {}, right)));
+    const known = gotEntries && gotGames;
+    const now = kind === 'play' ? game.id : null;
+    let move = null;
+    if (known) {
+      readyAt ??= performance.now();
+      if (performance.now() - readyAt > SETTLE_MS && !document.hidden) move = courtMove(seen.get(id), now, games, null, Date.now());
+      seen.set(id, now);
+    }
+    const scene = sceneOf(id);
+    const court = `คอร์ท ${id}`;
+
+    if (kind !== 'play') {
+      const text = holder ? `${holder.players.map(name).join(' + ')} รอทีมคู่แข่ง` : 'รอคู่ถัดไป';
+      scene.set({ court, known, game: null, move, message: text, flat: () => courtField({ message: text }) });
+      const spare = h('div', { style: `flex:none; height:${under.get(id) ?? 0}px` });
+      if (scene.leaving()) return box('จบเกม', null, scene.el, spare);
+      if (kind === 'free') { under.delete(id); return box('ว่าง', null, scene.el); }
+      return box('จบเกม', null, resultPanel(game, name, stories), spare);
+    }
+    const { teamA, teamB } = game;
+    scene.set({
+      court, known, game: game.id, move,
+      people: [...teamB, ...teamA].map((pid) => ({ name: name(pid), me: false, figure: members ? figureOf(members.get(pid)) : null })),
+      flat: () => courtField({ teamA, teamB, nameOf: name }),
+    });
+    return box(formatElapsed(Date.now() - toMillis(game.startedAt)), scorePill(game), scene.el,
+      storyLine(stories, teamA, teamB, name), splitLine(guesses, game, 'board-guess'));
+  }
+
+  /** ตีโต้ 1 แต้มเมื่อเกมใหม่ลงคอร์ท (ฉากกำลังเดินเข้า = ตีเองเมื่อถึงที่) */
+  function playNew(courts) {
+    for (const [id, scene] of scenes) if (!courts.some((c) => c.id === id)) { scene.stop(); rallied.delete(id); }
+    for (const { id, kind, game } of courts) {
+      const now = kind === 'play' ? game.id : null;
+      if (rallied.get(id) === now || (now && !members)) continue;
+      rallied.set(id, now);
+      if (now) sceneOf(id).rally();
+    }
+  }
+
+  const beat = setInterval(() => {
+    if (document.hidden || calm()) return;
+    lastRally = nextRally([...rallied].filter(([, game]) => game).map(([id]) => id).sort((a, b) => a - b), lastRally);
+    if (lastRally !== null) sceneOf(lastRally).rally();
+  }, RALLY_EVERY);
 
   /** รายชื่อคนรอเท่าที่พอในบรรทัด แล้วต่อด้วย "และอีก n คน" (เรียกหลังวางบนหน้าแล้ว) */
   function fitLine(line, items, unit) {
@@ -107,10 +171,17 @@ export function boardView(outlet, { sid }) {
           restLine ? h('div', { class: 'board-wait' }, h('span', { class: 'board-label' }, 'รอต่อ'), restLine) : null),
         closeBtn()));
     if (restLine) fitLine(restLine, rest, unit);
+    for (const { id, kind } of courts) {
+      const scene = sceneOf(id);
+      scene.fit();
+      if (kind === 'play') under.set(id, scene.el.parentElement.clientHeight - scene.el.offsetHeight);
+    }
+    playNew(courts);
     motion.after(pos, gotEntries && gotGames ? new Map(courts.map((c) => [c.id, c.kind === 'play' ? c.game.id : null])) : null);
     timer = setTimeout(draw, Math.min(expire ?? REDRAW_MS, REDRAW_MS));
   }
   draw();
+  art.load(['low']).then((ok) => { if (ok && el.isConnected) draw(); });   // ฉากหลังของผล — ไม่มาก็พื้นเข้ม
 
   const stop = afterSignIn(() => {
     const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + errorText(err), 'error');
@@ -118,14 +189,20 @@ export function boardView(outlet, { sid }) {
       watchSession(sid, (s) => {
         session = s;
         wake.want(s?.status === 'open');
-        if (s) { setCurrentGroup(groupIdOf(s)); teller.load(groupIdOf(s)); }
+        if (s) {
+          const gid = groupIdOf(s);
+          setCurrentGroup(gid);
+          teller.load(gid);
+          stopMembers ??= watchMembers(gid, (list) => { members = new Map(list.map((m) => [m.id, m])); draw(); },
+            (err) => { console.warn('โหลดตัวในสนามไม่สำเร็จ:', err); members ??= new Map(); draw(); });
+        }
         draw();
       }, onError),
       watchEntries(sid, (list) => { entries = list; gotEntries = true; draw(); }, onError),
       watchGames(sid, (list) => { games = list; gotGames = true; draw(); }, onError),
       watchGuesses(sid, (list) => { guesses = list; draw(); }),
     ];
-    return () => stops.forEach((s) => s());
+    return () => { stops.forEach((s) => s()); stopMembers?.(); };
   });
   const redraw = () => { if (!document.hidden) draw(); };
   window.addEventListener('resize', redraw);
@@ -134,6 +211,8 @@ export function boardView(outlet, { sid }) {
   return () => {
     stop?.();
     clearTimeout(timer);
+    clearInterval(beat);
+    scenes.forEach((s) => s.end());
     window.removeEventListener('resize', redraw);
     document.removeEventListener('visibilitychange', redraw);
     wake.stop();

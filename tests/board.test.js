@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { boardCourts, resultOf, RESULT_MS, boardCols } from '../js/board.js';
+import { boardCourts, resultOf, RESULT_MS, boardCols, setsOf, nextRally } from '../js/board.js';
 
 const NOW = 10_000_000;
 const G = (id, court, x = {}) => ({ id, court, teamA: ['a', 'b'], teamB: ['c', 'd'], status: 'done', startedAt: NOW - 900_000, endedAt: NOW - 10_000, scoreA: 21, scoreB: 15, ...x });
@@ -48,4 +48,22 @@ describe('resultOf', () => {
 
 it('จำนวนคอลัมน์ตามจำนวนคอร์ท', () => {
   assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8].map(boardCols), [1, 1, 2, 3, 2, 3, 3, 4, 4]);
+});
+
+it('สกอร์ระหว่างเกม: ทีละเซ็ต [ทีม A, ทีม B], ยังไม่ใส่ = ว่าง', () => {
+  const live = (x) => G('g', 1, { status: 'playing', endedAt: null, scoreA: null, scoreB: null, ...x });
+  assert.deepEqual(setsOf(live()), []);
+  assert.deepEqual(setsOf(live({ scoreA: 21, scoreB: 17 })), [[21, 17]]);
+  assert.deepEqual(setsOf(live({ scoreA: 21, scoreB: 17, scoreA2: 9, scoreB2: 11 })), [[21, 17], [9, 11]]);
+});
+
+describe('nextRally: สลับคอร์ทที่ตีโต้ให้ดู', () => {
+  it('วนครบทุกคอร์ทที่กำลังเล่น', () => {
+    assert.deepEqual([null, 1, 3, 4].map((last) => nextRally([1, 3, 4], last)), [1, 3, 4, 1]);
+  });
+  it('คอร์ทที่เพิ่งตีจบเกมไปแล้ว → คอร์ทถัดไป', () => assert.equal(nextRally([1, 4], 3), 4));
+  it('คอร์ทเดียว = คอร์ทเดิม, ไม่มีเกม = ไม่ตี', () => {
+    assert.equal(nextRally([2], 2), 2);
+    assert.equal(nextRally([], 2), null);
+  });
 });

@@ -38,3 +38,10 @@ export function resultOf(game) {
 
 /** คอร์ทเรียงกี่คอลัมน์ (จอแนวนอน) */
 export const boardCols = (n) => (n <= 1 ? 1 : n === 2 || n === 4 ? 2 : n <= 6 ? 3 : 4);
+
+/** สกอร์ที่ใส่ไว้แล้ว ทีละเซ็ต [ทีม A, ทีม B]; ยังไม่ใส่ = [] */
+export const setsOf = (game) => (!isValidScore(game) ? []
+  : [[game.scoreA, game.scoreB], ...(hasSet2(game) ? [[game.scoreA2, game.scoreB2]] : [])]);
+
+/** คอร์ทที่จะตีโต้ให้ดูต่อจาก last (วนตามเลขคอร์ท); playing = คอร์ทที่กำลังเล่น เรียงแล้ว */
+export const nextRally = (playing, last) => playing.find((id) => id > last) ?? playing[0] ?? null;

@@ -70,6 +70,21 @@ export function proj(p) {
   return { x: FRAME.w / 2 + dot(d, RIGHT) * m, y: FRAME.h / 2 - dot(d, UP) * m, m };
 }
 
+// จอข้างสนาม (แถวในกรอบภาพ 390 × 450): ยอดหัวคนฝั่งไกล กับขอบล่างที่ต้องเห็น (พื้นใต้เท้าคนฝั่งใกล้พอวางป้ายชื่อ)
+const COVER = { top: 94, bottom: 400, near: 330, hall: 640 };
+
+/**
+ * ซูมสนามให้เต็มช่องขนาดไหนก็ได้: คนฝั่งไกลอยู่ใต้หัวคอร์ท คนฝั่งใกล้ชิดขอบล่าง ภาพเต็มความกว้าง
+ * @param {{w:number, h:number, head:number}} box head = หัวคอร์ทสูงกี่ px
+ * @returns {{k:number, drop:number}} ซูม และเลื่อนลงกี่ px (มากกว่า 0 = มีที่ว่างเหนือภาพ)
+ */
+export function coverFit({ w, h, head }) {
+  const { top, bottom, near, hall } = COVER;
+  const k = Math.max(w / hall, Math.min((h - head) / (bottom - top), Math.max(w / FRAME.w, Math.min(h / bottom, w / near))));
+  return { k, drop: Math.max(h - bottom * k, head - top * k) };
+}
+
+const isFar = (i) => i > 1;   // ลำดับคน: ใกล้ 2 ไกล 2
 const TAG_EDGE = 4;
 const TAG_DROP = [10, 10, 5, 5];   // ป้ายอยู่ใต้เท้ากี่ px
 
@@ -92,11 +107,35 @@ export function tagSpots(feet, tags, box) {
   return out;
 }
 
+const HEAD = 1.74;        // เมตร: ยอดผมตอนยืนและวิ่ง (วัดจากภาพทุกเฟรม)
+const HEAD_HALF = 0.13;
+const HEAD_GAP = 3;       // px ระหว่างขอบล่างของป้ายกับหัว
+const HEAD_NEAR = 30;     // px: หัวเข้ามาใกล้ขอบป้ายเท่านี้ = เริ่มยกป้าย
+
+/** หัวของคนที่ยืนตรงนี้ (px บนจอ): x กึ่งกลาง, y ยอดหัว, r ครึ่งความกว้าง; person.up = กระโดดสูงกี่เมตร */
+export const headAt = (foot, person = {}) => ({ x: foot.x, y: foot.y - (HEAD + (person.up ?? 0)) * foot.m, r: HEAD_HALF * foot.m });
+
+/**
+ * คนฝั่งใกล้วิ่งไปหน้าเน็ตแล้วหัวอยู่ใต้ป้ายชื่อฝั่งไกล → ยกป้ายให้พ้นหัว ค่อย ๆ ยกตั้งแต่หัวเข้ามาใกล้
+ * @param {Array<{x:number,y:number}>} spots จาก tagSpots
+ * @param {Array<{w:number,h:number}>} tags
+ * @param {Array<{x:number,y:number,r:number}>} heads หัวของคนฝั่งใกล้
+ */
+export function clearHeads(spots, tags, heads) {
+  return spots.map((s, i) => {
+    if (!isFar(i)) return s;
+    const lifts = heads.map((head) => {
+      const away = Math.max(s.x - (head.x + head.r), head.x - head.r - (s.x + tags[i].w), 0);
+      return Math.max(0, s.y + tags[i].h + HEAD_GAP - head.y) * Math.max(0, 1 - away / HEAD_NEAR);
+    });
+    return { x: s.x, y: s.y - Math.max(0, ...lifts) };
+  });
+}
+
 // ---------- ตีโต้ 1 แต้ม: เวลา (ms) → ท่าและตำแหน่งของทุกคน ----------
 
 /** จุดยืน [x, z]: ฝั่งใกล้ ซ้าย ขวา, ฝั่งไกล ซ้าย ขวา */
 export const SPOTS = [[-1.45, 4], [1.45, 4], [-1.45, -3.4], [1.45, -3.4]];
-const isFar = (i) => i > 1;
 
 // ใครตี ท่าอะไร ยืนตรงไหน แล้วลูกลอยไปหาคนถัดไป: กี่ ms, สูงสุดกี่เมตร, ออกตัวแรงแค่ไหน
 const HIT_LIST = [
@@ -187,6 +226,13 @@ function swingFrame({ f, t, end }, ms) {
   return f + i;
 }
 
+// ท่าที่กระโดด: [ลอยตั้งแต่ ms, ถึง ms, หัวสูงขึ้นกี่เมตร] → ป้ายชื่อหลบหัวได้ทัน
+const LEAP = { smash: [200, 630, 0.34], joy: [100, 520, 0.21] };
+const leapAt = (name, ms) => {
+  const [from, to, up] = LEAP[name] ?? [0, 1, 0];
+  return up * Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, (ms - from) / (to - from)))));
+};
+
 /** ภาพก้าวเท้าตามระยะที่เดินไปแล้ว: วิ่งหน้า-ถอยหลัง หรือสไลด์ข้าง */
 function stepFrame({ from, to, at, ms }, far, t) {
   const s = far ? -1 : 1;
@@ -207,7 +253,7 @@ export const stillAt = () => ({ people: SPOTS.map(([x, z]) => ({ x, z, frame: AC
 
 /**
  * ภาพ ณ เวลา t (ms) ของการตีโต้
- * @returns {{people:Array<{x,z,frame:number}>, bird:{at:number[], next:number[]}|null, done:boolean}} next = จุดถัดไปของลูก (ใช้หันหัวลูก)
+ * @returns {{people:Array<{x,z,frame:number,up:number}>, bird:{at:number[], next:number[]}|null, done:boolean}} next = จุดถัดไปของลูก (ใช้หันหัวลูก)
  */
 export function rallyAt(t) {
   if (t >= PLAN.end) return stillAt();
@@ -218,7 +264,7 @@ export function rallyAt(t) {
     // อย่างที่เริ่มทีหลังชนะ: เหวี่ยงไม้ระหว่างเดิน = ท่าตี
     const frame = act && !(move?.at > act.at) ? swingFrame(ACTS[act.name], t - act.at)
       : move && t < move.at + move.ms ? stepFrame(move, isFar(i), t) : null;
-    return { x, z, frame: frame ?? readyFrame(i, t) };
+    return { x, z, frame: frame ?? readyFrame(i, t), up: act ? leapAt(act.name, t - act.at) : 0 };
   });
   const fly = t < PLAN.home ? PLAN.flights.findLast((f) => f.at <= t) : null;
   const u = fly ? Math.min(1, (t - fly.at) / fly.ms) : 0;
@@ -248,7 +294,7 @@ export function leaveAt(t, { side = null, from = SPOTS } = {}) {
     if (u <= 0) {
       const joy = t - JOY_WAIT - (i % 2) * JOY_GAP;
       const happy = side === (isFar(i) ? 'far' : 'near') && joy >= 0 && joy < JOY_TIMES * ACTS.joy.end;
-      return { x, z, alpha: 1, frame: (happy ? swingFrame(ACTS.joy, joy % ACTS.joy.end) : null) ?? readyFrame(i, t) };
+      return { x, z, alpha: 1, up: happy ? leapAt('joy', joy % ACTS.joy.end) : 0, frame: (happy ? swingFrame(ACTS.joy, joy % ACTS.joy.end) : null) ?? readyFrame(i, t) };
     }
     const gone = (EDGE(i) - x) * slowStart(u);
     return { x: x + gone, z, alpha: Math.min(1, (1 - u) * 5), frame: walkFrame(gone) };

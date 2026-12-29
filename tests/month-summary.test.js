@@ -37,8 +37,8 @@ describe('formatMonthSummary', () => {
   });
   it('monthFacts (ข้อมูลของรูปสรุป): ไม่มีเรื่องเงินหลุดไปในรูป', () => {
     const f = monthFacts({ groupName: 'ตัวอย่าง', month: '2026-12', rounds, names });
-    assert.deepEqual(f.visits, { names: ['ผู้เล่น1', 'ผู้เล่น2'], more: 0, value: 2 });
-    assert.deepEqual(f.wins, { names: ['ผู้เล่น1', 'ผู้เล่น2'], more: 0, value: 2 });
+    assert.deepEqual(f.visits, { ids: ['p1', 'p2'], names: ['ผู้เล่น1', 'ผู้เล่น2'], more: 0, value: 2 });
+    assert.deepEqual(f.wins, { ids: ['p1', 'p2'], names: ['ผู้เล่น1', 'ผู้เล่น2'], more: 0, value: 2 });
     assert.deepEqual([f.rounds, f.games, f.people, f.shuttles], [2, 3, 6, 12]);
     assert.equal(monthFacts({ groupName: '', month: '2026-12', rounds: [], names }), null);
   });

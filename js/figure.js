@@ -18,3 +18,19 @@ export const podium = (rows, myId, members) => rows.slice(0, 3).filter((r) => r.
 /** ชื่อภาพ: o = ส้ม (ฉันเท่านั้น), w = ขาว, n = น้ำเงิน */
 export const podiumArt = ({ place, figure, me }) => `pod-${place}-${figure}-${me ? 'o' : place === 3 ? 'n' : 'w'}`;
 export const meArt = (figure, me) => `me-${figure}-${me ? 'o' : 'w'}`;
+
+// การ์ดแชร์: ทุกคนเห็นรูปเดียวกัน จึงไม่มีเสื้อส้ม
+
+/** ตัวเด็ดของคืน (ได้ร่วมกันหลายคน = 2 คนแรก) */
+export const starArt = (ids, members) => ids.slice(0, 2).map((id) => meArt(figureOf(members.get(id)), false));
+
+/**
+ * สรุปเดือน: คนชนะเยอะสุดดีใจ, คนมาบ่อยสุดที่ยังไม่ได้ขึ้นยืนข้าง ๆ
+ * @param {{wins:{ids,names}|null, visits:{ids,names}|null}} facts จาก monthFacts
+ */
+export function monthCast({ wins, visits }, members) {
+  const one = (top, i, place) => (top?.ids[i] == null ? null
+    : { name: top.names[i], art: podiumArt({ place, figure: figureOf(members.get(top.ids[i])), me: false }) });
+  const other = visits ? visits.ids.findIndex((id) => !wins?.ids.includes(id)) : -1;
+  return [one(wins, 0, 1), one(visits, other, 3)].filter(Boolean);
+}

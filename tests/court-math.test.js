@@ -1,7 +1,7 @@
 // Unit test: สนามจริงในหน้าคิวสด — ใครอยู่ฝั่งไหน, คอร์ทที่โชว์ใหญ่, มุมกล้อง, ลำดับตีโต้ 1 แต้ม
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { SPOTS, courtMove, enterAt, focusCourt, kitArt, leaveAt, proj, rallyAt, RALLY_MS, sides, stillAt, tagSpots, topFirst } from '../js/court-math.js';
+import { SPOTS, clearHeads, courtMove, coverFit, enterAt, focusCourt, headAt, kitArt, leaveAt, proj, rallyAt, RALLY_MS, sides, stillAt, tagSpots, topFirst } from '../js/court-math.js';
 import { ACTS, NET, SHEETS } from '../js/court-meta.js';
 
 const game = { id: 'g1', teamA: ['a', 'b'], teamB: ['c', 'd'], scoreA: 21, scoreB: 15, scoreA2: 8, scoreB2: 11 };
@@ -82,6 +82,77 @@ describe('tagSpots: ป้ายชื่อใต้เท้า ไม่ท�
     }
     inside(tagSpots([{ x: 5, y: 380 }, { x: 385, y: 380 }, feet[2], feet[3]], tags, box), tags);
   });
+});
+
+describe('clearHeads: ป้ายชื่อฝั่งไกลไม่บังหัวคนฝั่งใกล้', () => {
+  // กล่องสนามจริงบนจอ: มือถือ 390, 360 และ iPad; ป้าย = ชื่อสั้น, ชื่อยาวบรรทัดเดียว, ชื่อ 2 บรรทัด
+  const views = [{ w: 390, h: 384, k: 1, top: 0 }, { w: 360, h: 354, k: 360 / 390, top: 0 }, { w: 357, h: 295, k: 295 / 322, top: 78 }];
+  const sizes = [[61, 25], [120, 25], [150, 44]];
+  const place = (state, view, [w, h]) => {
+    const tags = Array(4).fill({ w, h });
+    const on = ([x, z]) => { const f = proj([x, 0, z]); return { x: view.w / 2 + (f.x - 195) * view.k, y: (f.y - view.top) * view.k, m: f.m * view.k }; };
+    const feet = state.people.map((p) => on([p.x, p.z]));
+    const rest = state.rest ? state.rest.map(on) : feet;
+    const spots = tagSpots(rest, tags, view).map((s, i) => ({ x: s.x + feet[i].x - rest[i].x, y: s.y }));
+    const heads = state.people.slice(0, 2).map((p, i) => headAt(feet[i], p));
+    return { tags, heads, before: spots, after: clearHeads(spots, tags, heads) };
+  };
+  const covers = (s, tag, head) => s.x < head.x + head.r && s.x + tag.w > head.x - head.r && s.y + tag.h > head.y;
+  const each = (at, end, check) => {
+    for (const view of views) for (const size of sizes) {
+      let last = null;
+      for (let t = 0; t <= end; t += 16) { const now = place(at(t), view, size); check(now, last, `${view.w}px ป้าย ${size} ที่ ${t} ms`); last = now; }
+    }
+  };
+  const clear = ({ tags, heads, after }, last, where) => {
+    for (const j of [2, 3]) for (const head of heads) assert.ok(!covers(after[j], tags[j], head), `บังหัว ${where}`);
+  };
+  it('ตลอดการตีโต้', () => each(rallyAt, RALLY_MS, clear));
+  it('ตอนทีมใกล้กระโดดดีใจและเดินออก / เดินเข้า', () => {
+    each((t) => leaveAt(t, { side: 'near' }), 5000, clear);
+    each(enterAt, 1600, clear);
+  });
+  it('หัวตอนกระโดดตบและดีใจ ไม่ต่ำกว่าที่วัดจากภาพจริง', () => {
+    const top = {   // ยอดผม (เมตร) ทุกเฟรมของท่าที่กระโดด วัดด้วย mockups/realistic/tools/py/heads.py
+      smash: [1.63, 1.59, 1.55, 1.51, 1.56, 1.65, 1.73, 1.82, 1.9, 1.97, 2.04, 2.06, 2.02, 1.95, 1.83, 1.59, 1.51, 1.53, 1.57, 1.61, 1.64],
+      joy: [1.59, 1.52, 1.58, 1.74, 1.87, 1.93, 1.93, 1.9, 1.82, 1.7, 1.61, 1.61, 1.62, 1.63, 1.64],
+    };
+    const states = [rallyAt, (t) => leaveAt(t, { side: 'near' })].flatMap((at) => Array.from({ length: 700 }, (_, i) => at(i * 10)));
+    const seen = new Set();
+    for (const p of states.flatMap((s) => s.people)) {
+      const hit = Object.keys(top).find((name) => p.frame >= ACTS[name].f && p.frame < ACTS[name].f + top[name].length);
+      if (!hit) continue;
+      seen.add(p.frame);
+      const up = -headAt({ x: 0, y: 0, m: 1 }, p).y;
+      assert.ok(up >= top[hit][p.frame - ACTS[hit].f], `${hit} เฟรม ${p.frame}: ${up}`);
+    }
+    assert.ok(seen.size > 30);
+  });
+  it('เลื่อนหลบแบบนุ่ม ไม่กระโดด', () => each(rallyAt, RALLY_MS, ({ after }, last, where) => {
+    if (last) after.forEach((s, i) => assert.ok(Math.abs(s.y - last.after[i].y) < 5, `${s.y - last.after[i].y} ${where}`));
+  }));
+  it('ขยับเฉพาะแนวตั้งของฝั่งไกล; ยืนรอและชื่อสั้น = อยู่ใต้เท้าเหมือนเดิม', () => {
+    each(rallyAt, RALLY_MS, ({ before, after }) => {
+      assert.deepEqual(after.slice(0, 2), before.slice(0, 2));
+      after.forEach((s, i) => assert.ok(s.x === before[i].x && s.y <= before[i].y));
+    });
+    for (const view of views) { const { before, after } = place(stillAt(), view, sizes[0]); assert.deepEqual(after, before); }
+  });
+});
+
+describe('coverFit: จอข้างสนามทุกขนาดช่อง', () => {
+  // [กว้าง, สูง, หัวคอร์ทสูง] ของ 1 / 2 / 3 / 4 คอร์ทบน iPad แนวนอน, 2 คอร์ทบน iPad แนวตั้ง และมือถือ
+  const BOXES = [[1152, 660, 56], [569, 660, 52], [375, 690, 88], [569, 300, 46], [569, 260, 46], [385, 340, 46], [172, 330, 80], [1338, 850, 60]];
+  for (const [w, h, head] of BOXES) {
+    it(`${w}×${h}`, () => {
+      const { k, drop } = coverFit({ w, h, head });
+      const at = ([x, z]) => { const f = proj([x, 0, z]); return { x: w / 2 + (f.x - 195) * k, y: drop + f.y * k, m: f.m * k }; };
+      for (const spot of SPOTS.slice(2)) assert.ok(headAt(at(spot)).y >= head - 1, 'หัวคนฝั่งไกลอยู่ใต้หัวคอร์ท');
+      for (const spot of SPOTS) { const p = at(spot); assert.ok(p.x - p.m * 0.4 >= 0 && p.x + p.m * 0.4 <= w && p.y <= h, 'ยืนอยู่ในช่องครบทุกคน'); }
+      assert.ok(640 * k >= w - 0.5, 'ภาพสนามเต็มความกว้าง');
+      assert.ok(drop + 450 * k >= h - 0.5, 'ภาพสนามถึงขอบล่าง');
+    });
+  }
 });
 
 describe('ตีโต้ 1 แต้ม', () => {

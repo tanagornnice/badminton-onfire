@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { nightFacts } from '../js/highlights.js';
+import { nightLayout, starLines } from '../js/night-image.js';
+import { FOOT } from '../js/card-canvas.js';
 
 let at = 0;
 const G = (a, b, s = [], x = {}) => ({
@@ -20,11 +22,11 @@ describe('nightFacts', () => {
     assert.deepEqual([f.groupName, f.date, f.games, f.people], ['ทดสอบ', '2026-12-17', 2, 7]);
   });
   it('ตัวเด็ด: แต้มก่อน แล้วผลต่างสกอร์; เท่ากันหมด = ร่วมกัน', () => {
-    assert.deepEqual(facts([G('ab', 'cd', [21, 5]), G('ac', 'bd', [21, 19])]).star, { names: ['A'], wins: 2, draws: 0, losses: 0 });
+    assert.deepEqual(facts([G('ab', 'cd', [21, 5]), G('ac', 'bd', [21, 19])]).star, { ids: ['a'], names: ['A'], wins: 2, draws: 0, losses: 0 });
     assert.deepEqual(facts([G('ab', 'cd', [21, 5])]).star.names, ['A', 'B']);
     // ชนะ 1 แพ้ 2 (3 แต้ม) ไม่ชนะ เสมอ 1 ชนะ 1 (4 แต้ม)
     const f = facts([G('ab', 'cd', [21, 1]), G('ef', 'ab', [21, 2]), G('ef', 'cd', [21, 9, 9, 21])]);
-    assert.deepEqual(f.star, { names: ['E', 'F'], wins: 1, draws: 1, losses: 0 });
+    assert.deepEqual(f.star, { ids: ['e', 'f'], names: ['E', 'F'], wins: 1, draws: 1, losses: 0 });
   });
   it('คู่มาแรง: อย่างน้อย 2 เกม ชนะเท่ากันดูแพ้น้อยกว่า', () => {
     assert.equal(facts([G('ab', 'cd', [21, 5])]).pair, null);
@@ -52,5 +54,32 @@ describe('nightFacts', () => {
     const games = [G('ab', 'cd', [21, 5])];
     assert.equal(facts(games).revenged, null);
     assert.deepEqual(facts(games, { revenged: new Map([['x', ['a']], ['y', ['a', 'b']]]) }).revenged, ['A', 'B']);
+  });
+});
+
+describe('การ์ดไฮไลต์', () => {
+  const win = { winner: 'A' };
+  const nights = {
+    'ครบทุกช่อง': facts([G('ab', 'cd', [21, 5]), G('ab', 'cd', [21, 19, 19, 21]), G('ab', 'cd', [21, 9])], { revenged: new Map([['x', ['a']]]) }),
+    'ไม่มีใครล้างตา': facts([G('ab', 'cd', [21, 5]), G('ab', 'cd', [21, 9])]),
+    'คู่มาแรงอย่างเดียว': facts([G('ab', 'cd', [], win), G('ab', 'cd', [], win)]),
+    'กดแค่ผู้ชนะ ไม่มีคู่ซ้ำ': facts([G('ab', 'cd', [], win)]),
+  };
+  const all = Object.values(nights).map(nightLayout);
+  it('ตัวเด็ดอยู่บนภาพแล้ว ไม่ขึ้นซ้ำข้างล่าง', () => {
+    assert.deepEqual(all.map((l) => l.blocks.map((b) => b.label)), [['คู่มาแรง', 'เกมสูสีที่สุด', 'ล้างตาสำเร็จ'], ['คู่มาแรง', 'เกมสูสีที่สุด'], ['คู่มาแรง'], []]);
+  });
+  it('ช่องข้างล่างไม่ล้นทับแถบล่าง', () => {
+    for (const { heights, sheet } of all) assert.ok(sheet + heights.reduce((t, x) => t + x, 0) <= FOOT, String(heights));
+  });
+  it('คืนที่มีช่องน้อย ภาพสูงขึ้นแทนการเหลือที่ว่าง', () => {
+    const tops = all.map((l) => l.sheet);
+    assert.deepEqual(tops, [...tops].sort((x, y) => x - y));
+    assert.ok(tops[3] > tops[0] + 200);
+  });
+  it('ได้ร่วมกัน: 2 คนขึ้นชื่อครบ มากกว่านั้นบอกจำนวน', () => {
+    assert.deepEqual(starLines(['A']), ['A']);
+    assert.deepEqual(starLines(['A', 'B']), ['A', 'B']);
+    assert.deepEqual(starLines(['A', 'B', 'C']), ['A', 'และอีก 2 คน']);
   });
 });

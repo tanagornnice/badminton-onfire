@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FIGURES, figureOf, podium, podiumArt, meArt } from '../js/figure.js';
+import { FIGURES, figureOf, podium, podiumArt, meArt, starArt, monthCast } from '../js/figure.js';
 
 const rows = (...ids) => ids.map((id, i) => ({ id, points: 30 - i * 3 }));
 const members = new Map([['a', { figure: 'f' }], ['b', { figure: 'm' }], ['c', {}], ['d', { figure: 'f' }]]);
@@ -48,5 +48,24 @@ describe('ภาพที่ใช้', () => {
   it('โปรไฟล์ฉัน = ส้ม ของเพื่อน = ขาว', () => {
     assert.equal(meArt('f', true), 'me-f-o');
     assert.equal(meArt('m', false), 'me-m-w');
+  });
+});
+
+describe('คนบนการ์ดแชร์: ทุกคนเห็นรูปเดียวกัน จึงไม่มีเสื้อส้ม', () => {
+  const top = (...ids) => ({ ids, names: ids.map((id) => id.toUpperCase()), more: 0, value: 4 });
+  it('ตัวเด็ดของคืน: ใช้ตัวที่เจ้าของเลือก ไม่เกิน 2 คน', () => {
+    assert.deepEqual(starArt(['a'], members), ['me-f-w']);
+    assert.deepEqual(starArt(['a', 'guest_1', 'd'], members), ['me-f-w', 'me-m-w']);
+  });
+  it('สรุปเดือน: ชนะเยอะสุดดีใจ มาบ่อยสุดยืนข้าง ๆ', () => {
+    assert.deepEqual(monthCast({ wins: top('b'), visits: top('a', 'c') }, members), [{ name: 'B', art: 'pod-1-m-w' }, { name: 'A', art: 'pod-3-f-n' }]);
+  });
+  it('คนเดียวกันได้ทั้งสองอย่าง = ยืนคนเดียว, มาบ่อยสุดหลายคน = คนที่ยังไม่ได้ขึ้น', () => {
+    assert.deepEqual(monthCast({ wins: top('a'), visits: top('a') }, members).map((p) => p.name), ['A']);
+    assert.deepEqual(monthCast({ wins: top('a'), visits: top('a', 'b') }, members).map((p) => p.name), ['A', 'B']);
+  });
+  it('เดือนที่ไม่มีผลเกม = เหลือคนมาบ่อยสุด, ไม่มีใคร = ว่าง', () => {
+    assert.deepEqual(monthCast({ wins: null, visits: top('d') }, members), [{ name: 'D', art: 'pod-3-f-n' }]);
+    assert.deepEqual(monthCast({ wins: null, visits: null }, members), []);
   });
 });

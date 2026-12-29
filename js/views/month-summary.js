@@ -21,9 +21,10 @@ async function loadMonth(gid, month, groupName) {
     const [entries, games] = await Promise.all(['entries', 'games'].map((c) => getDocs(collection(db, 'sessions', session.id, c))));
     return { session, entries: docsOf(entries), games: docsOf(games) };
   }));
-  const names = new Map(docsOf(members).map((m) => [m.id, m.name]));
+  const byId = new Map(docsOf(members).map((m) => [m.id, m]));
+  const names = new Map([...byId].map(([id, m]) => [id, m.name]));
   const opts = { groupName, month, rounds, names };
-  return { text: formatMonthSummary(opts), facts: monthFacts(opts) };
+  return { text: formatMonthSummary(opts), facts: monthFacts(opts), members: byId };
 }
 
 /** @param {() => string} groupNameOf ชื่อก๊วนล่าสุด */
@@ -44,15 +45,15 @@ export function monthSummaryRow(gid, groupNameOf) {
     const mine = ++turn;
     const month = monthKey(todayBangkok(), back);
     show(h('p', { class: 'muted small' }, 'กำลังโหลด…'));
-    let text, facts;
-    try { ({ text, facts } = await loadMonth(gid, month, groupNameOf())); } catch (err) {
+    let text, facts, members;
+    try { ({ text, facts, members } = await loadMonth(gid, month, groupNameOf())); } catch (err) {
       console.error(err);
       if (mine === turn) show(h('p', { class: 'error' }, 'โหลดไม่สำเร็จ: ' + errorText(err)));
       return;
     }
     if (mine !== turn) return;
     if (!text) return show(h('p', { class: 'muted' }, `ยังไม่มีรอบที่ปิดแล้วในเดือน ${monthLabel(month)}`));
-    const image = imageMaker({ label: 'ทำเป็นรูป', make: async () => ({ img: await drawMonthImage(facts), alt: text }) });
+    const image = imageMaker({ label: 'ทำเป็นรูป', make: async () => ({ img: await drawMonthImage(facts, members), alt: text }) });
     show(
       h('p', { class: 'summary-text' }, text),
       h('div', { class: 'row' },

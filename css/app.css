@@ -65,6 +65,7 @@
   --board-line: #2b5743;
   --board-dot: #9fc3b1;
   --gold: #ffd24a;
+  --kit-far: #2c5fb0;         /* สีเสื้อฝั่งไกลในภาพสนาม */
   --scrim: rgba(8, 32, 18, 0.5);
   --night: #0b2a1e;           /* พื้นใต้ภาพสนาม */
   --shade-hi: rgba(4, 28, 19, 0.84);   /* เงาทับภาพให้อ่านตัวหนังสือออก */
@@ -565,6 +566,7 @@ button.court-pick:hover { background: var(--court-soft); }
   background: linear-gradient(var(--shade-hi) 45%, var(--shade-off));
 }
 .scene-cam { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+.scene-sky { z-index: 1; pointer-events: none; }   /* ทับป้ายชื่อ */
 .scene-cam div { position: absolute; background-repeat: no-repeat; }
 .scene-cam > div { margin-left: -195px; }   /* กึ่งกลางกรอบภาพ 390 px */
 .scene-cam > .scene-hall { left: -125px; top: 0; width: 640px; height: 450px; background-size: 100% 100%; }
@@ -878,36 +880,64 @@ a.owed-row .ico { color: var(--muted); }
 @media (min-width: 1000px) { .board-open { display: flex; justify-self: start; margin: 12px 0 22px; } }
 body:has(.board) { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
 body:has(.board) .topbar, body:has(.board) #round-note { display: none; }
-body:has(.board) main { flex: 1 1 0; min-height: 0; max-width: none; padding: 0; background: var(--court); }
+body:has(.board) main { flex: 1 1 0; min-height: 0; max-width: none; padding: 0; border-radius: 0; background: var(--night); }
 .board { height: 100%; display: flex; flex-direction: column; color: var(--on-dark); padding-top: env(safe-area-inset-top); }
 .board p { margin: 0; }
 .board-msg { flex: 1; display: grid; place-items: center; padding: 24px; font-size: 2.25rem; font-weight: 800; text-align: center; text-wrap: balance; }
 .board-courts {
-  flex: 1; min-height: 0; display: grid; gap: 14px 24px; padding: 12px 24px 16px;
+  flex: 1; min-height: 0; display: grid; gap: 14px; padding: 14px 14px 12px;
   grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
 }
-.bct { container-type: size; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.bct .ct-head { font-size: clamp(1.1rem, min(5cqw, 6cqh), 2rem); line-height: 1.3; }
-.bct .ct-head h2, .bct .ct-head span { font-size: 1em; }
-.bct .court-field { flex: 1; height: auto; min-height: 0; }
+.bct { container-type: size; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+/* หัวคอร์ททับอยู่บนสนาม: เลขคอร์ท · สกอร์ · เวลา */
+.bct .ct-head {
+  position: absolute; z-index: 3; left: 18px; right: 18px; top: 10px; padding: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px;
+  font-size: clamp(0.95rem, min(4.8cqw, 9cqh), 2.1rem); line-height: 1.3; white-space: nowrap; text-shadow: 0 1px 6px var(--shade-text);
+}
+.bct .ct-head h2, .bct .ct-head > span { font-size: 1em; }
+.bct .ct-head > span { grid-column: 3; justify-self: end; }
+.bsc { display: flex; align-items: center; gap: 0.4em; padding: 0 0.5em; border-radius: 0.35em; background: var(--night); font-size: 1.25em; font-weight: 800; line-height: 1.35; text-shadow: none; }
+.bsc b + b { margin-left: 0.25em; }
+.bct .bsc span { font-size: 1em; }
+.bsc .win { color: var(--gold); }
+.bsc i { width: 0.55em; height: 0.75em; border-radius: 0.12em; }
+.bsc .far { background: var(--kit-far); }
+.bsc .near { background: var(--on-dark); }
+/* --head-end และ --k ตั้งจาก court-scene.js ตามขนาดจริง */
+.bct .scene { --head-end: 3rem; --drop: 0px; flex: 1; height: auto; min-height: 0; border-radius: 18px; background: var(--night); }
+.bct .scene-view::after { height: calc(var(--head-end) * 1.7); background: linear-gradient(var(--shade-hi) 40%, var(--shade-off)); }
+.bct .scene-sky { z-index: 2; }
+.bct .scene-tag { padding: 0.02em 0.4em; border-radius: 0.3em; font-size: max(calc(27px * var(--k, 1)), min(5.4cqw, 9.2cqh, 3.3rem)); line-height: 1.55; }
+.bct .scene-tag.long { font-size: max(calc(21px * var(--k, 1)), min(4.6cqw, 7.8cqh)); }
+.bct .scene-free { top: 56%; padding: 0.5em 1.1em; font-size: clamp(1.1rem, min(5cqw, 8cqh), 2rem); }
+.bct .scene-free b { font-size: 1.7em; line-height: 1.2; }
+.scene-curtain { position: absolute; inset: 0; background: 62% 0 / auto 118% no-repeat; }   /* เห็นเมื่อช่องสูงกว่าภาพสนาม */
+/* ภาพสนามมาไม่ครบ = สนามเส้น */
 .bct .court-field.empty { font-size: clamp(1.1rem, min(6cqw, 8cqh), 2.25rem); font-weight: 700; color: var(--on-court); }
 .bct .pl { font-size: clamp(1rem, min(7.5cqw, 10cqh), 3.5rem); line-height: 1.3; }
 .bct .pl span { padding: 0.08em 0.2em 0.28em; }   /* เผื่อสระล่าง (ู ุ) ไม่ให้โดนตัด */
 .bct .pl.long { font-size: clamp(0.9rem, min(5cqw, 7.5cqh), 2.4rem); }
-.bct .story { flex: none; margin-top: 8px; font-size: clamp(1rem, min(4.6cqw, 6cqh), 1.9rem); line-height: 1.35; }
-.bscore { position: absolute; z-index: 2; inset: 33% 0; display: grid; grid-template-rows: 1fr 1fr; justify-content: center; pointer-events: none; }
-.bscore-row { display: flex; align-items: center; justify-content: center; gap: 0.35em; font-size: clamp(1.2rem, min(11cqw, 8.5cqh), 4rem); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: var(--on-court); }
-.bscore-row span { min-width: 1.3em; text-align: center; }
-.bscore-row .win { color: var(--on-dark); }
-.bct .court-field.result { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1em; padding: 8px 12px; background: var(--card); color: var(--text); text-align: center; overflow: hidden; }
-.court-field.result::before { content: none; }
+.bct .story, .bct .board-guess { flex: none; margin-top: 8px; font-size: clamp(1rem, min(4.6cqw, 6cqh), 1.9rem); line-height: 1.35; text-align: center; }
+/* ผลหลังจบเกม */
+.bres {
+  flex: 1; min-height: 0; position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1em;
+  padding: 2.6rem 14px 10px; border-radius: 18px; background: var(--night) center / cover; text-align: center; text-shadow: 0 2px 10px var(--shade-text);
+}
+.bres::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--shade-mid); }
 .res-who { display: flex; flex-direction: column; font-size: clamp(1.1rem, min(7cqw, 10cqh), 3.25rem); font-weight: 800; line-height: 1.25; overflow-wrap: anywhere; }
-.res-vs { font-size: 0.6em; color: var(--muted); }
-.res-title { font-size: clamp(1rem, min(5cqw, 7cqh), 2.25rem); font-weight: 700; color: var(--court); line-height: 1.3; }
-.res-score { font-size: clamp(1.6rem, min(14cqw, 18cqh), 6.5rem); font-weight: 800; line-height: 1.1; color: var(--court); font-variant-numeric: tabular-nums; }
+.res-vs { font-size: 0.6em; color: var(--on-court); }
+.res-title { font-size: clamp(1.1rem, min(7cqw, 10cqh), 3rem); font-weight: 800; color: var(--gold); line-height: 1.3; }
+.res-score { font-size: clamp(1.6rem, min(14cqw, 18cqh), 6.5rem); font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .res-score span { display: inline-block; margin: 0 0.15em; }
-.res-revenge { margin-top: 0.3em !important; padding: 0.1em 0.7em; border-radius: 999px; background: var(--court-soft); color: var(--court-deep); font-size: clamp(1rem, min(4.6cqw, 6.5cqh), 1.9rem); font-weight: 700; }
+.res-revenge { margin-top: 0.3em !important; padding: 0.1em 0.7em; border-radius: 999px; background: var(--court-soft); color: var(--court-deep); font-size: clamp(1rem, min(4.6cqw, 6.5cqh), 1.9rem); font-weight: 700; text-shadow: none; }
 .res-revenge .ico { margin-right: 0.3em; }
+/* ช่องสูงแคบ (3 คอร์ท): สกอร์ลงบรรทัดสอง ผ้าม่านต่อขึ้นไปถึงบน */
+@container (max-aspect-ratio: 7 / 10) {
+  .bct .ct-head { font-size: clamp(1.1rem, 7.4cqw, 2rem); }
+  .bct .bsc { grid-column: 1 / -1; grid-row: 2; justify-self: center; font-size: min(1.45em, 9.6cqw); }
+  .bct .scene-hall { -webkit-mask-image: linear-gradient(transparent, black 14%); mask-image: linear-gradient(transparent, black 14%); }
+  .bct .scene-free { top: 72%; }
+}
 .board-foot { flex: none; display: flex; align-items: center; gap: 20px; padding: 12px 24px calc(12px + env(safe-area-inset-bottom)); background: var(--court-deep); }
 .board-foot .grow { min-width: 0; }
 .board-next { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.5em; font-size: clamp(1.25rem, 2.9vw, 2.25rem); font-weight: 800; line-height: 1.35; }
@@ -919,7 +949,9 @@ body:has(.board) main { flex: 1 1 0; min-height: 0; max-width: none; padding: 0;
 /* จอแคบ/แนวตั้ง: คอร์ทไม่เกิน 2 คอลัมน์ และเลื่อนได้ */
 @media (max-width: 999px) {
   body:has(.board) { height: auto; min-height: 100dvh; overflow: visible; }
-  .board-courts { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8.5rem, calc(50% - 7px))), 1fr)); grid-template-rows: none; grid-auto-rows: 22.5rem; padding: 12px 16px 16px; gap: 14px; }
+  body:has(.board) main { flex: 1 0 auto; }
+  .board { height: auto; min-height: 100dvh; }
+  .board-courts { flex: 1 0 auto; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8.5rem, calc(50% - 7px))), 1fr)); grid-template-rows: none; grid-auto-rows: 22.5rem; padding: 12px 16px 16px; gap: 14px; }
 }
 
 /* ---------- ทายผลข้างสนาม (js/views/guess.js) ---------- */
@@ -932,7 +964,6 @@ body:has(.board) main { flex: 1 1 0; min-height: 0; max-width: none; padding: 0;
   font: inherit; font-size: 0.95rem; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; cursor: pointer;
 }
 .guess-btn.on { background: var(--on-dark); border-color: var(--on-dark); color: var(--court-deep); }
-.board .board-guess { flex: none; margin-top: 8px; font-size: clamp(0.95rem, min(4.2cqw, 5.4cqh), 1.6rem); line-height: 1.35; text-align: center; }
 
 /* ---------- หน้ายืนยันเชื่อมแอปหน้าโฮมกับ LINE (js/views/pair.js) ---------- */
 body.pairing .tabbar, body.pairing #round-note, body.pairing #topnav { display: none; }
