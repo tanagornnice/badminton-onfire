@@ -91,7 +91,7 @@ const scoreFields = (score) => ({
 });
 
 /**
- * จบเกม (ใครก็กดได้ — rules บังคับให้ทำครบใน batch เดียว)
+ * จบเกม (คนในเกมหรือ admin — rules ตรวจจากเครื่องของ 4 คน และบังคับให้ทำครบใน batch เดียว)
  * game done + ปลดล็อกคอร์ท + 4 คน: ล้าง currentGame, waitSince = ตอนนี้ (กลับเข้าคิว)
  * @param {{score: {scoreA:number, scoreB:number, scoreA2?:number, scoreB2?:number}|null, winner: 'A'|'B'|'draw'|null}|null} [result]
  * @param [at]  เวลาจบ — admin ตอนออฟไลน์ส่งเวลาเครื่องได้ (stamp() ใน offline.js); สมาชิกต้องเป็นเวลา server
@@ -127,7 +127,7 @@ export function cancelGame(sid, game) {
 }
 
 /**
- * แก้/เติม/ลบสกอร์ (score null = ลบ) — เกมที่กำลังเล่น: สมาชิกก็ได้, เกมที่จบแล้ว: admin เท่านั้น
+ * แก้/เติม/ลบสกอร์ (score null = ลบ) — เกมที่กำลังเล่น: คนในเกมก็ได้, เกมที่จบแล้ว: admin (คนในเกมเติมได้ครั้งเดียวถ้ายังไม่มี)
  * เซ็ต 2: เขียนค่า หรือ null เมื่อ score ไม่มีเซ็ต 2 (ลบเซ็ต 2 ทิ้งได้)
  * winner: undefined = ไม่แตะ field winner; 'A'|'B'|'draw'|null = เขียนพร้อมสกอร์ในการอัปเดตเดียวกัน
  */

@@ -6,7 +6,7 @@ rules_version = '2';
 // Week 2 (อนุมัติ 2026-12-12, Q1–Q7 ตามที่เสนอ):
 //  - เส้นทางสถานะที่อนุญาต, arrivedAt/gameOffset ตั้งได้ครั้งเดียวตอน check-in, waitSince = เวลา server
 //  - ล็อกคอร์ท courtLocks + entries.currentGame กันจัดคนเดียวลง 2 คอร์ท (admin สร้างเกมใน transaction)
-//  - จบเกม (ใครก็กดได้) ต้องทำใน batch: game done + ปลดล็อกคอร์ท + ล้าง currentGame/ตั้ง waitSince ของ 4 คน
+//  - จบเกม ต้องทำใน batch: game done + ปลดล็อกคอร์ท + ล้าง currentGame/ตั้ง waitSince ของ 4 คน
 // Week 3 (อนุมัติ 2026-12-13): รอบที่ปิดแล้ว สมาชิกแก้อะไรไม่ได้เลย (รวมจบเกม/ปลดล็อกคอร์ท)
 //  - ปิดรอบ / perHead / paid = admin เท่านั้น (sessions write + entries isAdmin)
 // Week 4 (อนุมัติ 2026-12-13): ข้อยกเว้นเดียวหลังปิดรอบ — "ฉันโอนแล้ว" (paidClaimedAt)
@@ -33,7 +33,7 @@ rules_version = '2';
 //  - ฝั่ง LINE สร้างได้ครั้งเดียว แก้ไม่ได้; แอปหน้าโฮมที่รู้รหัสอ่านได้ 10 นาทีแล้วลบ; ไล่ดูทั้งหมดไม่ได้
 // ผูกเครื่องกับชื่อ (อนุมัติ 2026-12-18): members.uids = Firebase uid ของเครื่องที่ใช้ชื่อนี้ได้ (สูงสุด 10)
 //  - ลงชื่อ/สถานะหน้างาน/ฉันโอนแล้ว/ทายผล/โปรไฟล์ ของคนไหน → ต้องทำจากเครื่องใน uids ของคนนั้น
-//  - จบเกม/สกอร์/นับลูก ยังเป็นของกลาง ใครในสนามก็กดได้
+//  - จบเกม/สกอร์: เครื่องของ 4 คนในเกมนั้น หรือ admin; นับลูก: สมาชิกของก๊วนที่ผูกเครื่องแล้ว หรือ admin (อนุมัติ 2026-12-29)
 //  - ผูก LINE ครั้งแรก = จำเครื่องนั้น; ชื่อที่ผูก LINE แล้วแต่ยังไม่มี uids → เครื่องแรกที่ขอได้ไป (ช่วงเปลี่ยนเวอร์ชัน)
 //  - เพิ่มเครื่อง: เครื่องที่อยู่ใน uids อนุญาต (deviceRequests) / admin ล้างเครื่องแล้วผูกใหม่
 service cloud.firestore {
@@ -65,7 +65,12 @@ service cloud.firestore {
     function memberPath(id) { return /databases/$(db)/documents/members/$(id); }
     // เครื่องนี้ใช้ชื่อนี้ได้ไหม (ชื่อที่ไม่มีใน members เช่น แขก = ไม่ได้)
     function myDevice(m) { return signedIn() && request.auth.uid in m.get('uids', []); }
+    // เครื่องที่เพิ่มเข้ามา: 1 เครื่อง รูปแบบรหัสเดียวกับ isUid ใน js/device.js
+    function isUid(added) { return added.size() == 1 && added[0] is string && added[0].matches('^[A-Za-z0-9]{10,64}$'); }
     function boundTo(id) { return exists(memberPath(id)) && myDevice(get(memberPath(id)).data); }
+    // เครื่องนี้เป็นของ 1 ใน 4 คนในเกมไหม (แขกไม่มีใน members) — ใช้ get อย่างเดียว ให้จำนวนครั้งที่อ่านไม่เกินเพดาน 10 ต่อรายการ
+    function plays(id) { return !id.matches('^guest_.*') && myDevice(get(memberPath(id)).data); }
+    function inGame(g) { return plays(g.teamA[0]) || plays(g.teamA[1]) || plays(g.teamB[0]) || plays(g.teamB[1]); }
     function entryKeys() {
       return ['name','level','isGuest','status','note','signedAt','arrivedAt','gameOffset','waitSince','paid'];
     }
@@ -122,8 +127,10 @@ service cloud.firestore {
       allow update: if isGroupAdmin(g);
     }
 
+    // รายชื่อแอดมิน: แอดมินเห็นทั้งหมด, คนอื่นถามได้แค่สิทธิ์ของบัญชีตัวเอง
     match /admins/{uid} {
-      allow read: if signedIn();
+      allow get: if signedIn() && (uid == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
       allow write: if isOwner();      // owner คนแรกสร้างผ่าน Firebase Console
     }
 
@@ -179,7 +186,7 @@ service cloud.firestore {
         let after = request.resource.data.get('uids', null);
         return myDevice(resource.data) && changedOnly(['uids'])
           && after is list && after.size() == before.size() + 1 && after.size() <= 10
-          && after.hasAll(before);
+          && after.hasAll(before) && isUid(after.removeAll(before));
       }
     }
 
@@ -223,7 +230,7 @@ service cloud.firestore {
       allow create: if isGroupAdmin(groupOfData(request.resource.data));
       allow update: if (isGroupAdmin(groupOfData(resource.data))
           && groupOfData(request.resource.data) == groupOfData(resource.data))
-        // ตัวนับลูกขนไก่: ใครในสนาม (sign-in) ก็กด ±1 ได้ ขณะรอบเปิด — แก้ได้แค่ 2 field นี้
+        // ตัวนับลูกขนไก่: สมาชิกของก๊วนกด ±1 ได้ ขณะรอบเปิด — แก้ได้แค่ 2 field นี้
         || (signedIn() && resource.data.status == 'open'
           && changedOnly(['shuttlesUsed', 'shuttleLast']) && shuttleBumpOk());
       allow delete: if isGroupAdmin(groupOfData(resource.data));
@@ -232,12 +239,19 @@ service cloud.firestore {
         let n = request.resource.data.get('shuttlesUsed', null);
         let last = request.resource.data.get('shuttleLast', null);
         return n is int && n >= 0 && n <= 1000
-          && last is map && last.keys().hasOnly(['by', 'name', 'delta', 'at'])
+          && last is map && last.keys().hasOnly(['by', 'mid', 'name', 'delta', 'at'])
           && last.delta in [1, -1]
           && n - resource.data.get('shuttlesUsed', 0) == last.delta
           && last.by == request.auth.uid
           && last.name is string && last.name.size() > 0 && last.name.size() <= 30
-          && last.at == request.time;
+          && last.at == request.time
+          && (countedBy(last) || (!('mid' in last) && request.time < timestamp.date(2027, 1, 8)));   // แอปก่อน v69 ไม่ส่ง mid
+      }
+      // คนกด = สมาชิกของก๊วนนี้ที่ผูกเครื่องนี้ไว้ และใช้ชื่อจริงในระบบ
+      function countedBy(last) {
+        return last.get('mid', null) is string && boundTo(last.mid)
+          && groupOfData(get(memberPath(last.mid)).data) == groupOfData(resource.data)
+          && last.name == get(memberPath(last.mid)).data.name;
       }
 
       match /entries/{eid} {
@@ -286,7 +300,7 @@ service cloud.firestore {
 
         // สมาชิกเปลี่ยนสถานะของตัวเอง: ยกเลิก / ลงใหม่ / หมายเหตุ / check-in / พัก / กลับ
         allow update: if isSessionAdmin(sid) || (
-          // จบเกม (ของกลาง ใครก็กดได้): ล้าง currentGame + กลับเข้าคิว ใน batch เดียวกับเกมที่จบ
+          // จบเกม (คนกดถูกตรวจที่ doc ของเกม): ล้าง currentGame + กลับเข้าคิว ใน batch เดียวกับเกมที่จบ
           signedIn() && sessionOpen(sid)
           && changedOnly(['currentGame', 'waitSince'])
           && od().get('currentGame', null) != null && nd().get('currentGame', null) == null
@@ -302,8 +316,8 @@ service cloud.firestore {
           && (same('arrivedAt')
               || (moved('signed', 'arrived') && od().arrivedAt == null && nd().arrivedAt == request.time))
           && (!moved('signed', 'arrived') || od().arrivedAt != null || nd().arrivedAt == request.time)
-          // gameOffset (มาสาย): ตั้งได้เฉพาะตอน check-in ครั้งแรก
-          && (same('gameOffset') || moved('signed', 'arrived'))
+          // gameOffset (มาสาย): ตั้งได้เฉพาะตอน check-in ครั้งแรก, 0–100 เกม
+          && (same('gameOffset') || (moved('signed', 'arrived') && nd().gameOffset <= 100))
           // waitSince: เปลี่ยนได้เฉพาะเป็นเวลา server และต้อง reset ทุกครั้งที่เข้าคิว
           && (same('waitSince') || nd().waitSince == request.time)
           && (!toArrived() || nd().waitSince == request.time)
@@ -340,7 +354,7 @@ service cloud.firestore {
         allow create: if isSessionAdmin(sid) && scoreOk(request.resource.data)
           && request.resource.data.get('winner', null) == null;
         allow delete: if isSessionAdmin(sid);
-        // ใครก็ได้ที่ signedIn กด "จบเกม" (กรอกสกอร์พร้อมกันได้) — ต้องปลดล็อกคอร์ทใน batch เดียวกัน (รอบต้องยังเปิด)
+        // คนในเกมกด "จบเกม" (กรอกสกอร์พร้อมกันได้) — ต้องปลดล็อกคอร์ทใน batch เดียวกัน (รอบต้องยังเปิด)
         allow update: if scoreOk(request.resource.data) && winnerOk(request.resource.data) && (isSessionAdmin(sid) || (
           signedIn() && sessionOpen(sid)
           && resource.data.status == 'playing'
@@ -353,11 +367,13 @@ service cloud.firestore {
               || resource.data.get('teamAId', null) == null
               || request.resource.data.get('winner', null) in ['A', 'B', 'draw'])
           && getAfter(/databases/$(db)/documents/sessions/$(sid)/courtLocks/$(string(resource.data.court))).data.gameId == null
+          && inGame(resource.data)
         ) || (
           // บันทึกสกอร์ระหว่างเกม: เกมยังเล่นอยู่ แก้ได้เฉพาะสกอร์
           signedIn() && sessionOpen(sid)
           && resource.data.status == 'playing'
           && changedOnly(['scoreA','scoreB','scoreA2','scoreB2'])
+          && inGame(resource.data)
         ) || (
           // เติมสกอร์หลังจบเกม: ครั้งเดียว เฉพาะเกมที่ยังไม่มีสกอร์; ผู้ชนะเดิมเปลี่ยนไม่ได้ (ว่าง → 'draw' เมื่อ 1–1)
           signedIn() && sessionOpen(sid)
@@ -367,6 +383,7 @@ service cloud.firestore {
           && changedOnly(['scoreA','scoreB','scoreA2','scoreB2','winner'])
           && (request.resource.data.get('winner', null) == resource.data.get('winner', null)
               || (resource.data.get('winner', null) == null && request.resource.data.winner == 'draw'))
+          && inGame(resource.data)
         ));
       }
 

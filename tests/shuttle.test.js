@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  SHUTTLE_MAX, shuttleCount, canDecrement, canIncrement, shuttleLastText, prefillShuttleCount,
+  SHUTTLE_MAX, shuttleCount, canDecrement, canIncrement, shuttleLastText, prefillShuttleCount, shuttleBy,
 } from '../js/shuttle.js';
 
 describe('shuttleCount', () => {
@@ -24,6 +24,27 @@ describe('canDecrement / canIncrement', () => {
     assert.equal(canDecrement({ shuttlesUsed: 1 }), true);
     assert.equal(canIncrement({ shuttlesUsed: 999 }), true);
     assert.equal(canIncrement({ shuttlesUsed: 1000 }), false);
+  });
+});
+
+describe('shuttleBy: ใครกดนับลูกได้ (ตรงกับ countedBy ใน firestore.rules)', () => {
+  const member = { id: 'm1', name: 'ผู้เล่น1', uids: ['dev1', 'dev2'] };
+  it('สมาชิกที่ผูกเครื่องนี้ → ส่งรหัสสมาชิกกับชื่อในระบบ (ไม่ใช่ชื่อในรอบ)', () => {
+    assert.deepEqual(shuttleBy({ uid: 'dev1', admin: false, myId: 'm1', member, entryName: 'ชื่อเก่า' }), { uid: 'dev1', mid: 'm1', name: 'ผู้เล่น1' });
+    assert.deepEqual(shuttleBy({ uid: 'dev1', admin: false, myId: 'm1', member }), { uid: 'dev1', mid: 'm1', name: 'ผู้เล่น1' });
+  });
+  it('เครื่องที่ไม่ได้ผูกกับชื่อ / ยังไม่เลือกชื่อ → กดไม่ได้', () => {
+    assert.equal(shuttleBy({ uid: 'devX', admin: false, myId: 'm1', member, entryName: 'ผู้เล่น1' }), null);
+    assert.equal(shuttleBy({ uid: 'dev1', admin: false, myId: 'm1', member: { id: 'm1', name: 'ผู้เล่น1' } }), null);
+    assert.equal(shuttleBy({ uid: 'dev1', admin: false, myId: null }), null);
+  });
+  it('โหลดรายชื่อสมาชิกไม่ได้ (เน็ตหลุด) → ใช้ชื่อในรอบไปก่อน', () => {
+    assert.deepEqual(shuttleBy({ uid: 'dev1', admin: false, myId: 'm1', entryName: 'ผู้เล่น1' }), { uid: 'dev1', mid: 'm1', name: 'ผู้เล่น1' });
+    assert.equal(shuttleBy({ uid: 'dev1', admin: false, myId: 'm1' }), null);
+  });
+  it('แอดมินกดได้เสมอ', () => {
+    assert.deepEqual(shuttleBy({ uid: 'g1', admin: true, myId: null }), { uid: 'g1', name: 'admin' });
+    assert.deepEqual(shuttleBy({ uid: 'g1', admin: true, myId: 'm1', member }), { uid: 'g1', name: 'ผู้เล่น1' });
   });
 });
 

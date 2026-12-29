@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { deviceCode, deviceStep, requestFresh, myMemberIds, membersToApprove, isUid, REQUEST_MS, MAX_DEVICES } from '../js/device.js';
+import { deviceCode, deviceStep, requestFresh, myMemberIds, membersToApprove, isUid, wrongDevice, REQUEST_MS, MAX_DEVICES } from '../js/device.js';
 
 const K = 'a'.repeat(64), K2 = 'b'.repeat(64);
 
@@ -22,6 +22,12 @@ describe('ผูกเครื่องกับชื่อ', () => {
     assert.equal(deviceStep({ lineKey: K, uids: ['x'] }, 'me'), 'ask');
     assert.equal(deviceStep({}, 'me'), 'ask');
     assert.equal(deviceStep({ lineKey: K, uids: ['x'] }, null), 'ask');
+  });
+  it('รู้แน่ว่าเครื่องนี้ใช้ชื่อนี้ไม่ได้ (ยังไม่รู้จักชื่อ = ยังไม่ห้าม ให้ฐานข้อมูลตัดสิน)', () => {
+    assert.equal(wrongDevice({ uids: ['me', 'x'] }, 'me'), false);
+    assert.equal(wrongDevice({ uids: ['x'] }, 'me'), true);
+    assert.equal(wrongDevice({}, 'me'), true);
+    assert.equal(wrongDevice(undefined, 'me'), false);
   });
   it('คำขอหมดอายุใน 10 นาที (ยังไม่มีเวลา server = เพิ่งส่ง)', () => {
     assert.equal(requestFresh(null, 5), true);

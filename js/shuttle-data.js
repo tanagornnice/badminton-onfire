@@ -4,11 +4,11 @@ import { db, doc, updateDoc, increment, serverTimestamp } from './firebase.js';
 /**
  * @param {string} sid
  * @param {1|-1} delta
- * @param {{uid:string, name:string}} who
+ * @param {{uid:string, name:string, mid?:string}} who  จาก shuttleBy() — mid = รหัสสมาชิก (admin ไม่ต้องมี)
  */
-export function bumpShuttle(sid, delta, { uid, name }) {
+export function bumpShuttle(sid, delta, { uid, name, mid }) {
   return updateDoc(doc(db, 'sessions', sid), {
     shuttlesUsed: increment(delta),
-    shuttleLast: { by: uid, name: [...String(name || 'ใครสักคน')].slice(0, 30).join(''), delta, at: serverTimestamp() },
+    shuttleLast: { by: uid, ...(mid ? { mid } : {}), name: [...String(name || 'ใครสักคน')].slice(0, 30).join(''), delta, at: serverTimestamp() },
   });
 }

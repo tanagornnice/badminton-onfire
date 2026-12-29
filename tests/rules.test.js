@@ -9,7 +9,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, writeBatch,
-  serverTimestamp, Timestamp, increment,
+  serverTimestamp, Timestamp, increment, arrayUnion,
 } from 'firebase/firestore';
 
 const PROJECT_ID = process.env.RULES_PROJECT || 'demo-badminton';
@@ -124,6 +124,22 @@ describe('anon: อ่าน', () => {
     await assertSucceeds(getDoc(doc(db, 'sessions/s1')));
     await assertSucceeds(getDoc(doc(db, 'sessions/s1/entries/m2')));
     await assertSucceeds(getDoc(doc(db, 'sessions/s1/games/g1')));
+  });
+});
+
+describe('รายชื่อแอดมิน (2026-12-29)', () => {
+  const guest = () => testEnv.authenticatedContext('google1', { firebase: { sign_in_provider: 'google.com' } }).firestore();
+  it('แอดมินเท่านั้นที่เห็นรายชื่อแอดมิน', async () => {
+    await assertFails(getDocs(collection(anon(), 'admins')));
+    await assertFails(getDoc(doc(anon(), 'admins/owner1')));
+    await assertFails(getDocs(collection(guest(), 'admins')));
+    await assertFails(getDoc(doc(guest(), 'admins/co1')));
+    await assertSucceeds(getDocs(collection(owner(), 'admins')));
+    await assertSucceeds(getDocs(collection(coadmin(), 'admins')));
+  });
+  it('บัญชี Google ถามสิทธิ์ของตัวเองได้ แม้ยังไม่ใช่แอดมิน', async () => {
+    await assertSucceeds(getDoc(doc(guest(), 'admins/google1')));
+    await assertSucceeds(getDoc(doc(coadmin(), 'admins/co1')));
   });
 });
 
@@ -322,6 +338,10 @@ describe('anon: สถานะหน้างาน (check-in / พัก / ก
   const checkIn = (offset = 0) => ({ status: 'arrived', arrivedAt: serverTimestamp(), waitSince: serverTimestamp(), gameOffset: offset });
   it('check-in ครั้งแรก (signed → arrived) พร้อม gameOffset ได้', async () => {
     await assertSucceeds(updateDoc(doc(anon(), e('m2')), checkIn(3)));
+  });
+  it('gameOffset ตอน check-in: จำนวนเต็ม 0–100 (2026-12-29)', async () => {
+    for (const bad of [-1, 1.5, 101, 1e12]) await assertFails(updateDoc(doc(anon(), e('m2')), checkIn(bad)));
+    await assertSucceeds(updateDoc(doc(anon(), e('m2')), checkIn(100)));
   });
   it('check-in โดย arrivedAt ย้อนหลัง / ไม่ตั้ง arrivedAt ไม่ได้', async () => {
     await assertFails(updateDoc(doc(anon(), e('m2')), { ...checkIn(), arrivedAt: EARLIER }));
@@ -1003,8 +1023,69 @@ describe('โปรไฟล์สมาชิก (2026-12-15)', () => {
   });
 });
 
+describe('จบเกม / สกอร์: เฉพาะคนในเกมกับแอดมิน (2026-12-29)', () => {
+  const on = (uid) => testEnv.authenticatedContext(uid, { firebase: { sign_in_provider: 'anonymous' } }).firestore();
+  const g1 = 'sessions/s1/games/g1', g2 = 'sessions/s1/games/g2';
+  const end = (uid, extra = {}, entry = {}) => {
+    const db = on(uid), b = writeBatch(db);
+    b.update(doc(db, g1), { status: 'done', endedAt: serverTimestamp(), endedBy: uid, ...extra });
+    b.update(doc(db, 'sessions/s1/courtLocks/1'), { gameId: null });
+    for (const p of PLAYERS) b.update(doc(db, `sessions/s1/entries/${p}`), { currentGame: null, waitSince: serverTimestamp(), ...entry });
+    return b.commit();
+  };
+  const score = { scoreA: 21, scoreB: 10, scoreA2: 21, scoreB2: 12 };
+  const players = (teamA, teamB) => testEnv.withSecurityRulesDisabled(async (ctx) => {
+    for (const g of [g1, g2]) await updateDoc(doc(ctx.firestore(), g), { teamA, teamB });
+  });
+  // แต่ละคนมีเครื่องของตัวเอง; bench = คนในก๊วนที่ไม่ได้อยู่ในเกม, other = คนของก๊วนอื่น
+  beforeEach(() => seed(async (db) => {
+    for (const p of PLAYERS) await updateDoc(doc(db, `members/${p}`), { uids: [`dev${p}`] });
+    await updateDoc(doc(db, 'members/a1'), { uids: ['bench'] });
+    await setDoc(doc(db, 'members/mB'), { name: 'ก๊วนอื่น', level: 1, active: true, createdAt: PAST, groupId: 'B', uids: ['other'] });
+  }));
+
+  for (const [who, uid] of [['คนนอก', 'anon2'], ['คนของก๊วนอื่น', 'other'], ['คนในก๊วนที่ไม่ได้อยู่ในเกม', 'bench']]) {
+    it(`${who}: จบเกม / ใส่สกอร์ระหว่างเกม / เติมสกอร์หลังจบ ไม่ได้`, async () => {
+      await assertFails(end(uid));
+      await assertFails(end(uid, score));
+      await assertFails(updateDoc(doc(on(uid), g1), { scoreA: 21, scoreB: 10 }));
+      await assertFails(updateDoc(doc(on(uid), g2), { scoreA: 21, scoreB: 10 }));
+    });
+  }
+  for (const p of PLAYERS) {
+    it(`คนในเกม (${p}): จบเกม / ใส่สกอร์ระหว่างเกม / เติมสกอร์หลังจบ ได้`, async () => {
+      await assertSucceeds(updateDoc(doc(on(`dev${p}`), g2), { scoreA: 21, scoreB: 10 }));
+      await assertSucceeds(updateDoc(doc(on(`dev${p}`), g1), { scoreA: 21, scoreB: 10 }));
+      await assertSucceeds(end(`dev${p}`, score));
+    });
+  }
+  it('คนในเกมแอบเปลี่ยนสถานะเพื่อนพ่วงตอนจบเกมไม่ได้', async () => {
+    await assertFails(end('devp1', {}, { status: 'left' }));
+  });
+  it('เกมที่มีแขกหรือชื่อที่ถูกลบไปแล้ว: สมาชิกคนเดียวที่เหลือยังจบเกมและใส่สกอร์ได้', async () => {
+    await players(['guest_1', 'deleted1'], ['guest_2', 'p4']);
+    await assertSucceeds(updateDoc(doc(on('devp4'), g2), { scoreA: 21, scoreB: 10 }));
+    await assertSucceeds(end('devp4', score));
+  });
+  it('เกมแขกล้วน: แอดมินเท่านั้น', async () => {
+    await players(['guest_1', 'guest_2'], ['guest_3', 'guest_4']);
+    await assertFails(end('devp1'));
+    const db = coadmin(), b = writeBatch(db);
+    b.update(doc(db, g1), { status: 'done', endedAt: serverTimestamp(), endedBy: 'co1' });
+    b.update(doc(db, 'sessions/s1/courtLocks/1'), { gameId: null });
+    await assertSucceeds(b.commit());
+  });
+  it('โหมดทีม 2 เซ็ต คนสุดท้ายของทีม B จบเกมได้', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'sessions/s1'), { queueMode: 'teams' });
+      await updateDoc(doc(ctx.firestore(), g1), { teamAId: 't1', teamBId: 't2' });
+    });
+    await assertSucceeds(end('devp4', { scoreA: 21, scoreB: 10, scoreA2: 10, scoreB2: 21, winner: 'draw' }));
+  });
+});
+
 describe('ตัวนับลูกขนไก่ (2026-12-14)', () => {
-  const last = (delta, over = {}) => ({ by: 'anon1', name: 'ผู้เล่น1', delta, at: serverTimestamp(), ...over });
+  const last = (delta, over = {}) => ({ by: 'anon1', mid: 'm1', name: 'รุ่ง', delta, at: serverTimestamp(), ...over });
   const bump = (db, sid, delta, over = {}) => updateDoc(doc(db, `sessions/${sid}`), {
     shuttlesUsed: increment(delta), shuttleLast: last(delta, over),
   });
@@ -1049,6 +1130,37 @@ describe('ตัวนับลูกขนไก่ (2026-12-14)', () => {
   });
   it('ไม่ได้ sign in → ไม่ได้', async () => {
     await assertFails(bump(noAuth(), 's1', 1));
+  });
+  it('ต้องเป็นสมาชิกของก๊วนนี้ที่ผูกเครื่องนี้ไว้ และใช้ชื่อจริงในระบบ (2026-12-29)', async () => {
+    await testEnv.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'members/mB'),
+      { name: 'ก๊วนอื่น', level: 1, active: true, createdAt: PAST, groupId: 'B', uids: ['anon1', 'anon2'] }));
+    await assertFails(bump(stranger(), 's1', 1, { by: 'anon2' }));                              // ชื่อของเครื่องอื่น
+    await assertFails(bump(stranger(), 's1', 1, { by: 'anon2', mid: 'mB', name: 'ก๊วนอื่น' }));   // คนละก๊วน
+    await assertFails(bump(anon(), 's1', 1, { mid: 'nobody' }));
+    await assertFails(bump(anon(), 's1', 1, { name: 'ข้อความอื่น' }));
+    await assertFails(bump(anon(), 's1', 1, { mid: null }));
+    await assertSucceeds(bump(anon(), 's1', 1));
+  });
+  // แอปรุ่นก่อน v69 ไม่ส่ง mid: ใช้ได้ถึงวันที่ในกฎ แล้วปิดเองโดยไม่ต้อง deploy อีก
+  const oldApp = (db, by = 'anon1') => updateDoc(doc(db, 'sessions/s1'), {
+    shuttlesUsed: increment(1), shuttleLast: { by, name: 'ผู้เล่น1', delta: 1, at: serverTimestamp() },
+  });
+  const CUTOFF = /timestamp\.date\((\d+), (\d+), (\d+)\)/;
+  const withCutoff = async (date, check) => {
+    const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080').split(':');
+    const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+    assert.match(rules, CUTOFF);
+    const env = await initializeTestEnvironment({
+      projectId: `${PROJECT_ID}-cutoff`, firestore: { host, port: Number(port), rules: rules.replace(CUTOFF, `timestamp.date(${date})`) },
+    });
+    try {
+      await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'sessions/s1'), { status: 'open' }));
+      await check(env.authenticatedContext('anon1').firestore());
+    } finally { await env.cleanup(); }
+  };
+  it('แอปรุ่นเก่า (ไม่ส่ง mid): ก่อนวันตัดได้ หลังวันตัดไม่ได้', async () => {
+    await withCutoff('2099, 1, 1', (db) => assertSucceeds(oldApp(db)));
+    await withCutoff('2020, 1, 1', (db) => assertFails(oldApp(db)));
   });
   it('admin ตั้งยอดตรง ๆ ได้ (เหมือนเดิม)', async () => {
     await assertSucceeds(updateDoc(doc(owner(), 'sessions/s1'), { shuttlesUsed: 5 }));
@@ -1151,6 +1263,7 @@ describe('เชื่อมแอปหน้าโฮมกับ LINE (pairin
 
 describe('ผูกเครื่องกับชื่อ (2026-12-18)', () => {
   const KEY = 'a'.repeat(64);
+  const NEW = 'NewDevice0123456789abcdefghi', NEW2 = 'OtherDevice0123456789abcdefg';
   const third = () => testEnv.authenticatedContext('anon3', { firebase: { sign_in_provider: 'anonymous' } }).firestore();
   beforeEach(() => seed(async (db) => {
     await setDoc(doc(db, 'members/mL'), { name: 'ผูก LINE ยังไม่จำเครื่อง', level: 2, active: true, createdAt: PAST, lineKey: KEY });
@@ -1171,18 +1284,6 @@ describe('ผูกเครื่องกับชื่อ (2026-12-18)', () 
     await assertSucceeds(setDoc(doc(anon(), 'sessions/s1/entries/m1'), signup()));
     await assertSucceeds(updateDoc(doc(anon(), 'sessions/s1/entries/a1'), { status: 'resting' }));
     await assertSucceeds(updateDoc(doc(anon(), 'sessions/s2/entries/a1'), { paidClaimedAt: serverTimestamp() }));
-  });
-  it('จบเกมยังเป็นของกลาง: คนนอกกดจบเกมได้ แต่แอบเปลี่ยนสถานะคนในเกมพ่วงไม่ได้', async () => {
-    const db = stranger();
-    const end = (extra = {}) => {
-      const b = writeBatch(db);
-      b.update(doc(db, 'sessions/s1/games/g1'), { status: 'done', endedAt: serverTimestamp(), endedBy: 'anon2' });
-      b.update(doc(db, 'sessions/s1/courtLocks/1'), { gameId: null });
-      for (const p of PLAYERS) b.update(doc(db, `sessions/s1/entries/${p}`), { currentGame: null, waitSince: serverTimestamp(), ...extra });
-      return b.commit();
-    };
-    await assertFails(end({ status: 'left' }));
-    await assertSucceeds(end());
   });
   it('คนนอกล้าง currentGame ของเกมที่ยังเล่นอยู่ไม่ได้', async () => {
     await assertFails(updateDoc(doc(stranger(), 'sessions/s1/entries/p1'), { currentGame: null, waitSince: serverTimestamp() }));
@@ -1206,14 +1307,20 @@ describe('ผูกเครื่องกับชื่อ (2026-12-18)', () 
     await assertFails(updateDoc(doc(stranger(), 'members/mN'), { uids: ['anon2'] }));
   });
   it('เพิ่มเครื่อง: เฉพาะเครื่องที่ผูกไว้ ทีละเครื่อง ห้ามลบของเดิม ไม่เกิน 10', async () => {
-    await assertFails(updateDoc(doc(stranger(), 'members/m1'), { uids: ['anon1', 'anon2'] }));
-    await assertFails(updateDoc(doc(anon(), 'members/m1'), { uids: ['anon1', 'anon2', 'anon3'] }));
-    await assertFails(updateDoc(doc(anon(), 'members/m1'), { uids: ['anon2'] }));
-    await assertFails(updateDoc(doc(anon(), 'members/m1'), { uids: ['anon1', 'anon2'], level: 5 }));
-    await assertSucceeds(updateDoc(doc(anon(), 'members/m1'), { uids: ['anon1', 'anon2'] }));
+    await assertFails(updateDoc(doc(stranger(), 'members/m1'), { uids: ['anon1', NEW] }));
+    await assertFails(updateDoc(doc(anon(), 'members/m1'), { uids: ['anon1', NEW, NEW2] }));
+    await assertFails(updateDoc(doc(anon(), 'members/m1'), { uids: [NEW] }));
+    await assertFails(updateDoc(doc(anon(), 'members/m1'), { uids: ['anon1', NEW], level: 5 }));
+    await assertSucceeds(updateDoc(doc(anon(), 'members/m1'), { uids: arrayUnion(NEW) }));
     const nine = Array.from({ length: 9 }, (_, i) => `u${i}`).concat(['anon1']);
     await testEnv.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'members/m2'), { uids: nine }));
-    await assertFails(updateDoc(doc(anon(), 'members/m2'), { uids: nine.concat(['anon2']) }));
+    await assertFails(updateDoc(doc(anon(), 'members/m2'), { uids: nine.concat([NEW]) }));
+  });
+  it('เพิ่มเครื่อง: ค่าที่เพิ่มต้องเป็นรหัสเครื่องจริง ไม่ซ้ำของเดิม (2026-12-29)', async () => {
+    for (const bad of ['short', 'x'.repeat(65), 'x'.repeat(5000), 'ก'.repeat(28), 'a/b'.repeat(5), 1234567890123, null, { a: 1 }, 'anon1']) {
+      await assertFails(updateDoc(doc(anon(), 'members/m1'), { uids: ['anon1', bad] }));
+    }
+    await assertSucceeds(updateDoc(doc(anon(), 'members/m1'), { uids: ['anon1', NEW] }));
   });
   it('admin ของก๊วนล้างเครื่องได้', async () => {
     const { deleteField } = await import('firebase/firestore');

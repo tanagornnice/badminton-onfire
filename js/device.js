@@ -26,6 +26,10 @@ export function deviceStep(member, uid) {
   return uids.length === 0 && member?.lineKey ? 'claim' : 'ask';
 }
 
+/** รู้แน่ว่าเครื่องนี้ใช้ชื่อนี้ไม่ได้ — ยังไม่รู้จักชื่อ (รายชื่อยังไม่มา) = ยังไม่ห้าม ให้ฐานข้อมูลตัดสิน */
+export const wrongDevice = (member, uid) => Boolean(member) && !(member.uids ?? []).includes(uid);
+export const WRONG_DEVICE = 'เครื่องนี้ยังไม่ได้ผูกกับชื่อคุณ เปิดหน้าลงชื่อเพื่อผูกก่อน';
+
 /** คำขอยังไม่หมดอายุ (at = มิลลิวินาที, null = เพิ่งส่ง ยังไม่ได้เวลา server) */
 export const requestFresh = (atMs, now) => atMs == null || (now >= atMs - 60_000 && now - atMs < REQUEST_MS);
 

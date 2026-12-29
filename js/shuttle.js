@@ -1,6 +1,7 @@
 // ตัวนับลูกขนไก่ (pure — ไม่มี Firebase import, ทดสอบใน Node ได้)
-// ข้อมูลอยู่ใน sessions/{sid}: shuttlesUsed (int) + shuttleLast { by, name, delta, at }
+// ข้อมูลอยู่ใน sessions/{sid}: shuttlesUsed (int) + shuttleLast { by, mid, name, delta, at }
 import { toMillis } from './roster.js';
+import { wrongDevice } from './device.js';
 
 /** เพดานเดียวกับ firestore.rules */
 export const SHUTTLE_MAX = 1000;
@@ -13,6 +14,17 @@ export function shuttleCount(session) {
 
 export const canDecrement = (session) => shuttleCount(session) > 0;
 export const canIncrement = (session) => shuttleCount(session) < SHUTTLE_MAX;
+
+/**
+ * ใครเป็นคนกดนับลูก — ต้องตรงกับ countedBy ใน firestore.rules: สมาชิกของก๊วนที่ผูกเครื่องนี้ไว้ ใช้ชื่อในระบบ
+ * @param {{uid:string, admin:boolean, myId:string|null, member?:object, entryName?:string}} p  member = undefined เมื่อรายชื่อสมาชิกโหลดไม่ได้
+ * @returns {{uid:string, name:string, mid?:string}|null} null = กดไม่ได้
+ */
+export function shuttleBy({ uid, admin, myId, member, entryName }) {
+  const name = member?.name || entryName;
+  if (admin) return { uid, name: name || 'admin' };
+  return myId && name && !wrongDevice(member, uid) ? { uid, mid: myId, name } : null;
+}
 
 const timeFmt = new Intl.DateTimeFormat('th-TH', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Bangkok' });
 

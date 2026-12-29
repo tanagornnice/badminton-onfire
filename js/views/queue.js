@@ -25,6 +25,8 @@ import { LEVELS } from '../validate.js';
 import { getMyMemberId } from '../me.js';
 import { createWake, keepAwake } from '../wake.js';
 import { createShuttleCard } from './shuttle.js';
+import { shuttleBy } from '../shuttle.js';
+import { wrongDevice, WRONG_DEVICE } from '../device.js';
 import { levelLegend } from './roster.js';
 import { askScore, askMidScore, endedText, liveScoreText, midScoreLabel, gameHistory, canAddScore } from './score.js';
 import { courtField } from './court.js';
@@ -67,11 +69,14 @@ export function queueView(outlet, { sid }) {
   const awakeSwitch = () => (wake.supported && session.status === 'open' ? h('label', { class: 'awake', 'data-flip': 's-awake' },
     h('input', { type: 'checkbox', checked: keepAwake.get(), onchange: (e) => { keepAwake.set(e.target.checked); syncWake(); } }),
     'เปิดจอค้างไว้ในหน้านี้') : null);
-  // ตัวนับลูก: ชื่อคนกด = ชื่อที่ผูกเครื่องนี้ไว้ (ไม่รู้ = "ใครสักคน")
-  const shuttleCard = createShuttleCard(sid, () => ({
-    uid: getState().user.uid,
-    name: entries.find((e) => e.id === myId)?.name || 'ใครสักคน',
-  }), () => draw());
+  // ตัวนับลูก: คนกด = ชื่อที่ผูกเครื่องนี้ไว้
+  const shuttleCard = createShuttleCard(sid, () => {
+    const admin = canAdminGroup(getState(), gid);
+    if (!admin && !(gotEntries && gotMembers)) return undefined;
+    return shuttleBy({ uid: getState().user.uid, admin, myId, member: members.get(myId), entryName: entries.find((e) => e.id === myId)?.name });
+  }, () => draw());
+  /** ฐานข้อมูลรับจบเกม/สกอร์จากเครื่องของคนในเกมเท่านั้น → รู้อยู่แล้วว่าไม่ได้ ก็บอกก่อนให้กรอก */
+  const notMine = () => wrongDevice(members.get(myId), getState().user.uid) && (toast(WRONG_DEVICE, 'error'), true);
 
   const el = h('div', { class: 'live' });   // iPad แนวนอน: คอร์ทเรียงแถวเดียว (ไม่เกิน 4), คู่ถัดไป | คิว
   const motion = createQueueMotion(el);
@@ -80,7 +85,7 @@ export function queueView(outlet, { sid }) {
 
   async function finish(game, teamText) {
     const asAdmin = canAdminGroup(getState(), gid);
-    if (busy || (!asAdmin && needNet())) return;   // จบเกมตอนออฟไลน์ได้เฉพาะ admin
+    if (busy || (!asAdmin && (needNet() || notMine()))) return;   // จบเกมตอนออฟไลน์ได้เฉพาะ admin
     // ถามฝั่งที่ชนะก่อน สกอร์ไม่บังคับ — กดยกเลิก = ยังไม่จบเกม
     const ans = await askScore({
       title: `จบเกมคอร์ท ${game.court}`,
@@ -108,7 +113,7 @@ export function queueView(outlet, { sid }) {
   /** บันทึกสกอร์ทีละเซ็ตระหว่างเกม (เกมยังเล่นต่อ) */
   async function saveMidScore(game, teamText) {
     const asAdmin = canAdminGroup(getState(), gid);
-    if (busy || (!asAdmin && needNet())) return;
+    if (busy || (!asAdmin && (needNet() || notMine()))) return;
     const ans = await askMidScore(game, teamText(game.teamA), teamText(game.teamB));
     if (!ans || busy || (!ans.score && !liveScoreText(game))) return;
     // จบ/ยกเลิกเกมไปแล้วระหว่างเปิดกล่อง → ไม่เขียนทับผลสุดท้าย
@@ -122,7 +127,7 @@ export function queueView(outlet, { sid }) {
 
   /** เติมสกอร์เกมของฉันที่จบไปโดยไม่มีสกอร์ (ครั้งเดียว — แก้ทีหลังเป็นของ admin) */
   async function addLateScore(game, teamText) {
-    if (busy || needNet()) return;
+    if (busy || needNet() || (!canAdminGroup(getState(), gid) && notMine())) return;
     const ans = await askScore({
       title: `สกอร์คอร์ท ${game.court}`, teamA: teamText(game.teamA), teamB: teamText(game.teamB),
       okLabel: 'บันทึก', blankHint: 'บันทึกได้ครั้งเดียว ถ้ากรอกผิดให้แอดมินแก้', fixedWinner: game.winner ?? null,
