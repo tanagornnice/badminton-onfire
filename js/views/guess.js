@@ -28,9 +28,9 @@ export function splitLine(guesses, game, cls = 'guess-line', flip = false) {
 
 /**
  * ช่องใต้สนามของเกมที่กำลังเล่น
- * @param {{guesses:Array|null, game, me:object|undefined, nameOf:(id)=>string, onPick:(side:'A'|'B')=>void, flip?:boolean}} o guesses null = ยังโหลดไม่ได้
+ * @param {{guesses:Array|null, game, me:object|undefined, court:string, nameOf:(id)=>string, onPick:(side:'A'|'B')=>void, flip?:boolean}} o guesses null = ยังโหลดไม่ได้
  */
-export function guessBox({ guesses, game, me, nameOf, onPick, flip = false }) {
+export function guessBox({ guesses, game, me, court, nameOf, onPick, flip = false }) {
   if (!guesses) return null;
   const left = guessLeft(game, Date.now());
   const mine = me && guesses.find((g) => g.id === me.id)?.picks?.[game.id];
@@ -45,7 +45,7 @@ export function guessBox({ guesses, game, me, nameOf, onPick, flip = false }) {
     class: `guess-btn${mine === side ? ' on' : ''}`, type: 'button', 'aria-pressed': String(mine === side),
     onclick: () => { if (mine !== side) onPick(side); },
   }, teamText(team[side]));
-  return h('div', { class: 'guess', role: 'group', 'aria-label': `ทายผลคอร์ท ${game.court}` },
+  return h('div', { class: 'guess', role: 'group', 'aria-label': `ทายผล${court}` },
     h('p', { class: 'guess-head' }, h('b', {}, 'ใครจะชนะ?'), ' ', h('span', {}, `ทายได้อีก ${Math.ceil(left / 60_000)} นาที`)),
     btn('A'), btn('B'), mine ? h('p', { class: 'guess-line' }, `ฝั่งที่คุณทาย ${n[mine]} จาก ${n.A + n.B} คน`) : null);
 }

@@ -94,6 +94,14 @@ describe('myBar โหมดทีม', () => {
     assert.equal(b.big, null);
     assert.equal(b.sub, 'ครองคอร์ท 1 · ชนะติด 1/2');
   });
+  it('คอร์ทที่ตั้งชื่อไว้ → ใช้ชื่อจริงทุกสถานะ', () => {
+    const named = { ...session, courts: [{ id: 1, active: true, name: 'A5' }] };
+    const won = play(all, { status: 'done', winner: 'A', teamAId: 't1', teamBId: 't2', endedAt: 5 });
+    assert.match(bar(all.map((i) => E(i)), { session: named, teams, games: [won] }).sub, /^ครองคอร์ท A5 /);
+    const now = play(all, { startedAt: Date.now() });
+    assert.equal(bar(all.map((i) => E(i)), { session: { ...open, courts: named.courts }, games: [now] }).title, 'ลงคอร์ท A5 ได้เลย');
+    assert.equal(bar(all.map((i) => E(i)), { session: { ...open, courts: named.courts }, games: [{ ...now, startedAt: 5 }] }).title, 'กำลังเล่น คอร์ท A5');
+  });
 });
 
 describe('signBar (หน้าลงชื่อ)', () => {
@@ -115,6 +123,11 @@ describe('signBar (หน้าลงชื่อ)', () => {
     const b = go([S('ข', 1), S('ค', 2), S('ก', 3)]);
     assert.equal(b.title, 'สำรองลำดับที่ 1');
     assert.equal(b.action, null);
+  });
+  it('เลื่อนจากสำรองขึ้นมาได้ที่ → บอกให้รู้', () => {
+    assert.deepEqual(go([S('ข', 1), S('ก', 3)], { waited: true }),
+      { big: null, title: 'คุณได้ที่แล้ว', sub: 'เลื่อนจากสำรอง · ลำดับที่ 2', action: 'checkin' });
+    assert.equal(go([S('ข', 1), S('ค', 2), S('ก', 3)], { waited: true }).title, 'สำรองลำดับที่ 1');
   });
   it('มาถึงแล้ว → เหมือนแถบหน้าคิวสด แต่จบเกมไปทำที่คิวสด', () => {
     assert.equal(go([{ ...S('ก', 1, 'arrived'), waitSince: 1, gameOffset: 0 }]).action, 'rest');

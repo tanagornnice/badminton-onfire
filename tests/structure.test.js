@@ -34,6 +34,14 @@ describe('โค้ดแอดมินแยกจากของสมาช�
   });
 });
 
+describe('ชื่อคอร์ท', () => {
+  it('ทุกที่ใช้ชื่อที่แอดมินตั้ง (js/courts.js) ไม่เขียนเลขคอร์ทตรง ๆ', () => {
+    const files = readdirSync(ROOT + 'js', { recursive: true }).map((f) => 'js/' + f.replaceAll('\\', '/')).filter((f) => f.endsWith('.js') && f !== 'js/courts.js');
+    const raw = files.flatMap((f) => (read(f).match(/คอร์ท ?\$\{(?!formatBaht)[^}]*\}/g) || []).map((c) => `${f} ${c}`));
+    assert.deepEqual(raw, []);
+  });
+});
+
 describe('สีอยู่ในชุดกลาง (:root ใน css/app.css)', () => {
   const css = read('css/app.css').replace(/\/\*[\s\S]*?\*\//g, '');
   const [, root] = css.match(/:root \{([\s\S]*?)\}/);

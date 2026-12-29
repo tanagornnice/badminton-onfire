@@ -17,6 +17,10 @@ import { deleteSession, DeleteBlocked } from '../session-delete.js';
 import { formatThaiDate, courtCount } from '../line-text.js';
 import { LEVELS, NAME_MAX, validateSession, validateGuestName, validateNote } from '../validate.js';
 import { rosterView } from './roster.js';
+import { promoted } from '../roster.js';
+import { tellPromoted } from './promoted.js';
+import { courtNames, nameCourts, newCourts, venueNames } from '../courts.js';
+import { courtInput, courtField } from './admin-courts.js';
 import { pageBand, linkRow, foldRow } from './page.js';
 import { shuttleCount } from '../shuttle.js';
 import { formatBaht } from '../cost.js';
@@ -39,18 +43,35 @@ export function newSessionView(outlet, { gid }) {
   });
   const submit = h('button', { class: 'btn', type: 'submit' }, 'เปิดรอบ');
 
+  // ชื่อคอร์ท: เติมจากครั้งล่าสุดที่เล่นสนามนี้ เปลี่ยนสนาม = เปลี่ยนตาม ช่องที่พิมพ์เองแล้วไม่ยุ่ง
+  let past = [];
+  const typed = new Set();
+  const names = [0, 1].map((i) => courtInput('', i, { oninput: () => typed.add(i) }));
+  const nameFields = names.map(courtField);
+  function fillNames() {
+    const known = venueNames(past, venue.value);
+    names.forEach((input, i) => { if (!typed.has(i)) input.value = known[i] ?? ''; });
+    nameFields[1].hidden = courts.value === '1';
+  }
+  venue.addEventListener('input', fillNames);
+  courts.addEventListener('change', fillNames);
+
   // กด "แก้ก่อน" จากเปิดรอบซ้ำ → ใช้ค่าที่เตรียมไว้; ปกติใช้สนาม/เวลา/คอร์ทของรอบล่าสุดเป็นค่าเริ่มต้น
   const draft = takeDraft(gid);
   if (draft) {
     for (const [input, key] of [[date, 'date'], [startTime, 'startTime'], [endTime, 'endTime'], [venue, 'venue'], [capacity, 'capacity']]) input.value = draft[key];
     courts.value = String(Math.min(2, draft.courts));
+    past = [{ venue: draft.venue, courts: newCourts(draft.courts, draft.courtNames) }];
+    fillNames();
   } else {
-    recentSessions(gid).then(([last]) => {
+    recentSessions(gid).then((list) => {
+      const [last] = past = list;
       if (!last) return;
       if (!venue.value) venue.value = last.venue || '';
       startTime.value = last.startTime || startTime.value;
       endTime.value = last.endTime || endTime.value;
       courts.value = String(last.courts?.length || 2);
+      fillNames();
     }).catch(() => {});
   }
 
@@ -58,7 +79,7 @@ export function newSessionView(outlet, { gid }) {
     e.preventDefault();
     const form = {
       date: date.value, startTime: startTime.value, endTime: endTime.value,
-      venue: venue.value, courts: courts.value, capacity: capacity.value,
+      venue: venue.value, courts: courts.value, courtNames: names.map((input) => input.value), capacity: capacity.value,
     };
     const error = validateSession(form);
     if (error) return toast(error, 'error');
@@ -79,6 +100,9 @@ export function newSessionView(outlet, { gid }) {
       h('div', { class: 'grid-2' }, field('เวลาเริ่ม', startTime), field('เวลาจบ', endTime)),
       field('สนาม', venue),
       h('div', { class: 'grid-2' }, field('จำนวนคอร์ท', courts), field('จำนวนคน', capacity)),
+      h('div', {},
+        h('div', { class: 'grid-2' }, nameFields),
+        h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'ชื่อตามป้ายในสนาม ไม่บังคับ ใส่ทีหลังได้ที่หน้าจัดคิว')),
       draft?.queueMode === 'teams' ? h('p', { class: 'muted small' }, 'จัดคิวแบบทีมคงที่เหมือนรอบเดิม — เปลี่ยนได้หลังเปิดรอบ') : null,
       submit,
     )),
@@ -160,6 +184,12 @@ export function adminSessionView(outlet, { sid }) {
     if (ok) { guestName.value = ''; guestNote.value = ''; guestName.focus(); }
   }
 
+  /** เขียนสำเร็จแล้วมีคนเลื่อนจากสำรองขึ้นมา → ชวนส่งข้อความบอก; change = ผลของการกดครั้งนี้ต่อ { entries, capacity } */
+  async function thenTell(write, change, why) {
+    const before = { entries, capacity: session.capacity };
+    if (!(await write()) || session?.status !== 'open' || !sheetEl.isConnected) return;
+    tellPromoted(promoted(before, change(before), { entries, capacity: session.capacity }), session, why);
+  }
   function entryActions(entry) {
     if (session.status !== 'open') return null;   // ปิดแล้ว: แก้รายชื่อต้องเปิดรอบอีกครั้ง (ยอดเงินหารไปแล้ว)
     // อยู่ในสนามแล้ว → จัดการที่หน้าจัดคิว (ยกเลิก/ลบตอนนี้จะทำให้คิว/เกมเพี้ยน)
@@ -168,7 +198,8 @@ export function adminSessionView(outlet, { sid }) {
       return h('button', {
         class: 'btn small danger', type: 'button',
         onclick: async () => (await askConfirm({ title: `ลบแขก "${entry.name}" ออกจากรอบนี้?`, ok: 'ลบแขก', danger: true }))
-          && attempt(() => deleteDoc(doc(db, 'sessions', sid, 'entries', entry.id)), `ลบ ${entry.name} แล้ว`),
+          && thenTell(() => attempt(() => deleteDoc(doc(db, 'sessions', sid, 'entries', entry.id)), `ลบ ${entry.name} แล้ว`),
+            (now) => ({ ...now, entries: now.entries.filter((e) => e.id !== entry.id) }), `เลื่อนจากสำรองมาแทน ${entry.name}`),
       }, 'ลบ');
     }
     return h('button', {
@@ -176,8 +207,8 @@ export function adminSessionView(outlet, { sid }) {
       onclick: async () => (await askConfirm({
         title: `ยกเลิกการลงชื่อของ "${entry.name}"?`, body: 'ถ้าลงใหม่จะไปต่อท้ายคิว', ok: 'ยกเลิกการลงชื่อ', cancel: 'ไม่ยกเลิก',
       }))
-        && attempt(() => updateDoc(doc(db, 'sessions', sid, 'entries', entry.id), { status: 'cancelled' }),
-          `ยกเลิก ${entry.name} แล้ว`),
+        && thenTell(() => attempt(() => updateDoc(doc(db, 'sessions', sid, 'entries', entry.id), { status: 'cancelled' }), `ยกเลิก ${entry.name} แล้ว`),
+          (now) => ({ ...now, entries: now.entries.map((e) => (e.id === entry.id ? { ...e, status: 'cancelled' } : e)) }), `เลื่อนจากสำรองมาแทน ${entry.name}`),
     }, 'ยกเลิก');
   }
 
@@ -208,13 +239,22 @@ export function adminSessionView(outlet, { sid }) {
         && !(await askConfirm({
           title: `ลดเหลือ ${form.capacity} คน?`, body: `${active - Number(form.capacity)} คนท้ายจะตกไปเป็นสำรอง`, ok: 'ลดจำนวน',
         }))) return;
+      const venueText = form.venue.trim();
+      const named = courtNames(session).filter(Boolean);
+      const dropNames = venueText !== session.venue && named.length > 0 && await askConfirm({
+        title: 'ล้างชื่อคอร์ทเดิมไหม?', body: `เปลี่ยนสนามแล้ว ชื่อ ${named.join(', ')} อาจไม่ตรงกับป้ายของสนามใหม่`, ok: 'ล้างชื่อ', cancel: 'ใช้ชื่อเดิม',
+      });
       save.disabled = true;
-      const ok = await attempt(() => updateDoc(doc(db, 'sessions', sid), {
-        date: form.date, startTime: form.startTime, endTime: form.endTime,
-        venue: form.venue.trim(), capacity: Number(form.capacity),
-      }), 'บันทึกข้อมูลรอบแล้ว');
-      save.disabled = false;
-      if (ok) closeEdit();
+      const capacityNow = Number(form.capacity);
+      await thenTell(async () => {
+        const ok = await attempt(() => updateDoc(doc(db, 'sessions', sid), {
+          date: form.date, startTime: form.startTime, endTime: form.endTime,
+          venue: venueText, capacity: capacityNow, ...(dropNames ? { courts: nameCourts(session.courts, []) } : {}),
+        }), 'บันทึกข้อมูลรอบแล้ว');
+        save.disabled = false;
+        if (ok) closeEdit();
+        return ok;
+      }, (now) => ({ ...now, capacity: capacityNow }), `เลื่อนจากสำรอง เพราะเพิ่มเป็น ${capacityNow} คน`);
     }
     return h('form', { class: 'stack', onsubmit: submit },
       field('วันที่', date),

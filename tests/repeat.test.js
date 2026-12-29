@@ -43,7 +43,11 @@ describe('repeatSources', () => {
 describe('repeatForm / sameRound', () => {
   it('คัดลอกเฉพาะค่าตั้งต้น', () => {
     const f = repeatForm(S('a', '2026-12-16', { queueMode: 'teams', teams: [{}], perHead: 90, shuttlesUsed: 5 }), '2026-12-16');
-    assert.deepEqual(f, { date: '2026-12-23', startTime: '17:00', endTime: '19:00', venue: 'สนาม', courts: 2, capacity: 12, queueMode: 'teams' });
+    assert.deepEqual(f, { date: '2026-12-23', startTime: '17:00', endTime: '19:00', venue: 'สนาม', courts: 2, courtNames: ['', ''], capacity: 12, queueMode: 'teams' });
+  });
+  it('ชื่อคอร์ทตามไปด้วย', () => {
+    const f = repeatForm(S('a', '2026-12-16', { courts: [{ id: 1, active: true, name: '5' }, { id: 2, active: false, name: '6' }] }), '2026-12-16');
+    assert.deepEqual(f.courtNames, ['5', '6']);
   });
   it('รอบที่ปิดแล้วหรือคนละเวลาไม่นับว่าซ้ำ', () => {
     const f = repeatForm(S('a', '2026-12-16'), '2026-12-16');

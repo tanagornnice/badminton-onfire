@@ -10,6 +10,7 @@ import { stamp } from '../offline.js';
 import { watchSession, watchEntries, watchGames, watchMembers, watchGuesses } from '../data.js';
 import { buildQueue, freeCourts } from '../queue-state.js';
 import { suggestNextGame } from '../pairing.js';
+import { courtLabel } from '../courts.js';
 import { endGame, setScore, gameErrorMessage } from '../games.js';
 import { toMillis, formatElapsed, isStaleGame, splitRoster } from '../roster.js';
 import { checkIn, rest, resume } from '../onsite.js';
@@ -78,6 +79,8 @@ export function queueView(outlet, { sid }) {
   /** ฐานข้อมูลรับจบเกม/สกอร์จากเครื่องของคนในเกมเท่านั้น → รู้อยู่แล้วว่าไม่ได้ ก็บอกก่อนให้กรอก */
   const notMine = () => wrongDevice(members.get(myId), getState().user.uid) && (toast(WRONG_DEVICE, 'error'), true);
 
+  const courtOf = (id) => courtLabel(session, id);
+
   const el = h('div', { class: 'live' });   // iPad แนวนอน: คอร์ทเรียงแถวเดียว (ไม่เกิน 4), คู่ถัดไป | คิว
   const motion = createQueueMotion(el);
   const barMotion = createBarMotion();
@@ -88,7 +91,7 @@ export function queueView(outlet, { sid }) {
     if (busy || (!asAdmin && (needNet() || notMine()))) return;   // จบเกมตอนออฟไลน์ได้เฉพาะ admin
     // ถามฝั่งที่ชนะก่อน สกอร์ไม่บังคับ — กดยกเลิก = ยังไม่จบเกม
     const ans = await askScore({
-      title: `จบเกมคอร์ท ${game.court}`,
+      title: `จบเกม${courtOf(game.court)}`,
       teamA: teamText(game.teamA), teamB: teamText(game.teamB), okLabel: [icon('check'), 'จบเกม'], initial: game, nextSet: true, ending: true,
       requireWinner: session?.queueMode === 'teams' && Boolean(game.teamAId),
     });
@@ -99,7 +102,7 @@ export function queueView(outlet, { sid }) {
       const result = { score: ans.score, winner: ans.winner };
       await (asAdmin ? outbox.send(endGame(sid, game, getState().user.uid, result, stamp()))
         : endGame(sid, game, getState().user.uid, result));
-      toast(endedText(game, result, teamText));
+      toast(endedText(game, result, teamText, courtOf(game.court)));
     } catch (err) {
       console.error(err);
       // อีกคนกดจบไปก่อนแล้ว → rules ปฏิเสธ (เกมไม่ใช่ playing แล้ว)
@@ -114,7 +117,7 @@ export function queueView(outlet, { sid }) {
   async function saveMidScore(game, teamText) {
     const asAdmin = canAdminGroup(getState(), gid);
     if (busy || (!asAdmin && (needNet() || notMine()))) return;
-    const ans = await askMidScore(game, teamText(game.teamA), teamText(game.teamB));
+    const ans = await askMidScore(game, courtOf(game.court), teamText(game.teamA), teamText(game.teamB));
     if (!ans || busy || (!ans.score && !liveScoreText(game))) return;
     // จบ/ยกเลิกเกมไปแล้วระหว่างเปิดกล่อง → ไม่เขียนทับผลสุดท้าย
     if (games.find((g) => g.id === game.id)?.status !== 'playing') return toast('เกมนี้จบไปแล้ว', 'error');
@@ -129,7 +132,7 @@ export function queueView(outlet, { sid }) {
   async function addLateScore(game, teamText) {
     if (busy || needNet() || (!canAdminGroup(getState(), gid) && notMine())) return;
     const ans = await askScore({
-      title: `สกอร์คอร์ท ${game.court}`, teamA: teamText(game.teamA), teamB: teamText(game.teamB),
+      title: `สกอร์${courtOf(game.court)}`, teamA: teamText(game.teamA), teamB: teamText(game.teamB),
       okLabel: 'บันทึก', blankHint: 'บันทึกได้ครั้งเดียว ถ้ากรอกผิดให้แอดมินแก้', fixedWinner: game.winner ?? null,
     });
     if (!ans?.score || busy) return;
@@ -262,20 +265,20 @@ export function queueView(outlet, { sid }) {
     const big = wide.matches ? list : list.filter((c) => c.id === focus);
     const small = list.filter((c) => !big.includes(c) && (isOpen || c.game));
 
-    const head = (id, right) => h('div', { class: 'ct-head' }, h('h2', {}, `คอร์ท ${id}`), h('span', {}, right));
+    const head = (id, right) => h('div', { class: 'ct-head' }, h('h2', {}, courtOf(id)), h('span', {}, right));
     const emptyText = (c) => (!isOpen ? 'รอบนี้ปิดแล้ว' : c.hold ? 'รอทีมคู่แข่ง' : 'รอแอดมินจัดคู่ถัดไป');
     const staleTag = (ms) => (isStaleGame(ms) ? h('span', { class: 'pill warn' }, [icon('clock'), 'ลืมจบเกม?']) : null);
     const courts = big.map((c) => {
       const { scene } = sceneOf(c.id);
       const g = c.game;
       if (!g) {
-        scene.set({ court: `คอร์ท ${c.id}`, known: ready, game: null, move: moves.get(c.id), message: emptyText(c), flat: () => courtField({ message: emptyText(c) }) });
+        scene.set({ court: courtOf(c.id), known: ready, game: null, move: moves.get(c.id), message: emptyText(c), flat: () => courtField({ message: emptyText(c) }) });
         return h('section', { class: 'ct', 'data-court': c.id }, head(c.id, scene.leaving() ? 'จบเกมแล้ว' : 'ว่าง'), scene.el,
           c.hold && isOpen ? holdLine(c.hold.team, c.hold.streak) : null);
       }
       const { near, far, flip } = sides(g, myId);
       scene.set({
-        court: `คอร์ท ${c.id}`, known: ready, game: g.id, move: moves.get(c.id),
+        court: courtOf(c.id), known: ready, game: g.id, move: moves.get(c.id),
         people: [...near, ...far].map((id) => ({ name: name(id), me: id === myId, figure: gotMembers ? figureOf(members.get(id)) : null })),
         flat: () => courtField({ teamA: far, teamB: near, nameOf: name, myId }),
       });
@@ -285,16 +288,16 @@ export function queueView(outlet, { sid }) {
       return h('section', { class: `ct${inGame ? ' mine' : ''}`, 'data-court': c.id },
         head(c.id, formatElapsed(ms)), scene.el,
         storyLine(stories, g.teamA, g.teamB, name),
-        isOpen ? guessBox({ guesses, game: g, me, nameOf: name, onPick: (side) => saveGuess(sid, myId, g, side), flip }) : null,
+        isOpen ? guessBox({ guesses, game: g, me, court: courtOf(c.id), nameOf: name, onPick: (side) => saveGuess(sid, myId, g, side), flip }) : null,
         hd ? holdLine(hd.team, hd.streak) : null,
         liveScoreText(g) ? h('p', { class: 'ct-note' }, h('b', {}, liveScoreText(topFirst(g, flip)))) : null,
         isStaleGame(ms) ? h('p', { class: 'ct-note' }, staleTag(ms)) : null,
         isOpen && (isAdmin || inGame)
-          ? h('button', { class: 'btn small line block', type: 'button', disabled: busy, 'aria-label': `${midScoreLabel(g)}คอร์ท ${c.id}`, onclick: () => saveMidScore(g, teamText) }, midScoreLabel(g))
+          ? h('button', { class: 'btn small line block', type: 'button', disabled: busy, 'aria-label': `${midScoreLabel(g)}${courtOf(c.id)}`, onclick: () => saveMidScore(g, teamText) }, midScoreLabel(g))
           : null,
         // คนในเกมจบเกมจากแถบส้มด้านล่าง — ตรงนี้ให้ admin จบแทนคอร์ทอื่น
         isAdmin && !inGame
-          ? h('button', { class: 'btn small block', type: 'button', disabled: busy, 'aria-label': `จบเกมคอร์ท ${c.id}`, onclick: () => finish(g, teamText) }, [icon('check'), 'จบเกม'])
+          ? h('button', { class: 'btn small block', type: 'button', disabled: busy, 'aria-label': `จบเกม${courtOf(c.id)}`, onclick: () => finish(g, teamText) }, [icon('check'), 'จบเกม'])
           : null);
     });
 
@@ -305,7 +308,7 @@ export function queueView(outlet, { sid }) {
       return h('button', { class: 'mini', type: 'button', onclick: () => pick(id) },
         thumb(g ? THUMBS.full : THUMBS.free),
         h('span', { class: 'grow' },
-          h('span', { class: 'mini-head' }, h('b', {}, h('span', { class: 'sr-only' }, 'ดู'), `คอร์ท ${id}`), h('span', {}, g ? formatElapsed(ms) : 'ว่าง')),
+          h('span', { class: 'mini-head' }, h('b', {}, h('span', { class: 'sr-only' }, 'ดู'), courtOf(id)), h('span', {}, g ? formatElapsed(ms) : 'ว่าง')),
           g ? [h('b', {}, teamText(far)), h('small', {}, `พบ ${teamText(near)}`), staleTag(ms)] : h('b', {}, emptyText({ hold }))),
         icon('chevron'));
     };
@@ -372,7 +375,7 @@ export function queueView(outlet, { sid }) {
       h('h1', { class: 'sr-only' }, 'คิวสด'),
       h('div', { class: `band${courts.length ? ' hero courts' : ''}${big.some((c) => sceneOf(c.id).scene.real()) ? ' hero-on' : ''}` },
         h('div', { class: 'pair', style: `--cols:${Math.min(2, big.length)};--cols-land:${Math.min(4, big.length)}` }, courts),
-        closed.length ? h('p', { class: 'ct-note' }, `ปิดอยู่: คอร์ท ${closed.join(', ')}`) : null,
+        closed.length ? h('p', { class: 'ct-note' }, `ปิดอยู่: ${closed.map(courtOf).join(', ')}`) : null,
         isAdmin && isOpen ? h('a', { class: 'btn secondary block', href: `#/admin/s/${sid}/queue` }, 'จัดคิว') : null),
       h('div', { class: 'sheet' },
         // รอคิวอยู่ = อยากรู้คู่ถัดไปก่อนคอร์ทอื่น
@@ -382,7 +385,7 @@ export function queueView(outlet, { sid }) {
         h('div', { 'data-flip': 's-shuttle' }, shuttleCard(session)),
         awakeSwitch(),
         isOpen ? h('a', { class: 'btn secondary board-open', href: `#/s/${encodeURIComponent(sid)}/board` }, 'เปิดจอข้างสนาม') : null,
-        gameHistory(games, name, { myId, onAdd: isOpen ? (g) => addLateScore(g, teamText) : null, badgeOf: revengeBadge, open: historyOpen, onToggle: (v) => { historyOpen = v; } })),
+        gameHistory(games, name, courtOf, { myId, onAdd: isOpen ? (g) => addLateScore(g, teamText) : null, badgeOf: revengeBadge, open: historyOpen, onToggle: (v) => { historyOpen = v; } })),
       barEl,
     );
     if (focused?.classList.contains('scene-hit') && el.contains(focused)) focused.focus({ preventScroll: true });
@@ -391,7 +394,7 @@ export function queueView(outlet, { sid }) {
     if (ready) playNew(big);
     motion.after(pos, ready ? new Map(shown.map((c) => [c.id, playingByCourt.get(c.id)?.id ?? null])) : null);
     barMotion(el, bar, ready);
-    call(games, myId, name, ready);
+    call(games, myId, name, courtOf, ready);
   }
   draw();
 

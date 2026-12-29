@@ -10,6 +10,7 @@ import { buildQueue, freeCourts } from '../queue-state.js';
 import { suggestNextGame } from '../pairing.js';
 import { teamQueue } from '../team-queue.js';
 import { toMillis, formatElapsed } from '../roster.js';
+import { courtLabel } from '../courts.js';
 import { boardCourts, boardCols, resultOf, setsOf, nextRally } from '../board.js';
 import { createScene } from '../court-scene.js';
 import { courtMove } from '../court-math.js';
@@ -76,8 +77,9 @@ export function boardView(outlet, { sid }) {
   }
 
   function courtBox({ id, kind, game }, name, stories, holder) {
+    const court = courtLabel(session, id);
     const box = (right, score, ...body) => h('section', { class: `bct ${kind}`, 'data-court': id }, ...body,
-      h('div', { class: 'ct-head' }, h('h2', {}, `คอร์ท ${id}`), score, h('span', {}, right)));
+      h('div', { class: 'ct-head' }, h('h2', {}, court), score, h('span', {}, right)));
     const known = gotEntries && gotGames;
     const now = kind === 'play' ? game.id : null;
     let move = null;
@@ -87,7 +89,6 @@ export function boardView(outlet, { sid }) {
       seen.set(id, now);
     }
     const scene = sceneOf(id);
-    const court = `คอร์ท ${id}`;
 
     if (kind !== 'play') {
       const text = holder ? `${holder.players.map(name).join(' + ')} รอทีมคู่แข่ง` : 'รอคู่ถัดไป';

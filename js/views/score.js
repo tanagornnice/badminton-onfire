@@ -221,15 +221,16 @@ export function scoreText(game) {
 
 /**
  * ข้อความหลังจบเกม: "ก + ข ชนะ 21–15" (สกอร์จากมุมของผู้ชนะ)
- * @param {{court:number, teamA:string[], teamB:string[]}} game
+ * @param {{teamA:string[], teamB:string[]}} game
  * @param {{score:object|null, winner:'A'|'B'|'draw'|null}} result ผลจาก askScore
  * @param {(ids:string[]) => string} teamText
+ * @param {string} court "คอร์ท 5"
  */
-export function endedText(game, result, teamText) {
+export function endedText(game, result, teamText, court) {
   const done = { ...result.score, winner: result.winner };
   const won = gameResult(done);
-  if (!won) return `จบเกมคอร์ท ${game.court} แล้ว`;
-  if (won === 'draw') return `คอร์ท ${game.court} เสมอ 1–1`;
+  if (!won) return `จบเกม${court} แล้ว`;
+  if (won === 'draw') return `${court} เสมอ 1–1`;
   const score = scoreText(won === 'A' ? done : { scoreA: done.scoreB, scoreB: done.scoreA, scoreA2: done.scoreB2, scoreB2: done.scoreA2 });
   return `${teamText(won === 'A' ? game.teamA : game.teamB)} ชนะ${score ? ` ${score}` : ''}`;
 }
@@ -244,8 +245,8 @@ export function liveScoreText(game) {
 export const midScoreLabel = (game) => (liveScoreText(game) ? 'แก้สกอร์' : 'ใส่สกอร์');
 
 /** กล่องสกอร์ระหว่างเกม (ยังไม่จบเกม ไม่ถามผู้ชนะ) — ผลเหมือน askScore */
-export const askMidScore = (game, teamA, teamB) => askScore({
-  title: `สกอร์คอร์ท ${game.court}`, teamA, teamB, initial: game,
+export const askMidScore = (game, court, teamA, teamB) => askScore({
+  title: `สกอร์${court}`, teamA, teamB, initial: game,
   okLabel: 'บันทึก เล่นต่อ', blankLabel: liveScoreText(game) ? 'ลบสกอร์' : 'บันทึก เล่นต่อ', blankHint: '0–0 = ไม่มีสกอร์',
 });
 
@@ -257,11 +258,12 @@ export const canAddScore = (game, myId) => game?.status === 'done' && game.score
  * รายการเกมที่จบแล้ว (ล่าสุดก่อน) แบบพับได้
  * @param {Array} games
  * @param {(id:string) => string} nameOf
+ * @param {(court:number) => string} courtOf → "คอร์ท 5"
  *   onAdd = คนในเกมเติมสกอร์เกมที่ยังไม่มีสกอร์ (ปุ่มขึ้นเฉพาะเกมของ myId)
  * @param {{myId?:string|null, onEdit?:(game)=>void, onAdd?:(game)=>void, open?:boolean, onToggle?:(open:boolean)=>void}} [opts]
  *   badgeOf = ป้ายใต้เกม เช่น ล้างตาสำเร็จ (null = ไม่มี);  onEdit = admin แก้สกอร์ได้; open/onToggle = จำสถานะพับ/กาง (หน้าวาดใหม่ทุกครั้งที่ข้อมูลเปลี่ยน)
  */
-export function gameHistory(games, nameOf, { myId = null, onEdit = null, onAdd = null, badgeOf = null, open = false, onToggle = null } = {}) {
+export function gameHistory(games, nameOf, courtOf, { myId = null, onEdit = null, onAdd = null, badgeOf = null, open = false, onToggle = null } = {}) {
   const done = games.filter((g) => g.status === 'done')
     .sort((x, y) => toMillis(y.endedAt) - toMillis(x.endedAt));
   const team = (ids, won) => h('span', { class: won ? 'win' : '' },
@@ -272,7 +274,7 @@ export function gameHistory(games, nameOf, { myId = null, onEdit = null, onAdd =
     const w = res === 'draw' ? null : res;
     return h('li', { class: 'history-row' },
       h('div', { class: 'row between' },
-        h('span', { class: 'muted small' }, `คอร์ท ${g.court}${hhmm(g.endedAt) ? ` · ${hhmm(g.endedAt)}` : ''}`),
+        h('span', { class: 'muted small' }, `${courtOf(g.court)}${hhmm(g.endedAt) ? ` · ${hhmm(g.endedAt)}` : ''}`),
         h('span', { class: 'row', style: 'gap:6px' },
           h('span', { class: `pill small${res ? ' info' : ''}` }, res === 'draw' ? `${scoreText(g)} · เสมอ` : (scoreText(g) || (w ? 'ชนะ (ไม่มีสกอร์)' : 'ไม่มีสกอร์'))),
           onEdit ? h('button', { class: 'btn small secondary', type: 'button', onclick: () => onEdit(g) }, res ? 'แก้สกอร์' : 'ใส่สกอร์')

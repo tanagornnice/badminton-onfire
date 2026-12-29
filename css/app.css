@@ -255,6 +255,7 @@ code { font-size: 0.85em; background: var(--court-soft); padding: 1px 5px; borde
 
 /* ---------- forms ---------- */
 label.field { display: block; }
+label.field[hidden] { display: none; }
 label.field > span { display: block; font-size: 0.9rem; color: var(--muted); margin-bottom: 4px; }
 input[type="text"], input[type="tel"], input[type="number"], input[type="date"], input[type="time"],
 select, textarea, input[type="search"] {
@@ -324,6 +325,7 @@ button.link-row { width: 100%; border: 0; background: none; font: inherit; text-
 .talk p + h2, .talk .plain + h2 { margin-top: 26px; }
 .talk .btn + p { margin: 8px 0 0; }
 .sent-title { margin: 0 0 6px; font-weight: 700; }
+.desk-tools { margin-bottom: 18px; }
 .sent-text { margin: 0; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--court-soft); white-space: pre-line; font-size: 0.95rem; overflow-wrap: anywhere; }
 .btn[hidden] { display: none; }
 .profile-preview { text-align: center; }
@@ -345,6 +347,7 @@ button.link-row { width: 100%; border: 0; background: none; font: inherit; text-
 .text-dialog textarea { margin-bottom: 12px; }
 .app-dialog-title { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
 .app-dialog-body { margin: 0; color: var(--muted); white-space: pre-line; }
+.app-dialog .sent-text, .app-dialog .error { margin: 8px 0; }
 .app-dialog-actions { margin-top: 4px; }
 .btn.danger-solid { background: var(--danger); border-color: var(--danger); color: var(--on-dark); }
 .btn.danger-solid[disabled] { opacity: 0.45; }

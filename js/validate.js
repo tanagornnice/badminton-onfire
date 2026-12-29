@@ -1,4 +1,5 @@
 // ตรวจข้อมูลฟอร์ม (pure — ทดสอบใน Node ได้) คืนข้อความ error ภาษาไทย หรือ null ถ้าผ่าน
+import { courtNameError } from './courts.js';
 
 export const LEVELS = { 1: 'BG', 2: 'N', 3: 'S' };
 // ความหมายของระดับมือ (ตามที่ก๊วนใช้) — แสดงเป็นคำอธิบายให้สมาชิก
@@ -48,7 +49,7 @@ export function validateGroupName(raw) {
 
 /**
  * ฟอร์มเปิดรอบ
- * @param {{date:string,startTime:string,endTime:string,venue:string,courts:any,capacity:any}} f
+ * @param {{date:string,startTime:string,endTime:string,venue:string,courts:any,capacity:any,courtNames?:string[]}} f
  */
 export function validateSession(f) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date || '')) return 'กรุณาเลือกวันที่';
@@ -58,7 +59,7 @@ export function validateSession(f) {
   if (!venue) return 'กรุณาใส่สนาม';
   if (venue.length > 60) return 'ชื่อสนามยาวเกิน 60 ตัวอักษร';
   if (![1, 2].includes(Number(f.courts))) return 'จำนวนคอร์ทต้องเป็น 1 หรือ 2';
-  return validateCapacity(f.capacity);
+  return validateCapacity(f.capacity) || courtNameError((f.courtNames || []).slice(0, Number(f.courts)));
 }
 
 /** ชื่อแขก: ห้ามว่าง, ≤ 30 ตัว (มีช่องว่างได้ — แขกไม่ต้องจับคู่จาก LINE) */

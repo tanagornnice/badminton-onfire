@@ -31,16 +31,16 @@ export const askRest = () => askConfirm({
 
 /**
  * เกมของฉันเพิ่งเริ่มระหว่างเปิดหน้านี้อยู่ → แจ้ง + สั่น (iPhone สั่นไม่ได้ เห็นแค่ข้อความ)
- * เรียกทุกครั้งที่วาด; ready = ข้อมูลครบแล้ว (ครั้งแรกเป็นแค่ค่าเริ่มต้น ไม่แจ้ง)
+ * เรียกทุกครั้งที่วาด; courtOf(เลขคอร์ท) → "คอร์ท 5"; ready = ข้อมูลครบแล้ว (ครั้งแรกเป็นแค่ค่าเริ่มต้น ไม่แจ้ง)
  */
 export function createCall() {
   let last;   // undefined = ยังไม่เริ่มจำ
-  return (games, myId, nameOf, ready) => {
+  return (games, myId, nameOf, courtOf, ready) => {
     if (!ready || !myId) return;
     const game = games.find((g) => g.status === 'playing' && [...g.teamA, ...g.teamB].includes(myId));
     const id = game?.id ?? null;
     if (last !== undefined && id && id !== last) {
-      toast(`ถึงคิวคุณแล้ว ลงคอร์ท ${game.court} คู่กับ ${partnerIn(game, myId, nameOf)}`);
+      toast(`ถึงคิวคุณแล้ว ลง${courtOf(game.court)} คู่กับ ${partnerIn(game, myId, nameOf)}`);
       navigator.vibrate?.([200, 100, 200]);
     }
     last = id;

@@ -8,25 +8,25 @@ export function teamLabel(team, nameOf) {
   return team.players.map(nameOf).join(' + ');
 }
 
-/** ป้ายผู้ครองคอร์ท */
+/** ป้ายผู้ครองคอร์ท; court = "คอร์ท 5" */
 export function holderText(court, streak) {
-  return `ครองคอร์ท ${court} · ชนะติด ${streak}/${MAX_STREAK}`;
+  return `ครอง${court} · ชนะติด ${streak}/${MAX_STREAK}`;
 }
 
-/** ข้อความสถานะทีม จาก teamState() */
-export function teamStateText(st) {
+/** ข้อความสถานะทีม จาก teamState(); courtOf(เลขคอร์ท) → "คอร์ท 5" */
+export function teamStateText(st, courtOf) {
   switch (st.kind) {
-    case 'holder': return holderText(st.court, st.streak);
-    case 'playing': return `กำลังเล่นคอร์ท ${st.court}`;
+    case 'holder': return holderText(courtOf(st.court), st.streak);
+    case 'playing': return `กำลังเล่น${courtOf(st.court)}`;
     case 'waiting': return `รอคิว ลำดับ ${st.pos}`;
     default: return 'ไม่พร้อม';
   }
 }
 
 /** ป้าย (pill) สถานะทีม */
-export function teamStatePill(st) {
+export function teamStatePill(st, courtOf) {
   const cls = { holder: 'ok', playing: 'info', waiting: '', unready: 'warn' }[st.kind] || '';
-  return h('span', { class: `pill small ${cls}` }, teamStateText(st));
+  return h('span', { class: `pill small ${cls}` }, teamStateText(st, courtOf));
 }
 
 /** "n เกม" ของทีม */
@@ -47,10 +47,10 @@ export function playingHolder(game, teams, games) {
 }
 
 /** ป้ายของ playingHolder (หน้าจัดคิว) */
-export function playingHolderNote(game, teams, games, nameOf) {
+export function playingHolderNote(game, teams, games, nameOf, courtOf) {
   const hd = playingHolder(game, teams, games);
   if (!hd) return null;
   return h('div', { class: 'row' },
-    h('span', { class: 'pill small ok' }, holderText(game.court, hd.streak)),
+    h('span', { class: 'pill small ok' }, holderText(courtOf(game.court), hd.streak)),
     h('span', { class: 'small' }, teamLabel(hd.team, nameOf)));
 }

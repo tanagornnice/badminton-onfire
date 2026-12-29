@@ -11,7 +11,10 @@ import { canAdminGroup, groupIdOf, inGroup } from '../groups.js';
 import { h, render, toast, attempt } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
 import { checkIn, rest, resume, leave } from '../onsite.js';
-import { rosterLead } from '../roster.js';
+import { rosterLead, promoted } from '../roster.js';
+import { courtLabel } from '../courts.js';
+import { noteWait } from '../waited.js';
+import { tellPromoted } from './promoted.js';
 import { outbox } from '../outbox.js';
 import { signBar } from '../my-bar.js';
 import { validateNote } from '../validate.js';
@@ -367,7 +370,11 @@ export function sessionView(outlet, { sid }) {
 
   async function cancel(me) {
     if (!(await askConfirm({ title: 'ยกเลิกการลงชื่อ?', body: 'ถ้าลงใหม่จะไปต่อท้ายคิว', ok: 'ยกเลิกการลงชื่อ', cancel: 'ไม่ยกเลิก' }))) return;
-    run(() => updateDoc(doc(db, 'sessions', sid, 'entries', me.id), { status: 'cancelled' }), 'ยกเลิกแล้ว');
+    const before = { entries, capacity: session.capacity };
+    const ok = await run(() => updateDoc(doc(db, 'sessions', sid, 'entries', me.id), { status: 'cancelled' }), 'ยกเลิกแล้ว');
+    if (!ok || gone || session?.status !== 'open') return;
+    const after = { ...before, entries: before.entries.map((e) => (e.id === me.id ? { ...e, status: 'cancelled' } : e)) };
+    tellPromoted(promoted(before, after, { entries, capacity: session.capacity }), session, 'เลื่อนจากสำรองมาแทนคุณ');
   }
 
   async function saveNote(me, entry) {
@@ -464,12 +471,14 @@ export function sessionView(outlet, { sid }) {
   function drawBar() {
     const me = !picking && !binding && (line === 'off' || line === 'ready' || line === 'cached') && entriesReady
       ? groupMembers()?.find((m) => m.id === myId && m.active) : null;
-    const bar = session && me ? signBar({ me, entries, games, session }) : null;
+    const bar = session && me ? signBar({
+      me, entries, games, session, waited: noteWait({ sid, id: me.id, entries, capacity: session.capacity }),
+    }) : null;
     render(barEl, bar ? mebar(bar, {
       disabled: busy, onAct: (action) => act(action, me, entries.find((e) => e.id === me.id)),
     }) : null);
     barMotion(barEl, bar, entriesReady && gamesReady && members != null);
-    call(games, myId, (id) => entries.find((e) => e.id === id)?.name, entriesReady && gamesReady);
+    call(games, myId, (id) => entries.find((e) => e.id === id)?.name, (id) => courtLabel(session, id), entriesReady && gamesReady);
   }
   function drawMe() {
     sheetEl.hidden = !session;

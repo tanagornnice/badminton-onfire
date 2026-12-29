@@ -33,6 +33,19 @@ export function splitRoster(entries, capacity) {
 }
 
 /**
+ * คนที่เลื่อนจากสำรองขึ้นมาได้ที่เพราะการเปลี่ยนครั้งนี้ — คนที่อยู่ในสนามแล้วไม่นับ (ไม่ต้องบอก)
+ * @param {{entries:Array, capacity:number}} before ก่อนกด
+ * @param {{entries:Array, capacity:number}} after  ถ้ามีแค่การกดครั้งนี้
+ * @param {{entries:Array, capacity:number}} [now]  รายชื่อล่าสุดหลังบันทึก — ยกเลิกไประหว่างนั้น = ไม่นับ
+ */
+export function promoted(before, after, now = after) {
+  const ids = (list) => new Set(list.map((e) => e.id));
+  const waiting = ids(splitRoster(before.entries, before.capacity).waitlist);
+  const seated = ids(splitRoster(after.entries, after.capacity).confirmed);
+  return splitRoster(now.entries, now.capacity).confirmed.filter((e) => e.status === 'signed' && waiting.has(e.id) && seated.has(e.id));
+}
+
+/**
  * ตัวเลขใหญ่ + ข้อความบนหน้าลงชื่อ
  * @param {{status:string, capacity:number}} session
  * @param {Array|null} entries null = รายชื่อยังไม่โหลด (ไม่โชว์ 0 ผิด ๆ)

@@ -4,7 +4,8 @@ import { getState } from '../state.js';
 import { navigate } from '../router.js';
 import { icon } from '../icons.js';
 import { openDialog, askPick, askConfirm } from '../dialogs.js';
-import { formatThaiDate, formatTime } from '../line-text.js';
+import { formatThaiDate, formatTime, courtCount } from '../line-text.js';
+import { newCourts } from '../courts.js';
 import { nextWeek, repeatSources, repeatForm, sameRound } from '../repeat.js';
 import { recentSessions, createSession } from '../session-create.js';
 
@@ -25,7 +26,7 @@ const hours = (f) => `${formatTime(f.startTime)}–${formatTime(f.endTime)}`;
 const askRepeat = (f) => openDialog((done, close) => h('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); done('open'); } },
   h('h2', { class: 'app-dialog-title' }, `เปิดรอบ ${formatThaiDate(f.date)}?`),
   h('p', { class: 'app-dialog-body' },
-    `${hours(f)} · ${f.venue}\n${f.courts} คอร์ท · ${f.capacity} คน · ${f.queueMode === 'teams' ? 'ทีมคงที่' : 'หมุนรายคน'}\nทุกคนต้องลงชื่อใหม่`),
+    `${hours(f)} · ${f.venue}\n${courtCount({ courts: newCourts(f.courts, f.courtNames) }).text} · ${f.capacity} คน · ${f.queueMode === 'teams' ? 'ทีมคงที่' : 'หมุนรายคน'}\nทุกคนต้องลงชื่อใหม่`),
   h('div', { class: 'row app-dialog-actions' },
     h('button', { class: 'btn', type: 'submit', autofocus: true }, 'เปิดรอบ'),
     h('button', { class: 'btn secondary', type: 'button', onclick: () => done('edit') }, 'แก้ก่อน'),

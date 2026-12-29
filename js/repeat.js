@@ -1,4 +1,6 @@
 // เปิดรอบซ้ำสัปดาห์ถัดไป (pure — ไม่มี Firebase import, ทดสอบใน Node ได้)
+import { courtNames } from './courts.js';
+
 const DAY_MS = 86400000;
 const toDay = (ymd) => Date.parse(`${ymd}T00:00:00Z`) / DAY_MS;
 const toYmd = (day) => new Date(day * DAY_MS).toISOString().slice(0, 10);
@@ -34,7 +36,7 @@ export function repeatForm(session, today) {
   return {
     date: nextWeek(session.date, today),
     startTime: session.startTime, endTime: session.endTime, venue: session.venue,
-    courts: session.courts?.length || 2, capacity: session.capacity,
+    courts: session.courts?.length || 2, courtNames: courtNames(session), capacity: session.capacity,
     queueMode: session.queueMode === 'teams' ? 'teams' : 'rotate',
   };
 }

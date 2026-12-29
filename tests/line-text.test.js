@@ -1,7 +1,7 @@
 // Unit tests: js/line-text.js + js/roster.js — รันผ่าน: npm run test:unit
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatAnnouncement, formatThaiDate, parseLineList, courtCount } from '../js/line-text.js';
+import { formatAnnouncement, formatThaiDate, parseLineList, courtCount, formatPromoted } from '../js/line-text.js';
 import { splitRoster } from '../js/roster.js';
 
 // ข้อความตัวอย่างจาก spec ข้อ 5.1 — ใน spec ย่อไว้แค่ลำดับ 1, 2, 8, 12
@@ -178,6 +178,9 @@ describe('formatAnnouncement', () => {
     const session = { ...SESSION, courts: [{ id: 1, active: true }, { id: 2, active: false }] };
     const text = formatAnnouncement(session, mk(9), 'URL');
     assert.match(text, /\(2 คอร์ท, เปิด 1\)/);
+    const named = { ...SESSION, courts: [{ id: 1, active: true, name: '5' }, { id: 2, active: false, name: '6' }] };
+    assert.match(formatAnnouncement(named, mk(9), 'URL'), /17\.00–19\.00 \(คอร์ท 5, 6 เปิดแค่ 5\)/);
+    assert.match(formatAnnouncement({ ...named, courts: named.courts.map((c) => ({ ...c, active: true })) }, mk(9), 'URL'), /17\.00–19\.00 \(คอร์ท 5, 6\)/);
     assert.ok(text.endsWith('9. คน9\nว่าง 3 ที่'));
     assert.ok(!text.includes('Waitlist'));
   });
@@ -204,4 +207,27 @@ describe('courtCount (Week 4)', () => {
   it('ไม่มีข้อมูลคอร์ท → "0 คอร์ท" ไม่ error', () => {
     assert.equal(courtCount({}).text, '0 คอร์ท');
   });
+  it('ตั้งชื่อครบทุกคอร์ท → บอกชื่อแทนจำนวน', () => {
+    const courts = (a, b) => ({ courts: [{ id: 1, active: a, name: '5' }, { id: 2, active: b, name: '6' }] });
+    assert.deepEqual(courtCount(courts(true, true)), { total: 2, active: 2, text: 'คอร์ท 5, 6' });
+    // "เปิด 1" จะอ่านเป็นคอร์ทชื่อ 1 ได้ → บอกชื่อที่เปิด
+    assert.equal(courtCount(courts(true, false)).text, 'คอร์ท 5, 6 (เปิดแค่ 5)');
+    assert.equal(courtCount(courts(false, false)).text, 'คอร์ท 5, 6 (ปิดอยู่)');
+    assert.equal(courtCount({ courts: [{ id: 1, active: true, name: 'A1' }] }).text, 'คอร์ท A1');
+  });
+  it('ตั้งชื่อไม่ครบ → บอกจำนวนเหมือนเดิม', () => {
+    assert.equal(courtCount({ courts: [{ id: 1, active: true, name: '5' }, { id: 2, active: true }] }).text, '2 คอร์ท');
+  });
+});
+
+describe('formatPromoted (บอกคนที่ได้ที่จากสำรอง)', () => {
+  it('ใคร วันเวลา สนาม และลิงก์', () => {
+    assert.equal(formatPromoted(['ผู้เล่น13'], SESSION, 'https://x/#/s/abc'), [
+      '🏸 ผู้เล่น13 ได้ที่แล้ว เลื่อนจากสำรอง',
+      '📍 สปอร์ตทาวน์ รามอินทรา 23',
+      '🗓️ อา. 6 ธ.ค. 17.00–19.00',
+      'ถ้ามาไม่ได้ กดยกเลิกในแอป:',
+      'https://x/#/s/abc'].join('\n'));
+  });
+  it('หลายคนพร้อมกัน', () => assert.match(formatPromoted(['ผู้เล่น13', 'ผู้เล่น14'], SESSION, 'U'), /^🏸 ผู้เล่น13, ผู้เล่น14 ได้ที่แล้ว/));
 });

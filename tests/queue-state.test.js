@@ -163,6 +163,9 @@ describe('gameProblem (เริ่มเกม ทั้งมีเน็ต�
     assert.match(gameProblem({ ...base, session: undefined }), /รอบนี้ปิดแล้ว/);
     assert.match(gameProblem({ ...base, court: 2 }), /ปิดอยู่/);
     assert.match(gameProblem({ ...base, courtBusy: true }), /มีเกมอยู่แล้ว/);
+    const named = { ...session, courts: session.courts.map((c) => ({ ...c, name: `A${c.id}` })) };
+    assert.equal(gameProblem({ ...base, session: named, court: 2 }), 'คอร์ท A2 ปิดอยู่');
+    assert.equal(gameProblem({ ...base, session: named, courtBusy: true }), 'คอร์ท A1 มีเกมอยู่แล้ว');
   });
   it('ผู้เล่นไม่พร้อม', () => {
     assert.match(gameProblem({ ...base, players: [undefined, ...four.slice(1)] }), /ไม่พบ/);

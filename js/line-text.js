@@ -1,5 +1,6 @@
 // ข้อความประกาศ LINE + parse รายชื่อที่วางจาก LINE (pure — ทดสอบใน Node ได้)
 import { splitRoster } from './roster.js';
+import { courtName, courtNames } from './courts.js';
 
 export const NOTE_MAX = 30;
 
@@ -24,14 +25,24 @@ export function thaiDateYear(ymd) {
 /** '17:00' → '17.00' */
 export const formatTime = (hhmm) => String(hhmm).replace(':', '.');
 
+/** ตั้งชื่อครบทุกคอร์ท → { all: 'คอร์ท 5, 6', open: 'เปิดแค่ 5' | 'ปิดอยู่' | null }; ไม่ครบ = null */
+function namedCourts(session) {
+  const names = courtNames(session);
+  if (!names.length || !names.every(Boolean)) return null;
+  const open = session.courts.filter((c) => c.active).map((c) => courtName(session, c.id)).sort((a, b) => names.indexOf(a) - names.indexOf(b));
+  return { all: 'คอร์ท ' + names.join(', '), open: open.length === names.length ? null : open.length ? `เปิดแค่ ${open.join(', ')}` : 'ปิดอยู่' };
+}
+
 /**
- * จำนวนคอร์ทของรอบ: แสดงจำนวนทั้งหมดเสมอ (Week 4) + บอกที่เปิดอยู่ถ้าไม่ครบ
- * → { total, active, text: '2 คอร์ท' | '2 คอร์ท (เปิด 1)' }
+ * คอร์ทของรอบ: ชื่อคอร์ทเมื่อตั้งครบ ไม่งั้นบอกจำนวนทั้งหมด (Week 4) + ที่เปิดอยู่ถ้าไม่ครบ
+ * → { total, active, text: 'คอร์ท 5, 6' | '2 คอร์ท' | '2 คอร์ท (เปิด 1)' }
  */
 export function courtCount(session) {
   const courts = session?.courts || [];
   const total = courts.length;
   const active = courts.filter((c) => c.active).length;
+  const named = namedCourts(session);
+  if (named) return { total, active, text: named.open ? `${named.all} (${named.open})` : named.all };
   return { total, active, text: active === total ? `${total} คอร์ท` : `${total} คอร์ท (เปิด ${active})` };
 }
 
@@ -45,7 +56,9 @@ const nameWithNote = (e) => (e.note ? `${e.name} (${e.note})` : e.name);
  */
 export function formatAnnouncement(session, entries, url) {
   const { total, active } = courtCount(session);
-  const courts = active === total ? `${total} คอร์ท` : `${total} คอร์ท, เปิด ${active}`;
+  const named = namedCourts(session);
+  const courts = named ? [named.all, named.open].filter(Boolean).join(' ')
+    : active === total ? `${total} คอร์ท` : `${total} คอร์ท, เปิด ${active}`;
   const { confirmed, waitlist, free, full } = splitRoster(entries, session.capacity);
   const lines = [
     '🏸 ตีแบดกันครับ',
@@ -60,6 +73,15 @@ export function formatAnnouncement(session, entries, url) {
   }
   return lines.join('\n');
 }
+
+/** ข้อความบอกคนที่เลื่อนจากสำรองขึ้นมาได้ที่ */
+export const formatPromoted = (names, session, url) => [
+  `🏸 ${names.join(', ')} ได้ที่แล้ว เลื่อนจากสำรอง`,
+  `📍 ${session.venue}`,
+  `🗓️ ${formatThaiDate(session.date)} ${formatTime(session.startTime)}–${formatTime(session.endTime)}`,
+  'ถ้ามาไม่ได้ กดยกเลิกในแอป:',
+  url,
+].join('\n');
 
 // ---------- parse รายชื่อจาก LINE ----------
 

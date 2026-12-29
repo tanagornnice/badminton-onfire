@@ -8,6 +8,7 @@
 //   ของคนที่ "มาแล้ว" หรือ "พัก" (ไม่นับ "กลับแล้ว") — ไม่มีใครเลย = 0
 import { toMillis } from './roster.js';
 import { byThaiName } from './names.js';
+import { courtLabel } from './courts.js';
 
 const ON_SITE = new Set(['arrived', 'resting']);
 
@@ -109,8 +110,8 @@ export function addableMembers(members, entries) {
  */
 export function gameProblem({ session, court, courtBusy, players }) {
   if (!session || session.status !== 'open') return 'รอบนี้ปิดแล้ว';
-  if (!(session.courts || []).find((x) => x.id === court)?.active) return `คอร์ท ${court} ปิดอยู่`;
-  if (courtBusy) return `คอร์ท ${court} มีเกมอยู่แล้ว`;
+  if (!(session.courts || []).find((x) => x.id === court)?.active) return `${courtLabel(session, court)} ปิดอยู่`;
+  if (courtBusy) return `${courtLabel(session, court)} มีเกมอยู่แล้ว`;
   for (const e of players) {
     if (!e) return 'ไม่พบผู้เล่นบางคน';
     if (e.status !== 'arrived') return `${e.name} ไม่ได้อยู่ในคิว (${e.status})`;

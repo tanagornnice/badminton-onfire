@@ -29,6 +29,7 @@ export function announcementText(session, entries) {
  * ปุ่ม "ส่งเข้า LINE" — ในแอป LINE เลือกแชทส่งได้เลย, นอกนั้นเปิดหน้าแชร์ของ LINE
  * @param {() => string|null} getText ข้อความล่าสุดตอนกด (null = ไม่ทำอะไร)
  * @param {string} label ข้อความบนปุ่ม
+ * @param {() => void} [onSent] หลังส่งหรือเปิดหน้าแชร์แล้ว (กดยกเลิกตอนเลือกแชท = ไม่เรียก)
  */
 // กำลังส่งอยู่ (ระดับโมดูล) — หน้าวาดปุ่มใหม่ทุก snapshot ถ้าเก็บไว้ที่ปุ่ม การกันกดซ้ำจะหายไป
 let sharing = false;
@@ -41,7 +42,7 @@ function setSharing(v) {
   }
 }
 
-export function shareLineButton(getText, props = {}, label = 'ส่งเข้า LINE') {
+export function shareLineButton(getText, props = {}, label = 'ส่งเข้า LINE', onSent = null) {
   const btn = h('button', {
     class: 'btn small secondary',
     type: 'button',
@@ -55,6 +56,7 @@ export function shareLineButton(getText, props = {}, label = 'ส่งเข้
         const r = await shareToLine(text);
         if (r === 'sent') toast('ส่งเข้า LINE แล้ว');
         else if (r === 'fallback') toast('เปิดหน้าเลือกแชทไม่ได้ — ใช้หน้าแชร์ของ LINE แทน', 'error');
+        if (r !== 'cancelled') onSent?.();
       } finally {
         setSharing(false);
       }

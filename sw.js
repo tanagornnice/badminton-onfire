@@ -5,8 +5,8 @@
 // แก้ไฟล์แอปแล้วต้องรัน npm run stamp ให้ BUILD เปลี่ยน ไม่งั้นผู้ใช้ไม่ได้ของใหม่ (tests/sw.test.js เช็คให้)
 // localhost (ตอนพัฒนา) + ไฟล์ที่ไม่มีในสำเนา → network-first ตามเดิม
 // เพิ่มไฟล์ใหม่ในแอป → ต้องเพิ่มใน SHELL ด้วย (tests/sw.test.js เช็คให้)
-const BUILD = 'c2c8befa393c';
-const CACHE = `badminton-shell-v72-${BUILD}`;
+const BUILD = '248431ff007e';
+const CACHE = `badminton-shell-v73-${BUILD}`;
 // ภาพประกอบเก็บแยก: โหลดเฉพาะที่เปิดดู และไม่โหลดซ้ำเมื่อปล่อยเวอร์ชันใหม่ (เลขชุดต้องตรงกับ ART ใน js/art.js)
 const ART_SET = 2;
 const ART_CACHE = `tobgan-art-${ART_SET}`;
@@ -75,6 +75,8 @@ const SHELL = [
   'js/games.js',
   'js/import-plan.js',
   'js/line-text.js',
+  'js/courts.js',
+  'js/waited.js',
   'js/me.js',
   'js/onsite.js',
   'js/pairing.js',
@@ -149,6 +151,7 @@ const SHELL = [
   'js/validate.js',
   'js/vendor/qrcode-generator-2.0.4.js',
   'js/views/admin-close.js',
+  'js/views/admin-courts.js',
   'js/views/admin-import.js',
   'js/views/admin-members.js',
   'js/views/admin-queue.js',
@@ -165,6 +168,7 @@ const SHELL = [
   'js/views/mebar.js',
   'js/views/page.js',
   'js/views/roster.js',
+  'js/views/promoted.js',
   'js/views/end-pic.js',
   'js/views/score.js',
   'js/views/session.js',

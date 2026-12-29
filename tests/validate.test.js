@@ -23,6 +23,11 @@ describe('validateSession', () => {
     assert.ok(validateSession({ ...ok, courts: '3' }));
     assert.ok(validateSession({ ...ok, capacity: '2' }));
   });
+  it('ชื่อคอร์ทไม่บังคับ แต่ถ้าใส่ต้องถูกกติกา; เปิดคอร์ทเดียวไม่สนช่องที่สอง', () => {
+    assert.equal(validateSession({ ...ok, courtNames: ['5', ''] }), null);
+    assert.match(validateSession({ ...ok, courtNames: ['5', '5'] }), /ซ้ำกัน/);
+    assert.equal(validateSession({ ...ok, courts: '1', courtNames: ['5', '5'] }), null);
+  });
 });
 
 describe('validateGuestName / validateNote', () => {

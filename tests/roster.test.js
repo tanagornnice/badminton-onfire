@@ -1,7 +1,7 @@
 // Unit tests: js/roster.js (เวลาเกม/เวลารอ) — รันผ่าน: npm run test:unit
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatElapsed, isStaleGame, rosterLead } from '../js/roster.js';
+import { formatElapsed, isStaleGame, rosterLead, promoted } from '../js/roster.js';
 
 const MIN = 60000;
 
@@ -51,5 +51,32 @@ describe('rosterLead (ตัวเลขใหญ่บนหน้าลงช�
   });
   it('คนที่ยกเลิกไม่นับ', () => {
     assert.equal(rosterLead(open, [...signed(3), { id: 'x', status: 'cancelled', signedAt: 9 }]).big, '3/16');
+  });
+});
+
+describe('promoted: ใครเลื่อนจากสำรองขึ้นมาได้ที่', () => {
+  const E = (n, status = 'signed') => ({ id: `p${n}`, name: `ผู้เล่น${n}`, status, signedAt: n });
+  const list = [1, 2, 3, 4, 5].map((n) => E(n));       // จุ 3 คน: 4 กับ 5 เป็นสำรอง
+  const before = { entries: list, capacity: 3 };
+  const cancel = (n, from = list) => from.map((e) => (e.id === `p${n}` ? { ...e, status: 'cancelled' } : e));
+  const ids = (...args) => promoted(...args).map((e) => e.id);
+  it('คนในรายชื่อยกเลิก → สำรองคนแรก', () => assert.deepEqual(ids(before, { entries: cancel(2), capacity: 3 }), ['p4']));
+  it('ลบแขกออก = เหมือนยกเลิก', () => assert.deepEqual(ids(before, { entries: list.slice(1), capacity: 3 }), ['p4']));
+  it('คนยกเลิกเป็นสำรองเอง / ไม่มีสำรอง → ไม่มีใคร', () => {
+    assert.deepEqual(ids(before, { entries: cancel(4), capacity: 3 }), []);
+    assert.deepEqual(ids({ entries: list.slice(0, 3), capacity: 3 }, { entries: cancel(1, list.slice(0, 3)), capacity: 3 }), []);
+  });
+  it('เพิ่มจำนวนคน → ขึ้นหลายคน, ลดจำนวน → ไม่มีใคร', () => {
+    assert.deepEqual(ids(before, { entries: list, capacity: 12 }), ['p4', 'p5']);
+    assert.deepEqual(ids(before, { entries: list, capacity: 2 }), []);
+  });
+  it('คนที่ได้ที่แต่อยู่ในสนามแล้ว ไม่ต้องบอก', () => {
+    const here = list.map((e) => (e.id === 'p4' ? { ...e, status: 'arrived' } : e));
+    assert.deepEqual(ids({ entries: here, capacity: 3 }, { entries: cancel(1, here), capacity: 3 }), []);
+  });
+  it('ยกเลิกไปเองระหว่างที่บันทึก → ไม่บอกคนนั้น; คนที่ขึ้นเพราะคนอื่น ไม่นับเป็นของครั้งนี้', () => {
+    const after = { entries: cancel(1), capacity: 3 };
+    assert.deepEqual(ids(before, after, { entries: cancel(4, cancel(1)), capacity: 3 }), []);
+    assert.deepEqual(ids(before, after, { entries: cancel(2, cancel(1)), capacity: 3 }), ['p4']);
   });
 });
