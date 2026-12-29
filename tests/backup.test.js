@@ -92,6 +92,12 @@ describe('นำกลับ', () => {
     assert.deepEqual(p.sameNames, ['ก']);
     assert.deepEqual(planRestore(data(), { ...now, sessions: [{ id: 'z', groupId: 'new' }] }).settings, {});
   });
+  it('คนที่ลบข้อมูลไปแล้ว ไม่กลับมาเป็นชื่อเดิมจากไฟล์เก่า', () => {
+    const file = { ...data(), rounds: [{ id: 's1', date: '2026-12-08', groupId: 'old', games: [], entries: [{ id: 'm1', name: 'ก', note: 'มาสาย', paid: true }, { id: 'm2', name: 'ข', note: 'ข' }] }] };
+    const p = planRestore(file, { group: { id: 'old' }, sessions: [], members: [{ id: 'm1', name: 'อดีตสมาชิก1', removed: true, active: false, groupId: 'old' }] });
+    assert.deepEqual(ids(p.members), ['m2']);
+    assert.deepEqual(p.rounds[0].entries, [{ id: 'm1', name: 'อดีตสมาชิก1', note: '', paid: true }, { id: 'm2', name: 'ข', note: 'ข' }]);
+  });
   it('id แปลก = ไม่รับ', () => {
     const now = { group: { id: 'old' }, members: [], sessions: [] };
     for (const id of ['', 'a/b', 5, undefined]) assert.throws(() => planRestore({ ...data(), members: [{ id }] }, now), /ถูกแก้/);

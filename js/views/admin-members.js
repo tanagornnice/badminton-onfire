@@ -1,4 +1,4 @@
-// admin: จัดการสมาชิก (เพิ่ม / แก้ชื่อ / ระดับ / ปิดใช้งาน) และผู้ดูแล (co-admin)
+// admin: จัดการสมาชิก (เพิ่ม / แก้ชื่อ / ระดับ / ปิดใช้งาน / ลบข้อมูล) และผู้ดูแล (co-admin)
 // หลายก๊วน: สมาชิกแยกต่อก๊วน (#/admin/g/:gid/members), co-admin กำหนดก๊วนที่ดูแลได้ (admins/{uid}.groups)
 // LIFF (phase 2 ข้อ 1): ดูว่าใครผูกชื่อกับ LINE แล้ว + ยกเลิกการผูก (ผูกผิดคน / เปลี่ยนบัญชี LINE)
 import { errorText } from '../error-text.js';
@@ -18,7 +18,8 @@ import { LEVELS, NAME_MAX, validateMemberName, validateUid } from '../validate.j
 import { askConfirm, askText } from '../dialogs.js';
 import { clearProfile, saveFigure } from '../profile-data.js';
 import { FIGURES, hasFigure } from '../figure.js';
-
+import { blockedText, isRemoved, removeBody } from '../member-remove.js';
+import { checkRemove, removeMember } from '../member-remove-data.js';
 
 function levelSelect(value, props = {}) {
   return h('select', props,
@@ -49,6 +50,8 @@ function membersPage(outlet, gid, group) {
   const opened = new Set();   // แถวที่กางอยู่ (รายชื่อวาดใหม่ทุกครั้งที่ข้อมูลเปลี่ยน)
   const listEl = h('ul', { class: 'list link-list' });
   const countEl = h('p', { class: 'band-sub' });
+  const goneEl = h('p', { class: 'muted small' });
+  let removing = null;   // กำลังลบข้อมูลของใคร
 
   const nameInput = h('input', { type: 'text', maxlength: NAME_MAX, placeholder: 'ชื่อ (ให้ตรงกับที่ใช้ใน LINE)' });
   const newLevel = levelSelect(2);
@@ -103,11 +106,28 @@ function membersPage(outlet, gid, group) {
     attempt(() => clearProfile(m.id), `ล้างโปรไฟล์ของ ${m.name} แล้ว`);
   }
 
+  async function removeData(m) {
+    if (removing) return;
+    removing = m.id; drawList();
+    let plan = null;
+    if (await attempt(async () => { plan = await checkRemove(m, members); })) {
+      const blocked = blockedText(plan);
+      if (blocked) toast(blocked, 'error');
+      else if (await askConfirm({ title: `ลบข้อมูลของ "${m.name}"?`, body: removeBody(plan), ok: 'ลบข้อมูล', danger: true })) {
+        await attempt(async () => toast(`ลบข้อมูลแล้ว ผลเกมเก่าอยู่ในชื่อ ${await removeMember(m, members)}`));
+      }
+    }
+    removing = null; drawList();
+  }
+
   function drawList() {
-    const sorted = [...members].sort((a, b) => (b.active - a.active) || byThaiName(a, b));
-    const active = members.filter((m) => m.active).length;
-    const bound = members.filter((m) => m.lineKey).length;
-    countEl.textContent = `ทั้งหมด ${members.length} คน · ใช้งาน ${active} คน`
+    const here = members.filter((m) => !isRemoved(m));
+    const gone = members.length - here.length;
+    const sorted = here.sort((a, b) => (b.active - a.active) || byThaiName(a, b));
+    const active = here.filter((m) => m.active).length;
+    const bound = here.filter((m) => m.lineKey).length;
+    goneEl.textContent = gone ? `อดีตสมาชิก ${gone} คน ลบข้อมูลแล้ว` : '';
+    countEl.textContent = `ทั้งหมด ${here.length} คน · ใช้งาน ${active} คน`
       + (bound ? ` · ผูก LINE แล้ว ${bound} คน` : '');
     render(listEl, sorted.length === 0
       ? h('li', { class: 'muted' }, 'ยังไม่มีสมาชิก')
@@ -152,6 +172,8 @@ function membersPage(outlet, gid, group) {
             m.profile
               ? h('button', { class: 'btn small danger', type: 'button', onclick: () => resetProfile(m) }, 'ล้างโปรไฟล์')
               : null,
+            h('button', { class: 'btn small danger', type: 'button', disabled: removing != null, onclick: () => removeData(m) },
+              removing === m.id ? 'รอสักครู่…' : 'ลบข้อมูลสมาชิก'),
           )))),
     );
   }
@@ -165,10 +187,12 @@ function membersPage(outlet, gid, group) {
         h('label', { class: 'field' }, h('span', {}, 'ระดับมือ'), newLevel),
         addBtn),
       h('h2', {}, 'รายชื่อสมาชิก'),
-      h('p', { class: 'muted small', style: 'margin:0' }, 'แตะชื่อเพื่อแก้ชื่อ ระดับมือ ตัวหญิง/ชายในสนาม หรือปิดใช้งาน'),
+      h('p', { class: 'muted small', style: 'margin:0' }, 'แตะชื่อเพื่อแก้ชื่อ ระดับมือ ตัวหญิง/ชายในสนาม ปิดใช้งาน หรือลบข้อมูล'),
       listEl,
+      goneEl,
+      h('p', { class: 'muted small' }, 'ปิดใช้งาน = ลงชื่อเองไม่ได้ แต่ข้อมูลเดิมยังอยู่'),
       h('p', { class: 'muted small' },
-        'ปิดใช้งาน = ลงชื่อเองไม่ได้ แต่ข้อมูลเดิมยังอยู่ (ไม่มีปุ่มลบ เพื่อไม่ให้ประวัติรอบเก่าเสีย)'),
+        'ลบข้อมูลสมาชิก = ลบชื่อ รูป และการผูก LINE ถาวร ผลเกมเก่ายังอยู่ในชื่อ “อดีตสมาชิก” ใช้เมื่อเจ้าของชื่อขอลบ'),
       h('p', { class: 'muted small' },
         'LINE = สมาชิกผูกชื่อกับบัญชี LINE แล้ว (เลือกชื่ออื่นเองไม่ได้) · ผูกผิดคน → กด "ยกเลิกการผูก LINE" แล้วให้เจ้าของชื่อเลือกใหม่')),
   );

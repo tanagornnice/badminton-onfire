@@ -62,6 +62,7 @@ describe('tabState', () => {
     assert.equal(href(t, 'queue'), '#/s/abc/queue');
     assert.equal(active(tabState('/p/m01', 'abc', 'm01')), 'profile');
     assert.equal(active(tabState('/p/m02', 'abc', 'm01')), null);
+    for (const p of ['/help', '/help/report', '/privacy']) assert.equal(active(tabState(p, 'abc')), 'profile', p);
     assert.equal(active(tabState('/p/m02', 'abc', null)), null);
   });
   it('หน้าสถานะระบบ: ไม่มีแท็บ active', () => {

@@ -3,6 +3,7 @@
 // data = { createdAt, group, members: [...], rounds: [{ ...รอบ, entries: [...], games: [...] }] } (ทุก doc มี id)
 import { toMillis } from './roster.js';
 import { groupIdOf, inGroup } from './groups.js';
+import { forgetEntries } from './member-remove.js';
 
 export const BACKUP_VERSION = 1;
 const APP = 'tobgan-backup';
@@ -96,7 +97,8 @@ export function planRestore(data, { group, members, sessions }) {
   const has = new Set(members.map((m) => m.id));
   const done = new Set(sessions.filter((s) => !(s.restoring && mine(s))).map((s) => s.id));
   const newMembers = data.members.filter((m) => !has.has(m.id));
-  const rounds = data.rounds.filter((r) => !done.has(r.id)).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const rounds = data.rounds.filter((r) => !done.has(r.id)).sort((a, b) => String(a.date).localeCompare(String(b.date)))
+    .map((r) => ({ ...r, entries: forgetEntries(r.entries, members) }));
   const names = new Set(members.filter(mine).map((m) => m.name));
   const foreign = data.group?.id !== group.id;
   return {

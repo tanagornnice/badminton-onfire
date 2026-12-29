@@ -22,6 +22,7 @@ import { boardView } from './views/board.js';
 import { billView } from './views/bill.js';
 import { statsView, sessionStatsView } from './views/stats.js';
 import { profileView, myProfileView } from './views/profile.js';
+import { helpView, reportView, privacyView } from './views/help.js';
 import { pairIdFrom, pairDevFrom } from './pair-request.js';
 import { resumePairing } from './pair.js';
 import { pairView } from './views/pair.js';
@@ -30,6 +31,7 @@ import { adminView, loadAdmin } from './views/lazy-admin.js';
 import { pageBand } from './views/page.js';
 import { takeInvite, followCode } from './invite-data.js';
 import { watchUpdate } from './update.js';
+import { visited } from './report.js';
 
 takeInvite();   // ก่อนเข้าสู่ระบบ LINE (หน้าเว็บจะถูกเปลี่ยน)
 
@@ -143,6 +145,9 @@ route('/s/:sid/bill', billView);
 route('/s/:sid/stats', sessionStatsView);
 route('/p/:mid', profileView);
 route('/me', myProfileView);
+route('/help', helpView);
+route('/help/report', reportView);
+route('/privacy', privacyView);
 // ลิงก์เดิมก่อนมีหลายก๊วน → พาไปก๊วนปัจจุบัน (ก๊วนแรก ถ้ายังไม่เคยเลือก)
 const redirect = (to) => () => { location.replace(`#${to(getState().groupId)}`); };
 route('/stats', redirect((g) => `/g/${g}/stats`));
@@ -181,7 +186,8 @@ window.addEventListener('app-error', () => {
   told = currentPath();
   toast('มีบางอย่างผิดพลาด ถ้าหน้านี้ค้าง ให้โหลดใหม่', 'error', { label: 'โหลดใหม่', onclick: () => location.reload() });
 });
-window.addEventListener('hashchange', () => { told = null; });
+window.addEventListener('hashchange', () => { told = null; visited(currentPath()); });
+visited(currentPath());
 
 startFolds();
 trackBars(tabbar, document.getElementById('app'), document.querySelector('.topbar'));

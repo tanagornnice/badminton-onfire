@@ -8,14 +8,14 @@
   var SDK = 'https://www.gstatic.com/firebasejs/';
 
   // js/app.js ตั้ง started = true เมื่อหน้าแรกวาดแล้ว
-  var api = window.appErrors = { started: false, list: list, note: note, report: report };
+  var api = window.appErrors = { started: false, list: list, note: note, info: info, report: report };
 
   function list() {
     try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; }
   }
-  /** ตัดส่วนท้ายของที่อยู่ออก (อาจมีรหัสเชิญหรือรหัสรอบ) */
+  /** ตัดส่วนท้ายของที่อยู่ออก (อาจมีรหัสเชิญ รหัสรอบ รหัสสมาชิก หรือรหัสเครื่อง) */
   function clean(text) {
-    return String(text).replace(/(https?:\/\/[^\s?#]+)[?#]\S*/g, '$1').slice(0, 200);
+    return String(text).replace(/(https?:\/\/[^\s?#]+)[?#]\S*/g, '$1').replace(/(\/documents\/\w+)\/\S+/g, '$1/…').slice(0, 200);
   }
   function note(text) {
     var all = list().concat({ at: Date.now(), text: clean(text) }).slice(-KEEP);
@@ -33,10 +33,11 @@
     var home = navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
     return kind + ' · ' + (/\bLine\//i.test(ua) ? 'เปิดใน LINE' : home ? 'เปิดจากหน้าโฮม' : 'เปิดในเบราว์เซอร์');
   }
+  function info() { return 'เวอร์ชัน ' + version() + ' · ' + device(); }
   /** ข้อความแจ้งปัญหา — ห้ามมีชื่อ รหัสเครื่อง หรือลิงก์ */
   function report() {
     var last = api.list().slice(-1)[0];
-    return ['แจ้งปัญหาแอป ตบกัน', '(พิมพ์อาการที่เจอตรงนี้)', '', 'เวอร์ชัน ' + version() + ' · ' + device(),
+    return ['แจ้งปัญหาแอป ตบกัน', '(พิมพ์อาการที่เจอตรงนี้)', '', info(),
       last ? 'ข้อผิดพลาดล่าสุด: ' + last.text : ''].join('\n').trim();
   }
 

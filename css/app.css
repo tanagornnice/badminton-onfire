@@ -315,6 +315,16 @@ button.link-row { width: 100%; border: 0; background: none; font: inherit; text-
 .fold-body { padding: 4px 0 18px; }
 .fold-body .card { border: 0; border-radius: 0; padding: 0; margin: 0; }
 .profile-form textarea { min-height: 76px; }
+/* ข้อความยาวและรายการหัวข้อย่อย (js/views/help.js) */
+.plain { margin: 0; padding-left: 1.3em; list-style: disc; }
+.plain li { padding: 4px 0; }
+.plain li::marker { color: var(--court); }
+.fold-body .plain { padding-left: calc(1.4em + 12px + 1.1em); }
+.talk h2 + p { margin-top: 0; }
+.talk p + h2, .talk .plain + h2 { margin-top: 26px; }
+.talk .btn + p { margin: 8px 0 0; }
+.sent-title { margin: 0 0 6px; font-weight: 700; }
+.sent-text { margin: 0; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--court-soft); white-space: pre-line; font-size: 0.95rem; overflow-wrap: anywhere; }
 .btn[hidden] { display: none; }
 .profile-preview { text-align: center; }
 .profile-actions { justify-content: center; }

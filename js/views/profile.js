@@ -25,6 +25,7 @@ import { linkRow } from './page.js';
 import { hero } from './hero.js';
 import { appVersion } from '../update.js';
 import { FIGURES, figureOf, hasFigure, meArt } from '../figure.js';
+import { isRemoved } from '../member-remove.js';
 import { icon } from '../icons.js';
 
 const todayBangkok = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
@@ -44,6 +45,10 @@ const SAVE_WAIT_MS = 8000;   // เน็ตหลุด: Firestore รอจน
 
 const changeGroup = () => ((getState().groups?.length ?? 0) > 1 ? linkRow('users', 'เปลี่ยนก๊วน', '#/groups') : null);
 
+const aboutRows = () => [
+  linkRow('list', 'วิธีใช้และแจ้งปัญหา', '#/help'),
+  linkRow('lock', 'ข้อมูลของคุณในแอปนี้', '#/privacy', 'แอปเก็บอะไร และขอลบได้อย่างไร')];
+
 /** ยังไม่รู้ว่าฉันคือใครในก๊วนนี้ → พาไปเลือกชื่อ */
 const unknownMe = (account) => [
   h('div', { class: 'band' },
@@ -52,7 +57,7 @@ const unknownMe = (account) => [
   h('div', { class: 'sheet' },
     h('p', { style: 'margin-top:0' }, 'เปิดรอบแล้วเลือกชื่อที่หน้าลงชื่อก่อน'),
     h('a', { class: 'btn block', href: '#/' }, 'ไปหน้าลงชื่อ'),
-    h('ul', { class: 'list link-list' }, changeGroup()),
+    h('ul', { class: 'list link-list' }, changeGroup(), aboutRows()),
     account)];
 
 /** เข้า/ออกระบบแอดมิน (Google) — ปิดหน้าต่าง Google เอง ไม่ต้องแจ้ง */
@@ -142,7 +147,7 @@ export function profileView(outlet, { mid, mine = false, account = null }) {
   function draw() {
     if (editing || gone) return;
     if (member === undefined) return render(el, h('p', { class: 'muted center' }, 'กำลังโหลด…'));
-    if (member === null && mine) return render(el, unknownMe(account));
+    if (mine && (member === null || isRemoved(member))) return render(el, unknownMe(account));
     if (member === null) return render(el, back(), h('div', { class: 'card center' }, h('p', {}, 'ไม่พบสมาชิกคนนี้')));
     const p = member.profile;
     const gid = groupIdOf(member);
@@ -168,7 +173,8 @@ export function profileView(outlet, { mid, mine = false, account = null }) {
         badgesEl,
         h('ul', { class: 'list link-list' },
           linkRow('chart', 'อันดับทั้งก๊วน', `#/g/${encodeURIComponent(gid)}/stats`),
-          own ? changeGroup() : null),
+          own ? changeGroup() : null,
+          mine ? aboutRows() : null),
         account));
   }
 

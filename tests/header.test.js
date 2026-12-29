@@ -1,7 +1,7 @@
 // Unit test: js/header.js — บรรทัดย่อยบนหัวจอ + ปลายทางปุ่มจัดการ
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { roundLine, manageHref, pageTitle } from '../js/header.js';
+import { roundLine, manageHref, pageName, pageTitle } from '../js/header.js';
 
 const S = { id: 'a b', date: '2026-12-20', startTime: '17:00', endTime: '19:00' };
 
@@ -38,5 +38,6 @@ describe('pageTitle', () => {
     assert.equal(pageTitle('/admin/s/a/queue', 'ก๊วน ก'), 'จัดคิว · ก๊วน ก · ตบกัน');
     assert.equal(pageTitle('/g/main/stats/all', 'ตบกัน'), 'สถิติ · ตบกัน');
     assert.equal(pageTitle('/', 'ตบกัน'), 'ตบกัน');
+    assert.deepEqual(['/help', '/help/report', '/privacy', '/me', '/'].map(pageName), ['วิธีใช้', 'แจ้งปัญหา', 'ข้อมูลของคุณ', 'โปรไฟล์', null]);
   });
 });

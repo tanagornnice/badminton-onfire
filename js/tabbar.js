@@ -31,7 +31,7 @@ export function tabState(path, lastSid = null, myId = null, rounds = null) {
     ? ({ '': 'signup', queue: 'queue', stats: 'stats', bill: 'pay' })[sub] ?? null
     : path === '/' || (g && !g[2]) ? 'signup'
     : path === '/stats' || path.startsWith('/stats/') || (g && g[2]?.startsWith('/stats')) ? 'stats'
-    : path === '/me' || (myId && path === `/p/${encodeURIComponent(myId)}`) ? 'profile'
+    : /^\/(me|help|help\/report|privacy)$/.test(path) || (myId && path === `/p/${encodeURIComponent(myId)}`) ? 'profile'
     : null;
   const at = (id, page = '') => `#/s/${encodeURIComponent(id)}${page}`;
   const home = gid ? `#/g/${encodeURIComponent(gid)}` : '#/';

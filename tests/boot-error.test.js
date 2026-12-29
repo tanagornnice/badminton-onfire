@@ -139,6 +139,16 @@ describe('จำ error และข้อความแจ้งปัญหา
     assert.match(text, /js\/x\.js now/);
     assert.doesNotMatch(text, /SECRETCODE|S1/);
   });
+  it('ที่อยู่ในฐานข้อมูล (มีรหัสสมาชิกหรือรหัสเครื่อง) ไม่ติดไปด้วย', () => {
+    const p = open();
+    p.error('No document to update: projects/x/databases/(default)/documents/joins/main_UIDSECRET1 (ลองใหม่)');
+    assert.equal(p.win.appErrors.list()[0].text, 'No document to update: projects/x/databases/(default)/documents/joins/… (ลองใหม่)');
+  });
+  it('info() = เวอร์ชันและเครื่อง ใช้ในหน้าแจ้งปัญหาของแอป', () => {
+    const p = open();
+    assert.equal(p.win.appErrors.info(), 'เวอร์ชัน 71 · iPhone · เปิดใน LINE');
+    assert.ok(p.win.appErrors.report().includes(p.win.appErrors.info()));
+  });
   it('ลิงก์แจ้งปัญหาเปิดหน้าแชร์ของ LINE พร้อมข้อความ', () => {
     const p = open();
     p.error('boom');

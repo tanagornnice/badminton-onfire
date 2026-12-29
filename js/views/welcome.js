@@ -20,5 +20,6 @@ export function welcomeView({ session, onLogin }) {
       open ? 'เข้าสู่ระบบ LINE เพื่อลงชื่อ' : 'เข้าสู่ระบบ LINE'),
     open ? h('p', { class: 'muted small', style: 'margin-bottom:0' },
       'ไม่เจอชื่อตัวเอง? แจ้งแอดมินในกลุ่ม LINE ของก๊วน') : null,
+    h('a', { class: 'tap-link small', style: 'margin-left:-12px', href: '#/privacy' }, 'แอปเก็บข้อมูลอะไรบ้าง'),
   );
 }
