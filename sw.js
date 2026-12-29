@@ -5,10 +5,10 @@
 // แก้ไฟล์แอปแล้วต้องรัน npm run stamp ให้ BUILD เปลี่ยน ไม่งั้นผู้ใช้ไม่ได้ของใหม่ (tests/sw.test.js เช็คให้)
 // localhost (ตอนพัฒนา) + ไฟล์ที่ไม่มีในสำเนา → network-first ตามเดิม
 // เพิ่มไฟล์ใหม่ในแอป → ต้องเพิ่มใน SHELL ด้วย (tests/sw.test.js เช็คให้)
-const BUILD = '17a8e70137cd';
-const CACHE = `badminton-shell-v66-${BUILD}`;
+const BUILD = 'f74bdf6f984f';
+const CACHE = `badminton-shell-v67-${BUILD}`;
 // ภาพประกอบเก็บแยก: โหลดเฉพาะที่เปิดดู และไม่โหลดซ้ำเมื่อปล่อยเวอร์ชันใหม่ (เลขชุดต้องตรงกับ ART ใน js/art.js)
-const ART_SET = 1;
+const ART_SET = 2;
 const ART_CACHE = `tobgan-art-${ART_SET}`;
 const DEV = ['localhost', '127.0.0.1'].includes(self.location.hostname);
 const SDK = 'https://www.gstatic.com/firebasejs/13.4.0/';

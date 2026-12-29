@@ -19,43 +19,43 @@ const sw = readFileSync(ROOT + 'sw.js', 'utf8');
 const PRINTS = {
   'bench.webp': '0ebbf65485a2',
   'bird.webp': '121b9dfebce6',
-  'far-f-s.webp': 'f25ea3feec12',
-  'far-m-s.webp': '2c9dabc3509b',
+  'far-f-s.webp': '93bbdfd77d42',
+  'far-m-s.webp': '50014c723e5c',
   'hall.webp': '969bffcd849a',
   'low.webp': 'ce77b154ee01',
-  'me-f-o.webp': 'dd6f1fd88cc4',
-  'me-f-w.webp': '9a1cba87be6a',
-  'me-m-o.webp': 'f712eab8d17d',
-  'me-m-w.webp': '63a215ca0b90',
+  'me-f-o.webp': 'be5cc2f7b7c3',
+  'me-f-w.webp': 'aadb3e35448f',
+  'me-m-o.webp': '7bd6a88d9021',
+  'me-m-w.webp': '4aa9d4577564',
   'me.webp': 'fa7c0f54d543',
-  'n-f.webp': '4e9d83aea228',
-  'n-m.webp': '4832bb47acc6',
-  'near-f-s.webp': 'd61f0100fc28',
-  'near-m-s.webp': 'eb9fac594ff8',
+  'n-f.webp': '0141cf448092',
+  'n-m.webp': '25a3840763fc',
+  'near-f-s.webp': '024d5c605317',
+  'near-m-s.webp': 'c1f74b4bc38c',
   'net.webp': 'efe7bf58378b',
-  'o-f.webp': 'b356c5861e69',
-  'o-m.webp': '0e099427a602',
-  'pod-1-f-o.webp': '420431ee2037',
-  'pod-1-f-w.webp': 'e0820bcc363e',
-  'pod-1-m-o.webp': '2f48368cda98',
-  'pod-1-m-w.webp': '1576e421f1cf',
-  'pod-2-f-o.webp': 'd3822a56ac56',
-  'pod-2-f-w.webp': '8a8552f06680',
-  'pod-2-m-o.webp': '0805fa29de19',
-  'pod-2-m-w.webp': '0b137dcd058d',
-  'pod-3-f-n.webp': 'f1d846a1c99d',
-  'pod-3-f-o.webp': '4689f8fa939e',
-  'pod-3-m-n.webp': 'a9f055740712',
-  'pod-3-m-o.webp': '2c3e5b0a3e97',
+  'o-f.webp': 'dc090238349c',
+  'o-m.webp': 'cc23598dcc85',
+  'pod-1-f-o.webp': '671e6c144b6b',
+  'pod-1-f-w.webp': 'c5d320bb2846',
+  'pod-1-m-o.webp': '89231ecaaad1',
+  'pod-1-m-w.webp': 'eb465ead3be2',
+  'pod-2-f-o.webp': '65bf38d96b92',
+  'pod-2-f-w.webp': '0d97e3636a53',
+  'pod-2-m-o.webp': '6174cc82a794',
+  'pod-2-m-w.webp': '1ee1f0397b6d',
+  'pod-3-f-n.webp': '237a19e9efff',
+  'pod-3-f-o.webp': '63bd8590a2e0',
+  'pod-3-m-n.webp': 'c68354ff0322',
+  'pod-3-m-o.webp': 'c3ef76e0a2f4',
   'pod.webp': 'c8ec6be1d5ca',
   'thumb-free.webp': 'd068397c1601',
-  'thumb.webp': 'abbd99caf1a9',
-  'w-f.webp': 'c6e68db61698',
-  'w-m.webp': 'ecd2ab163cc1',
+  'thumb.webp': '8fd52f7ea0e5',
+  'w-f.webp': '997d79f03183',
+  'w-m.webp': 'ba969e139fd9',
 };
 
 describe('ไฟล์ภาพ', () => {
-  it('ที่อยู่ของภาพ', () => assert.equal(artUrl('bench'), 'img/court/1/bench.webp'));
+  it('ที่อยู่ของภาพ', () => assert.equal(artUrl('bench'), 'img/court/2/bench.webp'));
   it('ภาพในโฟลเดอร์ตรงกับลายนิ้วมือที่จดไว้', () => {
     const now = Object.fromEntries(readdirSync(ROOT + ART).map((f) => [f, createHash('sha256').update(readFileSync(ROOT + ART + f)).digest('hex').slice(0, 12)]));
     assert.deepEqual(now, PRINTS);
@@ -99,7 +99,7 @@ describe('โหลดภาพ', () => {
     const a = make(() => true);
     await Promise.all([a.load(['bench']), a.load(['bench'])]);
     await a.load(['bench']);
-    assert.deepEqual(a.asked, ['img/court/1/bench.webp']);
+    assert.deepEqual(a.asked, ['img/court/2/bench.webp']);
   });
   it('พลาดบางภาพ = false แล้วเรียกใหม่ได้', async () => {
     let online = false;

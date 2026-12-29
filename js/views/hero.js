@@ -16,8 +16,8 @@ const SCENES = {
   },
   me: { bg: [0, 0, 1800, 840], fit: 'xMaxYMin slice', views: { any: [0, 0, 1800, 840] } },
 };
-const BOXES = { me: [1241, 190, 396, 650], 'pod-1': [784, 606, 1033, 855], 'pod-2': [676, 820, 635, 489], 'pod-3': [1286, 820, 643, 492] };
-const BADGE_X = { 1: 1300, 2: 1090, 3: 1505 };
+const BOXES = { me: [1225, 74, 359, 766], 'pod-1': [1137, 565, 348, 676], 'pod-2': [957, 799, 331, 406], 'pod-3': [1332, 799, 324, 410] };
+const BADGE_X = { 1: 1300, 2: 1118, 3: 1484 };
 const BADGE_Y = 1161;
 
 function svg(tag, props, ...children) {

@@ -1,7 +1,7 @@
 // ภาพประกอบ (img/court/<ชุด>/) — เป็นของเสริม: ยังไม่มาหรือโหลดไม่ได้ หน้าต้องใช้ได้ครบเหมือนเดิม
 // เครื่องผู้ใช้เก็บภาพไว้ถาวร (sw.js) → เปลี่ยนภาพต้องขึ้นเลขชุดใหม่ทั้งที่นี่และ ART_SET ใน sw.js
 
-export const ART = 'img/court/1/';
+export const ART = 'img/court/2/';
 export const artUrl = (name) => `${ART}${name}.webp`;
 
 /** @param {(url: string) => Promise<unknown>} fetchImage โหลดและถอดรหัสภาพ พลาด = reject */
