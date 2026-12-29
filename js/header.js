@@ -1,6 +1,7 @@
 // หัวจอ: บรรทัดย่อยใต้ชื่อก๊วน + ปลายทางปุ่ม "จัดการ"
 // รอบที่เปิดดูล่าสุดมาจาก watchSession (js/data.js) → ทุกหน้าของรอบได้บรรทัดวันเวลาเองโดยไม่ต้องสั่ง
 import { formatThaiDate, formatTime } from './line-text.js';
+import { decodePart } from './path.js';
 
 let round = null;        // { id, date, startTime, endTime, groupId? }
 let onChange = () => {};
@@ -16,7 +17,7 @@ export function rememberRound(session) {
 /** รหัสรอบจาก path ของหน้ารอบ (สมาชิกหรือ admin) */
 const sidOf = (path) => {
   const m = path.match(/^\/(?:admin\/)?s\/([^/]+)/);
-  return m ? decodeURIComponent(m[1]) : null;
+  return m ? decodePart(m[1]) : null;
 };
 
 /** หน้าของรอบ → "อา. 20 ธ.ค. 17.00–19.00" / หน้าอื่น หรือข้อมูลรอบยังไม่มา → '' */

@@ -23,6 +23,7 @@ import { partnerLines } from './stats.js';
 import { badgesView } from './badges.js';
 import { linkRow } from './page.js';
 import { hero } from './hero.js';
+import { appVersion } from '../update.js';
 import { FIGURES, figureOf, hasFigure, meArt } from '../figure.js';
 import { icon } from '../icons.js';
 
@@ -69,7 +70,7 @@ const adminAccount = (s) => (!s.user ? null : h('p', { class: 'center admin-acco
   s.user.isAnonymous
     ? h('button', { class: 'btn small secondary', type: 'button', onclick: () => adminAuth(signInAdmin) }, 'เข้าสู่ระบบสำหรับแอดมิน')
     : h('button', { class: 'btn small secondary', type: 'button', onclick: () => adminAuth(signOutAdmin) }, 'ออกจากระบบแอดมิน'),
-  h('br'), h('a', { class: 'tap-link muted small', href: '#/status' }, 'สถานะระบบ')));
+  h('br'), h('a', { class: 'tap-link muted small', href: '#/status' }, `เวอร์ชัน ${appVersion()} · สถานะระบบ`)));
 
 export function myProfileView(outlet) {
   const mid = getMyMemberId(getState().groupId);

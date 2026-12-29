@@ -5,6 +5,7 @@
 // - ยังไม่รู้รอบ → แท็บที่ต้องใช้รอบพาไปหน้าแรก (หน้าแรกพาเข้ารอบที่เปิดอยู่เอง)
 // - หลายก๊วน: หน้าก๊วน #/g/:gid… ไม่ผูกกับรอบล่าสุด (อาจเป็นรอบของก๊วนอื่น) → ลิงก์ไปหน้าก๊วนนั้นแทน
 import { MAIN } from './groups.js';
+import { decodePart } from './path.js';
 
 const LAST_SID_KEY = 'badminton.lastSid';
 /** จำแยกต่อก๊วน (ก๊วนแรกใช้ key เดิม) */
@@ -23,8 +24,8 @@ export function tabState(path, lastSid = null, myId = null, rounds = null) {
   if (path === '/admin' || path.startsWith('/admin/') || /^\/s\/[^/]+\/board$/.test(path)) return { visible: false, sid: null, items: [] };
   const m = path.match(/^\/s\/([^/]+)(?:\/([^/]+))?\/?$/);
   const g = path.match(/^\/g\/([^/]+)(\/.*)?$/);
-  const gid = g ? decodeURIComponent(g[1]) : null;
-  const sid = m ? decodeURIComponent(m[1]) : g ? null : lastSid || null;
+  const gid = g ? decodePart(g[1]) : null;
+  const sid = m ? decodePart(m[1]) : g ? null : lastSid || null;
   const sub = m ? (m[2] || '') : null;
   const active = m
     ? ({ '': 'signup', queue: 'queue', stats: 'stats', bill: 'pay' })[sub] ?? null

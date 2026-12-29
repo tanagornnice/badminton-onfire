@@ -3,14 +3,14 @@ import { USE_EMULATOR } from './firebase.js';
 import { startAppState, subscribe, getState, afterSignIn } from './state.js';
 import { groupTitle, groupIdOf, canAdminGroup } from './groups.js';
 import { getMyMemberId } from './me.js';
-import { route, setNotFound, startRouter, currentPath } from './router.js';
+import { route, setNotFound, setFailed, startRouter, currentPath } from './router.js';
 import { tabState, lastSidKey } from './tabbar.js';
 import { pickLive } from './rounds.js';
 import { watchOpenSessions } from './data.js';
 import { formatThaiDate } from './line-text.js';
 import { roundLine, manageHref, pageTitle, currentRound, onRoundChange } from './header.js';
 import { icon } from './icons.js';
-import { h, render } from './dom.js';
+import { h, render, toast } from './dom.js';
 import { slidePill, startFolds } from './motion.js';
 import { startOffline } from './offline.js';
 import { trackBars } from './bars.js';
@@ -27,7 +27,9 @@ import { resumePairing } from './pair.js';
 import { pairView } from './views/pair.js';
 import { adminOnly, groupAdminOnly } from './views/guard.js';
 import { adminView, loadAdmin } from './views/lazy-admin.js';
+import { pageBand } from './views/page.js';
 import { takeInvite, followCode } from './invite-data.js';
+import { watchUpdate } from './update.js';
 
 takeInvite();   // ก่อนเข้าสู่ระบบ LINE (หน้าเว็บจะถูกเปลี่ยน)
 
@@ -164,6 +166,23 @@ setNotFound((outlet) => {
   );
 });
 
+// ---------- error (js/boot-error.js ดักและจำไว้ให้) ----------
+setFailed((outlet, err) => {
+  console.error(err);
+  window.appErrors?.note(err.message);
+  render(outlet, pageBand(null, 'หน้านี้เปิดไม่สำเร็จ'), h('div', { class: 'sheet boot-error' },
+    h('p', {}, 'ลองใหม่อีกครั้ง หรือไปหน้าอื่นก่อน'),
+    h('button', { class: 'btn block', type: 'button', onclick: () => location.reload() }, 'ลองใหม่'),
+    h('a', { href: '#/', class: 'btn secondary block' }, 'กลับหน้าแรก')));
+});
+let told = null;   // บอกครั้งเดียวต่อหน้า
+window.addEventListener('app-error', () => {
+  if (told === currentPath()) return;
+  told = currentPath();
+  toast('มีบางอย่างผิดพลาด ถ้าหน้านี้ค้าง ให้โหลดใหม่', 'error', { label: 'โหลดใหม่', onclick: () => location.reload() });
+});
+window.addEventListener('hashchange', () => { told = null; });
+
 startFolds();
 trackBars(tabbar, document.getElementById('app'), document.querySelector('.topbar'));
 startAppState();
@@ -174,10 +193,19 @@ else {
   startRouter(document.getElementById('app'));
   afterSignIn(() => { resumePairing(); });   // ไปยืนยันใน LINE แล้วระบบปิดแอปนี้ระหว่างทาง → รับผลต่อ
 }
+if (window.appErrors) window.appErrors.started = true;   // จากนี้ error ต้องไม่ลบหน้าที่เปิดอยู่
 
-// PWA: service worker (network-first, cache app shell — ดู sw.js)
+// PWA: service worker (เปิดจากสำเนาในเครื่อง — ดู sw.js)
 if ('serviceWorker' in navigator) {
+  const bar = document.getElementById('new-version');
+  const update = watchUpdate({
+    sw: navigator.serviceWorker, doc: document,
+    onReady: () => {
+      render(bar, h('span', {}, 'มีเวอร์ชันใหม่แล้ว'), h('button', { class: 'btn small', type: 'button', onclick: () => location.reload() }, 'ใช้เวอร์ชันใหม่'));
+      bar.hidden = false;
+    },
+  });
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch((err) => console.warn('ลงทะเบียน service worker ไม่สำเร็จ:', err));
+    navigator.serviceWorker.register('sw.js').then(update.use).catch((err) => console.warn('ลงทะเบียน service worker ไม่สำเร็จ:', err));
   });
 }

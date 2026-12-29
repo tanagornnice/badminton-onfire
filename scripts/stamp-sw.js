@@ -16,9 +16,14 @@ export function buildOf(sw, read = (f) => readFileSync(at(f))) {
   return hash.digest('hex').slice(0, 12);
 }
 
+/** sw.js ที่ตั้ง BUILD และเลขเวอร์ชัน (จาก index.html) แล้ว */
+export const stamped = (sw, html, build) => sw
+  .replace(/const BUILD = '[^']*';/, `const BUILD = '${build}';`)
+  .replace(/`badminton-shell-v\d+-/, `\`badminton-shell-v${html.match(/<meta name="app-version" content="(\d+)">/)[1]}-`);
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const sw = readFileSync(at('sw.js'), 'utf8');
   const build = buildOf(sw);
-  writeFileSync(at('sw.js'), sw.replace(/const BUILD = '[^']*';/, `const BUILD = '${build}';`));
+  writeFileSync(at('sw.js'), stamped(sw, readFileSync(at('index.html'), 'utf8'), build));
   console.log('BUILD', build);
 }

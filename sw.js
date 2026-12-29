@@ -5,8 +5,8 @@
 // แก้ไฟล์แอปแล้วต้องรัน npm run stamp ให้ BUILD เปลี่ยน ไม่งั้นผู้ใช้ไม่ได้ของใหม่ (tests/sw.test.js เช็คให้)
 // localhost (ตอนพัฒนา) + ไฟล์ที่ไม่มีในสำเนา → network-first ตามเดิม
 // เพิ่มไฟล์ใหม่ในแอป → ต้องเพิ่มใน SHELL ด้วย (tests/sw.test.js เช็คให้)
-const BUILD = '85da5a2809d8';
-const CACHE = `badminton-shell-v70-${BUILD}`;
+const BUILD = 'fcd91e2a050a';
+const CACHE = `badminton-shell-v71-${BUILD}`;
 // ภาพประกอบเก็บแยก: โหลดเฉพาะที่เปิดดู และไม่โหลดซ้ำเมื่อปล่อยเวอร์ชันใหม่ (เลขชุดต้องตรงกับ ART ใน js/art.js)
 const ART_SET = 2;
 const ART_CACHE = `tobgan-art-${ART_SET}`;
@@ -56,6 +56,8 @@ const SHELL = [
   'js/app-check-config.js',
   'js/app-check-wait.js',
   'js/bars.js',
+  'js/path.js',
+  'js/update.js',
   'js/colors.js',
   'js/views/admin-all.js',
   'js/views/lazy-admin.js',

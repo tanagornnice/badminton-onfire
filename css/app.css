@@ -157,6 +157,18 @@ a { color: var(--court); text-underline-offset: 0.18em; }
 #round-note .ico { width: 1.1em; height: 1.1em; margin: 0; }
 #round-note:focus-visible { outline-color: var(--on-dark); outline-offset: -4px; }
 
+/* มีเวอร์ชันใหม่พร้อมใช้ (js/update.js) */
+#new-version { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; min-height: 52px; padding: 4px 16px; background: var(--court-ink); color: var(--on-dark); font-size: 0.95rem; }
+#new-version[hidden] { display: none; }
+body:has(.hero) #net-badge[hidden] ~ #new-version { padding-top: calc(4px + env(safe-area-inset-top)); }   /* หน้าที่มีภาพสนาม: แถบอยู่เหนือหัวจอ */
+#new-version .btn { background: var(--on-dark); border-color: var(--on-dark); color: var(--court-deep); }
+#new-version :focus-visible { outline-color: var(--on-dark); }
+
+/* เปิดแอปไม่สำเร็จ (js/boot-error.js) และ 404.html */
+.boot-error p { margin: 0 0 16px; }
+.boot-error .btn + .btn { margin-top: 10px; }
+.boot-error .btn + p { margin: 14px 0 0; overflow-wrap: anywhere; }
+
 /* แผ่นขาว: สูงถึงขอบล่างเสมอ */
 main {
   flex: 1 0 auto;
@@ -346,6 +358,10 @@ textarea { min-height: 120px; resize: vertical; line-height: 1.45; }
 }
 .toast { padding: 12px 16px; border-radius: 16px; background: var(--court-deep); color: var(--on-dark); box-shadow: 0 10px 24px -8px var(--shadow-toast); }
 .toast.error { background: var(--danger); }
+.toast.act { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.toast.act .btn { flex: none; background: var(--on-dark); border-color: var(--on-dark); color: var(--court-deep); }
+.toast.act.error .btn { color: var(--danger); }
+.toast.act :focus-visible { outline-color: var(--on-dark); }
 
 .me-name { font-weight: 700; color: var(--me-ink); background: var(--me); padding: 0 6px; border-radius: 6px; }
 
@@ -879,7 +895,7 @@ a.owed-row .ico { color: var(--muted); }
 .board-open { display: none; }
 @media (min-width: 1000px) { .board-open { display: flex; justify-self: start; margin: 12px 0 22px; } }
 body:has(.board) { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
-body:has(.board) .topbar, body:has(.board) #round-note { display: none; }
+body:has(.board) .topbar, body:has(.board) #round-note, body:has(.board) #new-version { display: none; }
 body:has(.board) main { flex: 1 1 0; min-height: 0; max-width: none; padding: 0; border-radius: 0; background: var(--night); }
 .board { height: 100%; display: flex; flex-direction: column; color: var(--on-dark); padding-top: env(safe-area-inset-top); }
 .board p { margin: 0; }
@@ -966,7 +982,7 @@ body:has(.board) main { flex: 1 1 0; min-height: 0; max-width: none; padding: 0;
 .guess-btn.on { background: var(--on-dark); border-color: var(--on-dark); color: var(--court-deep); }
 
 /* ---------- หน้ายืนยันเชื่อมแอปหน้าโฮมกับ LINE (js/views/pair.js) ---------- */
-body.pairing .tabbar, body.pairing #round-note, body.pairing #topnav { display: none; }
+body.pairing .tabbar, body.pairing #round-note, body.pairing #new-version, body.pairing #topnav { display: none; }
 body.pairing .brand { pointer-events: none; }
 
 /* ---------- ผูกเครื่องกับชื่อ (js/views/device.js) ---------- */

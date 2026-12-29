@@ -6,6 +6,7 @@ import { inGroup, groupTitle, roleName } from '../groups.js';
 import { LIFF_ID } from '../liff-config.js';
 import { liffEnabled } from '../liff.js';
 import { h, render, toast } from '../dom.js';
+import { appVersion } from '../update.js';
 import { pageBand } from './page.js';
 
 export function statusView(outlet) {
@@ -27,6 +28,7 @@ export function statusView(outlet) {
       pageBand(['#/', 'กลับหน้าแรก'], 'สถานะระบบ'),
       h('div', { class: 'sheet' }, h('div', { class: 'card' },
         h('dl', { class: 'kv' },
+          h('dt', {}, 'เวอร์ชัน'), h('dd', {}, appVersion()),
           h('dt', {}, 'Backend'), h('dd', {}, USE_EMULATOR ? 'Emulator (localhost)' : 'Firebase จริง'),
           h('dt', {}, 'ผู้ใช้'), h('dd', {}, userType),
           h('dt', {}, 'รหัสบัญชี'), h('dd', {}, s?.user?.uid || '-'),

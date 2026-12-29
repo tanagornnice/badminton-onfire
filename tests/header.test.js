@@ -6,6 +6,9 @@ import { roundLine, manageHref, pageTitle } from '../js/header.js';
 const S = { id: 'a b', date: '2026-12-20', startTime: '17:00', endTime: '19:00' };
 
 describe('roundLine', () => {
+  it('ลิงก์ที่ตัวอักษรขาด (%E0%B8) → ว่าง ไม่พัง', () => {
+    assert.equal(roundLine('/s/%E0%B8', { id: 'a', date: '2026-12-20', startTime: '17:00', endTime: '19:00' }), '');
+  });
   it('หน้าของรอบนั้น (สมาชิกและ admin) → วันเวลา', () => {
     for (const p of ['/s/a%20b', '/s/a%20b/queue', '/admin/s/a%20b/queue']) {
       assert.equal(roundLine(p, S), 'อา. 20 ธ.ค. 17.00–19.00');

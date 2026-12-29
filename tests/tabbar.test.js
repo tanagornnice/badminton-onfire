@@ -7,6 +7,14 @@ const active = (t) => t.items.find((i) => i.active)?.key ?? null;
 const href = (t, key) => t.items.find((i) => i.key === key).href;
 
 describe('tabState', () => {
+  it('ลิงก์ที่ตัวอักษรขาด (%E0%B8) → เมนูยังขึ้น เหมือนหน้าที่ไม่รู้รอบ', () => {
+    for (const path of ['/s/%E0%B8', '/g/%E0%B8']) {
+      const t = tabState(path);
+      assert.equal(t.visible, true);
+      assert.equal(t.sid, null);
+      assert.equal(t.items[0].href, '#/');
+    }
+  });
   it('ซ่อนในหน้า admin', () => {
     assert.equal(tabState('/admin').visible, false);
     assert.equal(tabState('/admin/s/x/queue', 'x').visible, false);

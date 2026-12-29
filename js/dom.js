@@ -29,19 +29,20 @@ function append(el, children) {
   }
 }
 
-/** ข้อความแจ้งสั้น ๆ มุมล่าง (type: 'ok' | 'error') */
-export function toast(message, type = 'ok') {
+/** ข้อความแจ้งสั้น ๆ มุมล่าง (type: 'ok' | 'error'); action = { label, onclick } ปุ่มในข้อความ อยู่นานขึ้นให้กดทัน */
+export function toast(message, type = 'ok', action = null) {
   let box = document.getElementById('toasts');
   if (!box) {
     box = h('div', { id: 'toasts', 'aria-live': 'polite' });
     document.body.append(box);
   }
-  const item = h('div', { class: `toast ${type}` }, message);
+  const item = h('div', { class: `toast ${type}${action ? ' act' : ''}` },
+    action ? [h('span', {}, message), h('button', { class: 'btn small', type: 'button', onclick: action.onclick }, action.label)] : message);
   box.append(item);
   anim(item, calm() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(20px)' }, { opacity: 1, transform: 'none' }], 240);
   setTimeout(() => {
     anim(item, [{ opacity: 1 }, { opacity: 0 }], 150, { fill: 'both', easing: 'ease-in' }).finished.finally(() => item.remove());
-  }, type === 'error' ? 5000 : 2500);
+  }, action ? 12000 : type === 'error' ? 5000 : 2500);
 }
 
 /** ไม่มีเน็ต → แจ้งแล้วคืน true (ใช้หยุดงานที่ต้องคุยกับ server) */

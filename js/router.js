@@ -2,9 +2,11 @@
 // view(outlet, params) วาดลงใน outlet และคืนฟังก์ชัน cleanup (เช่น ยกเลิก onSnapshot) ได้
 
 import { pageIn } from './motion.js';
+import { decodePart } from './path.js';
 
 const routes = [];
 let notFound = null;
+let failed = null;
 let cleanup = null;
 let outletEl = null;
 
@@ -17,6 +19,8 @@ export function route(pattern, view) {
 }
 
 export function setNotFound(view) { notFound = view; }
+/** หน้าไหนวาดไม่สำเร็จ → view(outlet, err) แทนเฉพาะหน้านั้น */
+export function setFailed(view) { failed = view; }
 
 export const currentPath = () => location.hash.replace(/^#/, '') || '/';
 
@@ -31,16 +35,23 @@ function renderRoute() {
   outletEl.replaceChildren();
   window.scrollTo(0, 0);
 
-  const path = currentPath();
+  try {
+    cleanup = draw(currentPath()) || null;
+  } catch (err) {
+    outletEl.replaceChildren();
+    failed?.(outletEl, err);
+  }
+}
+
+function draw(path) {
   for (const { regex, keys, view } of routes) {
     const m = path.match(regex);
-    if (m) {
-      const params = Object.fromEntries(keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
-      cleanup = view(outletEl, params) || null;
-      return;
-    }
+    if (!m) continue;
+    const parts = keys.map((k, i) => decodePart(m[i + 1]));
+    if (parts.includes(null)) break;
+    return view(outletEl, Object.fromEntries(keys.map((k, i) => [k, parts[i]])));
   }
-  cleanup = notFound?.(outletEl, {}) || null;
+  return notFound?.(outletEl, {});
 }
 
 export function startRouter(outlet) {

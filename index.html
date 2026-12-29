@@ -7,6 +7,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b7a41">
   <title>ตบกัน</title>
+  <!-- เลขที่ผู้ใช้เห็น: เพิ่มทุกครั้งที่ปล่อยของใหม่ แล้วรัน npm run stamp -->
+  <meta name="app-version" content="71">
+  <!-- ตัวอย่างลิงก์ใน LINE: ต้องเป็นที่อยู่เต็ม ทุกลิงก์ได้ภาพเดียวกัน (ส่วนหลัง # ไม่ถูกส่งไป) เปลี่ยนภาพ = ขึ้นเลขไฟล์ใหม่ -->
+  <meta name="description" content="ลงชื่อ ดูคิวสด และยอดเงินของก๊วน">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ตบกัน">
+  <meta property="og:title" content="ตบกัน ลงชื่อตีแบด">
+  <meta property="og:description" content="ลงชื่อ ดูคิวสด และยอดเงินของก๊วน">
+  <meta property="og:image" content="https://tanagornnice.github.io/badminton-onfire/img/share-1.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -26,6 +38,7 @@
   </header>
   <div id="env-badge" hidden></div>
   <div id="net-badge" role="status" hidden></div>
+  <div id="new-version" role="status" hidden></div>
   <a id="round-note" hidden></a>
   <main id="app" tabindex="-1">
     <p class="muted center">กำลังโหลด…</p>
