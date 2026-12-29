@@ -20,6 +20,7 @@ import { monthSummaryRow } from './month-summary.js';
 import { seasonsRow } from './seasons.js';
 import { tallyRow } from './tally-row.js';
 import { backupRow } from './backup-row.js';
+import { inviteRow } from './invite-row.js';
 import { TALLIES_READY } from '../tally.js';
 import { icon } from '../icons.js';
 import { deleteGroup, countGroupData } from '../group-delete.js';
@@ -181,6 +182,7 @@ export function adminGroupView(outlet, { gid }) {
   const seasonRow = seasonsRow(() => groupRef(gid));
   const talliesRow = tallyRow(gid, () => groupRef(gid));
   const backup = backupRow(() => groupRef(gid));
+  const invite = inviteRow(gid, () => groupRef(gid));
   const page = h('div', {},
     pageBand(['#/admin', 'ก๊วนทั้งหมด'], 'จัดการก๊วน', null,
       h('a', { class: 'btn block', href: `#/admin/g/${gid}/session/new` }, '+ เปิดรอบใหม่'),
@@ -191,6 +193,7 @@ export function adminGroupView(outlet, { gid }) {
       h('h2', {}, 'ก๊วนนี้'),
       h('ul', { class: 'list link-list' },
         linkRow('users', 'สมาชิก', `#/admin/g/${gid}/members`, 'เพิ่ม ระดับมือ ปิดใช้งาน'),
+        invite,
         owedEl,
         monthSummaryRow(gid, groupNameOf),
         linkRow('chart', 'สถิติของก๊วน', `#/g/${gid}/stats`),
@@ -227,6 +230,7 @@ export function adminGroupView(outlet, { gid }) {
     seasonRow.sync(group);
     talliesRow.sync(group);
     backup.sync(group);
+    invite.sync(group);
     if (filledFor !== gid) {
       filledFor = gid;
       groupName.value = group.groupName || '';

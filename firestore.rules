@@ -36,6 +36,8 @@ rules_version = '2';
 //  - จบเกม/สกอร์: เครื่องของ 4 คนในเกมนั้น หรือ admin; นับลูก: สมาชิกของก๊วนที่ผูกเครื่องแล้ว หรือ admin (อนุมัติ 2026-12-29)
 //  - ผูก LINE ครั้งแรก = จำเครื่องนั้น; ชื่อที่ผูก LINE แล้วแต่ยังไม่มี uids → เครื่องแรกที่ขอได้ไป (ช่วงเปลี่ยนเวอร์ชัน)
 //  - เพิ่มเครื่อง: เครื่องที่อยู่ใน uids อนุญาต (deviceRequests) / admin ล้างเครื่องแล้วผูกใหม่
+// ลิงก์เชิญ (อนุมัติ 2026-12-29): ก๊วนที่ตั้ง inviteOnly → ผูกชื่อครั้งแรก/จำเครื่องแรก ต้องเคยเปิดลิงก์เชิญอันล่าสุด
+//  - joinCodes/{ก๊วน} = รหัสปัจจุบัน (แอดมินของก๊วนเท่านั้น), joins/{ก๊วน}_{uid} = รหัสที่เครื่องนั้นได้มาจากลิงก์
 service cloud.firestore {
   match /databases/{db}/documents {
 
@@ -61,6 +63,15 @@ service cloud.firestore {
     }
     function sessionClosed(sid) {
       return get(/databases/$(db)/documents/sessions/$(sid)).data.status == 'closed';
+    }
+    // ---- ลิงก์เชิญ ----
+    function groupPath(g) {
+      return g == 'main' ? /databases/$(db)/documents/config/app : /databases/$(db)/documents/groups/$(g);
+    }
+    function joinCode(g) { return get(/databases/$(db)/documents/joinCodes/$(g)).data.code; }
+    function invited(g) {
+      return !exists(groupPath(g)) || get(groupPath(g)).data.get('inviteOnly', false) != true
+        || get(/databases/$(db)/documents/joins/$(g + '_' + request.auth.uid)).data.code == joinCode(g);
     }
     function memberPath(id) { return /databases/$(db)/documents/members/$(id); }
     // เครื่องนี้ใช้ชื่อนี้ได้ไหม (ชื่อที่ไม่มีใน members เช่น แขก = ไม่ได้)
@@ -171,14 +182,16 @@ service cloud.firestore {
           && changedOnly(['lineKey', 'uids'])
           && request.resource.data.uids == [request.auth.uid]
           && request.resource.data.lineKey is string
-          && request.resource.data.lineKey.matches('^[0-9a-f]{64}$');
+          && request.resource.data.lineKey.matches('^[0-9a-f]{64}$')
+          && invited(groupOfData(resource.data));
       }
       // ชื่อที่ผูก LINE แล้วแต่ยังไม่จำเครื่อง (ก่อนมีการผูกเครื่อง / admin ล้างเครื่อง) → เครื่องแรกได้ไป
       function claimDevice() {
         return signedIn() && resource.data.get('active', true) == true
           && 'lineKey' in resource.data && resource.data.get('uids', []).size() == 0
           && changedOnly(['uids'])
-          && request.resource.data.uids == [request.auth.uid];
+          && request.resource.data.uids == [request.auth.uid]
+          && invited(groupOfData(resource.data));
       }
       // เครื่องที่ใช้ชื่อนี้อยู่แล้ว อนุญาตเครื่องใหม่ได้ทีละเครื่อง
       function addDevice() {
@@ -188,6 +201,22 @@ service cloud.firestore {
           && after is list && after.size() == before.size() + 1 && after.size() <= 10
           && after.hasAll(before) && isUid(after.removeAll(before));
       }
+    }
+
+    // ลิงก์เชิญ: รูปแบบรหัสต้องตรงกับ js/invite.js
+    match /joinCodes/{g} {
+      allow read, delete: if isGroupAdmin(g);
+      allow create, update: if isGroupAdmin(g)
+        && request.resource.data.keys().hasOnly(['code', 'at'])
+        && request.resource.data.code is string && request.resource.data.code.matches('^[A-Za-z0-9]{16}$')
+        && request.resource.data.at == request.time;
+    }
+    match /joins/{id} {
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['gid', 'code', 'at'])
+        && request.resource.data.gid is string && id == request.resource.data.gid + '_' + request.auth.uid
+        && request.resource.data.code == joinCode(request.resource.data.gid)
+        && request.resource.data.at == request.time;
     }
 
     // ขอใช้ชื่อจากเครื่องใหม่: deviceRequests/{uid ของเครื่องที่ขอ} = { mid, at }

@@ -50,6 +50,7 @@ export async function deleteGroup(gid) {
   const ops = [
     ...refs.map((r) => (b) => b.delete(r)),
     ...adminUpdates.map((a) => (b) => b.update(doc(db, 'admins', a.id), { groups: a.groups })),
+    (b) => b.delete(doc(db, 'joinCodes', gid)),
     (b) => b.delete(doc(db, 'groups', gid)),   // ต้องอยู่ batch สุดท้าย
   ];
   for (let i = 0; i < ops.length; i += BATCH_LIMIT) {

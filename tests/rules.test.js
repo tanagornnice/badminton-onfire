@@ -1347,3 +1347,106 @@ describe('ผูกเครื่องกับชื่อ (2026-12-18)', () 
     await assertSucceeds(deleteDoc(doc(coadmin(), 'deviceRequests/anon2')));
   });
 });
+
+describe('ลิงก์เชิญ (2026-12-29)', () => {
+  const KEY = 'a'.repeat(64);
+  const CODE = 'AbCdEfGh01234567', CODE2 = 'ZyXwVuTs76543210';
+  const join = (db, uid, gid = 'gB', over = {}) => setDoc(doc(db, `joins/${gid}_${uid}`), { gid, code: CODE, at: serverTimestamp(), ...over });
+  const bind = (db, uid, mid = 'b1') => updateDoc(doc(db, `members/${mid}`), { lineKey: KEY, uids: [uid] });
+  const setCode = (code) => testEnv.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'joinCodes/gB'), { code, at: PAST }));
+  const coB = () => testEnv.authenticatedContext('coB').firestore();
+  beforeEach(() => seed(async (db) => {
+    await setDoc(doc(db, 'groups/gB'), { groupName: 'B', inviteOnly: true });
+    await setDoc(doc(db, 'joinCodes/gB'), { code: CODE, at: PAST });
+    await setDoc(doc(db, 'admins/coB'), { name: 'Co B', role: 'coadmin', groups: ['gB'] });
+    const m = { level: 2, active: true, createdAt: PAST, groupId: 'gB' };
+    await setDoc(doc(db, 'members/b1'), { ...m, name: 'b1' });
+    await setDoc(doc(db, 'members/b2'), { ...m, name: 'b2', lineKey: KEY });
+    await setDoc(doc(db, 'members/b3'), { ...m, name: 'b3', lineKey: KEY, uids: ['anon1'] });
+    await setDoc(doc(db, 'members/mN'), { name: 'mN', level: 1, active: true, createdAt: PAST });
+  }));
+
+  it('รหัสเชิญ: เห็นและแก้ได้เฉพาะแอดมินของก๊วนนั้น', async () => {
+    for (const db of [stranger(), anon(), coadmin(), noAuth()]) {
+      await assertFails(getDoc(doc(db, 'joinCodes/gB')));
+      await assertFails(setDoc(doc(db, 'joinCodes/gB'), { code: CODE2, at: serverTimestamp() }));
+      await assertFails(deleteDoc(doc(db, 'joinCodes/gB')));
+    }
+    await assertFails(getDocs(collection(stranger(), 'joinCodes')));
+    for (const db of [coB(), owner()]) {
+      await assertSucceeds(getDoc(doc(db, 'joinCodes/gB')));
+      await assertSucceeds(setDoc(doc(db, 'joinCodes/gB'), { code: CODE2, at: serverTimestamp() }));
+    }
+    await assertSucceeds(deleteDoc(doc(owner(), 'joinCodes/gB')));
+  });
+  it('รหัสเชิญต้องเป็นตัวอักษร/ตัวเลข 16 ตัว', async () => {
+    for (const code of ['', '1234', 'a'.repeat(15), 'a'.repeat(17), 'a b'.repeat(5) + 'x', null, 1234567890123456]) {
+      await assertFails(setDoc(doc(coB(), 'joinCodes/gB'), { code, at: serverTimestamp() }));
+    }
+    await assertFails(setDoc(doc(coB(), 'joinCodes/gB'), { code: CODE2, at: PAST }));
+    await assertFails(setDoc(doc(coB(), 'joinCodes/gB'), { code: CODE2, at: serverTimestamp(), x: 1 }));
+  });
+  it('เปิดลิงก์เชิญ: รหัสต้องตรง และทำได้เฉพาะของเครื่องตัวเอง', async () => {
+    await assertFails(join(stranger(), 'anon2', 'gB', { code: CODE2 }));
+    await assertFails(join(stranger(), 'anon2', 'gB', { code: null }));
+    await assertFails(join(stranger(), 'anon3'));
+    await assertFails(join(stranger(), 'anon2', 'main'));
+    await assertFails(join(stranger(), 'anon2', 'main', { gid: 'gB' }));
+    await assertFails(join(stranger(), 'anon2', 'gB', { at: PAST }));
+    await assertFails(join(stranger(), 'anon2', 'gB', { x: 1 }));
+    await assertFails(join(noAuth(), 'anon2'));
+    await assertSucceeds(join(stranger(), 'anon2'));
+    await assertSucceeds(join(stranger(), 'anon2'));
+  });
+  it('ไม่มีใครอ่านได้ว่าเครื่องไหนใช้รหัสอะไร', async () => {
+    await join(stranger(), 'anon2');
+    for (const db of [stranger(), anon(), coB()]) await assertFails(getDoc(doc(db, 'joins/gB_anon2')));
+    await assertFails(getDocs(collection(stranger(), 'joins')));
+    await assertFails(deleteDoc(doc(stranger(), 'joins/gB_anon2')));
+  });
+  it('ผูกชื่อครั้งแรก: ต้องเปิดลิงก์เชิญก่อน', async () => {
+    await assertFails(bind(stranger(), 'anon2'));
+    await join(stranger(), 'anon2');
+    await assertSucceeds(bind(stranger(), 'anon2'));
+  });
+  it('จำเครื่องแรกหลังล้างเครื่อง: ต้องเปิดลิงก์เชิญก่อน', async () => {
+    await assertFails(updateDoc(doc(stranger(), 'members/b2'), { uids: ['anon2'] }));
+    await join(stranger(), 'anon2');
+    await assertSucceeds(updateDoc(doc(stranger(), 'members/b2'), { uids: ['anon2'] }));
+  });
+  it('เปลี่ยนลิงก์แล้ว: เครื่องที่เปิดลิงก์เก่าไว้ผูกชื่อใหม่ไม่ได้ จนกว่าจะเปิดลิงก์ใหม่', async () => {
+    await join(stranger(), 'anon2');
+    await setCode(CODE2);
+    await assertFails(bind(stranger(), 'anon2'));
+    await assertFails(join(stranger(), 'anon2'));
+    await assertSucceeds(join(stranger(), 'anon2', 'gB', { code: CODE2 }));
+    await assertSucceeds(bind(stranger(), 'anon2'));
+  });
+  it('เครื่องที่ผูกไว้แล้วใช้ได้เหมือนเดิม (รวมเพิ่มเครื่องใหม่) โดยไม่ต้องเปิดลิงก์เชิญ', async () => {
+    await assertSucceeds(updateDoc(doc(anon(), 'members/b3'), { uids: arrayUnion('NewDevice0123456789abcdefghi') }));
+    await assertSucceeds(updateDoc(doc(anon(), 'members/b3'), { figure: 'f' }));
+  });
+  it('ก๊วนที่ไม่ได้เปิดใช้: ผูกชื่อได้เหมือนเดิม', async () => {
+    await assertSucceeds(bind(stranger(), 'anon2', 'mN'));
+    await testEnv.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'groups/gB'), { inviteOnly: false }));
+    await assertSucceeds(bind(stranger(), 'anon2'));
+  });
+  it('ก๊วนแรก (ตั้งค่าที่ config/app) เปิดใช้ได้เหมือนกัน และลิงก์ของก๊วนอื่นใช้แทนไม่ได้', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'config/app'), { inviteOnly: true });
+      await setDoc(doc(ctx.firestore(), 'joinCodes/main'), { code: CODE2, at: PAST });
+    });
+    await join(stranger(), 'anon2');
+    await assertFails(bind(stranger(), 'anon2', 'mN'));
+    await assertSucceeds(join(stranger(), 'anon2', 'main', { code: CODE2 }));
+    await assertSucceeds(bind(stranger(), 'anon2', 'mN'));
+  });
+  it('เปิดใช้แต่ไม่มีรหัส → ผูกไม่ได้ (ไม่เปิดให้ทุกคน)', async () => {
+    await join(stranger(), 'anon2');
+    await testEnv.withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore(), 'joinCodes/gB')));
+    await assertFails(bind(stranger(), 'anon2'));
+  });
+  it('แอดมินของก๊วนผูกชื่อตัวเองได้โดยไม่ต้องมีลิงก์', async () => {
+    await assertSucceeds(bind(coB(), 'coB'));
+  });
+});

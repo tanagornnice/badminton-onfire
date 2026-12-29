@@ -4,6 +4,8 @@ import { shareToLine } from '../line-share.js';
 import { formatAnnouncement } from '../line-text.js';
 import { icon } from '../icons.js';
 import { openModal, closeModal } from '../motion.js';
+import { appLink } from '../invite-data.js';
+import { groupIdOf } from '../groups.js';
 
 /** คัดลอกอัตโนมัติไม่ได้ → แสดงข้อความในกล่องให้กดค้างคัดลอกเอง (ขึ้นบรรทัดใหม่ครบ) */
 export function showTextDialog(text) {
@@ -18,14 +20,9 @@ export function showTextDialog(text) {
   ta.select();
 }
 
-/** ลิงก์ลงชื่อของรอบ (ตัด query string เช่น ?prod ออก) */
-export function sessionUrl(sid) {
-  return `${location.origin}${location.pathname}#/s/${sid}`;
-}
-
 /** ข้อความประกาศของรอบ (ใช้ร่วมกันระหว่างคัดลอก / ส่งเข้า LINE) */
 export function announcementText(session, entries) {
-  return formatAnnouncement(session, entries, sessionUrl(session.id));
+  return formatAnnouncement(session, entries, appLink(`/s/${session.id}`, groupIdOf(session)));
 }
 
 /**

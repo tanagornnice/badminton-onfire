@@ -27,6 +27,9 @@ import { resumePairing } from './pair.js';
 import { pairView } from './views/pair.js';
 import { adminOnly, groupAdminOnly } from './views/guard.js';
 import { adminView, loadAdmin } from './views/lazy-admin.js';
+import { takeInvite, followCode } from './invite-data.js';
+
+takeInvite();   // ก่อนเข้าสู่ระบบ LINE (หน้าเว็บจะถูกเปลี่ยน)
 
 if (USE_EMULATOR) {
   const badge = document.getElementById('env-badge');
@@ -64,6 +67,7 @@ function greeting() {
 }
 subscribe(drawHeader);
 subscribe((s) => { if (s.isAdmin) loadAdmin().catch((err) => console.warn('โหลดโค้ดหน้าจัดการล่วงหน้าไม่สำเร็จ:', err)); });
+subscribe(followCode);
 window.addEventListener('hashchange', drawHeader);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) drawHeader(); });
 

@@ -6,8 +6,8 @@ import { errorText } from '../error-text.js';
 import {
   db, collection, doc, setDoc, updateDoc, onSnapshot, serverTimestamp,
 } from '../firebase.js';
-import { afterSignIn, setCurrentGroup } from '../state.js';
-import { groupIdOf, inGroup } from '../groups.js';
+import { afterSignIn, getState, setCurrentGroup, subscribe } from '../state.js';
+import { canAdminGroup, groupIdOf, inGroup } from '../groups.js';
 import { h, render, toast, attempt } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
 import { checkIn, rest, resume, leave } from '../onsite.js';
@@ -23,6 +23,9 @@ import { pairCard } from './pair.js';
 import { deviceStep, myMemberIds, membersToApprove, requestFresh } from '../device.js';
 import { claimDevice, askDevice, watchMyRequest, watchRequests, approveDevice, dropRequest } from '../device-data.js';
 import { deviceCard, requestCard } from './device.js';
+import { inviteGate } from '../invite.js';
+import { savedCode, checkInvite, recheckInvite } from '../invite-data.js';
+import { inviteCard } from './invite.js';
 import { resolveMe, lineStep } from '../line-key.js';
 import { courtCount } from '../line-text.js';
 import { signupList } from './roster.js';
@@ -65,6 +68,13 @@ export function sessionView(outlet, { sid }) {
   let stopRequests = null;
   let requestKey = '';
   let deviceBusy = false;
+  // ลิงก์เชิญ: ก๊วนที่เปิดใช้ → ผูกชื่อ/จำเครื่องแรกได้เมื่อ gate = 'open' (js/invite.js)
+  let gate = 'open';
+  let gateName = null;        // ชื่อที่ผูกกับ LINE นี้แล้ว แต่ยังจำเครื่องไม่ได้เพราะลิงก์เชิญ
+  let invite = null;          // ผลตรวจลิงก์เชิญของเครื่องนี้
+  let inviteError = null;
+  let claimFailed = false;
+  let gone = false;           // ออกจากหน้านี้แล้ว
   // ผูกอัตโนมัติจากชื่อที่เครื่องนี้เคยเลือก ทำได้ครั้งเดียวต่อก๊วน (Q2) — หลังจากนั้นไม่ผูกเองอีก
   const autoBindKey = () => `badminton.lineChecked.${gid}`;
   const autoBindAllowed = () => { try { return !localStorage.getItem(autoBindKey()); } catch { return false; } };
@@ -126,8 +136,9 @@ export function sessionView(outlet, { sid }) {
       ok = true;
       toast(`ผูก "${m.name}" กับ LINE แล้ว`);
     } catch (err) {
+      if (err.code === 'permission-denied') redoInvite();
       toast(err.code === 'permission-denied'
-        ? `ผูก "${m.name}" ไม่ได้ — ชื่อนี้ถูกผูกไปแล้วหรือถูกปิดใช้งาน (ถ้าเป็นชื่อคุณ ให้แจ้ง admin)`
+        ? `ผูก "${m.name}" ไม่ได้ — ชื่อนี้ถูกผูกไปแล้ว${inviteOn() ? ' ถูกปิดใช้งาน หรือลิงก์เชิญเพิ่งเปลี่ยน' : 'หรือถูกปิดใช้งาน'} (ถ้าเป็นชื่อคุณ ให้แจ้งแอดมิน)`
         : 'ผูกไม่สำเร็จ: ' + errorText(err), 'error');
     }
     binding = false;
@@ -135,19 +146,48 @@ export function sessionView(outlet, { sid }) {
     reconcile();   // snapshot ของ members จะตามมาอีกที
   }
 
+  /** ก๊วนนี้ต้องใช้ลิงก์เชิญไหม (แอดมินไม่ต้อง); undefined = ยังไม่รู้ */
+  function inviteOn() {
+    const s = getState();
+    if (!s.ready || !s.groups) return undefined;
+    return Boolean(s.groups.find((g) => g.id === gid)?.inviteOnly) && !canAdminGroup(s, gid);
+  }
+  function verifyInvite() {
+    invite = 'checking';
+    checkInvite(gid, uid)
+      .then((r) => { invite = r; }, (err) => { invite = 'error'; inviteError = errorText(err); })
+      .finally(() => { if (!gone) reconcile(); });
+  }
+  /** ฐานข้อมูลไม่ให้ผูก → อาจเพราะก๊วนเพิ่งเปลี่ยนลิงก์ ตรวจใหม่ */
+  function redoInvite() { recheckInvite(gid); invite = null; }
+
   /** ใช้ LIFF: ตัดสินว่าเป็นใครจาก lineKey (เรียกทุกครั้งที่ members / ก๊วน / lineKey เปลี่ยน) */
   function reconcile() {
     if (line !== 'ready' || members == null || !gid) return;
     const r = resolveMe(groupMembers(), lineKey, getMyMemberId(gid), autoBindAllowed() && !binding);
     if (binding && r.kind !== 'bound') return drawMe();   // รอผลการผูก
+    const step = r.kind === 'bound' ? deviceStep(r.member, uid) : null;
+    gate = r.kind !== 'bound' || step === 'claim' ? inviteGate({ on: inviteOn(), code: savedCode(gid), result: invite }) : 'open';
+    gateName = r.kind === 'bound' ? r.member.name : null;
+    if (gate === 'check') verifyInvite();
+    if (gate !== 'open') {
+      deviceBlocked = null; myId = null; picking = false;
+      if (r.kind !== 'autobind') setMyMemberId(null, gid);   // autobind: ยังต้องใช้ชื่อที่เครื่องจำไว้ ผูกให้หลังผ่านลิงก์
+      watchMine(); watchOthers();
+      drawMe(); return drawRoster();
+    }
     autoBindDone();
     if (r.kind === 'autobind') return bindLine(r.member, false);
-    const step = r.kind === 'bound' ? deviceStep(r.member, uid) : null;
-    if (step === 'claim' && !claiming) {   // ชื่อผูก LINE แล้วแต่ยังไม่จำเครื่อง → จำเครื่องนี้ (ไม่ได้ = มีเครื่องอื่นได้ไปก่อน → ขออนุญาต)
+    if (step === 'claim' && !claiming && !claimFailed) {   // ชื่อผูก LINE แล้วแต่ยังไม่จำเครื่อง → จำเครื่องนี้ (ไม่ได้ = มีเครื่องอื่นได้ไปก่อน → ขออนุญาต)
       claiming = true;
       claimDevice(r.member.id, uid)
-        .catch((err) => console.warn('จำเครื่องนี้ไม่สำเร็จ:', err))
-        .finally(() => { claiming = false; });
+        .catch((err) => {
+          console.warn('จำเครื่องนี้ไม่สำเร็จ:', err);
+          if (err.code !== 'permission-denied') return;
+          claimFailed = true;   // ไม่ลองวนซ้ำ
+          redoInvite();
+        })
+        .finally(() => { claiming = false; if (claimFailed && !gone) reconcile(); });
     }
     deviceBlocked = step === 'ask' ? r.member : null;
     watchMine();
@@ -448,6 +488,9 @@ export function sessionView(outlet, { sid }) {
         member: deviceBlocked, uid, busy: deviceBusy, onAsk: askHere,
         asked: Boolean(myRequest && myRequest.mid === deviceBlocked.id && requestFresh(myRequest.at, Date.now())),
       })
+      : line === 'ready' && gate !== 'open' ? inviteCard({
+        gate, name: gateName, error: inviteError, onRetry: () => { invite = null; reconcile(); }, onChangeLine: pairedKey() ? changeLine : null,
+      })
       : line === 'welcome' ? welcomeView({ session, onLogin: loginLine })
       : binding && !myId ? h('p', { class: 'muted' }, 'กำลังผูกชื่อกับ LINE…')
       : picking ? pickerView() : [requestCards(), myStatusView()]);
@@ -497,6 +540,14 @@ export function sessionView(outlet, { sid }) {
     const onShow = () => { if (!document.hidden) drawAll(); };   // กลับมาเปิดจอ → เล่นสิ่งที่เปลี่ยนไประหว่างนั้น
     document.addEventListener('visibilitychange', onShow);
     stops.push(() => document.removeEventListener('visibilitychange', onShow));
+    let wasOn = inviteOn();
+    stops.push(subscribe(() => {   // แอดมินเปิด/ปิดลิงก์เชิญ หรือเพิ่งรู้สิทธิ์แอดมิน
+      const on = inviteOn();
+      if (on === wasOn) return;
+      wasOn = on;
+      reconcile();
+    }));
+    stops.push(() => { gone = true; });
     if (line === 'pending') startLine();
     return () => stops.forEach((stop) => stop());
   });
