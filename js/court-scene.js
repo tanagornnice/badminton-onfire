@@ -222,10 +222,10 @@ export function createScene(onReady, { cover = false } = {}) {
       if (!team.length) stop();   // ไม่มีคน = ไม่มีลูก
       if (team.length && !first) anim(figs, FADE, 240);
     }
-    const nameKey = JSON.stringify(people.map((p) => [p.name, p.me]));
+    const nameKey = JSON.stringify(people.map((p) => [p.name, p.me, p.id]));
     if (keys.names !== nameKey) {
       keys.names = nameKey;
-      labels = people.map((p) => ({ el: h('span', { class: `scene-tag${p.me ? ' me' : ''}${isLongName(p.name) ? ' long' : ''}` }, p.name), w: 0, h: 0 }));
+      labels = people.map((p) => ({ el: h('span', { class: `scene-tag${p.me ? ' me' : ''}${isLongName(p.name) ? ' long' : ''}`, 'data-who': p.id }, p.name), w: 0, h: 0 }));
       tags.replaceChildren(...labels.map((t) => t.el));
       const say = (list) => list.map((p) => p.name).join(' และ ');
       if (people.length) { tags.setAttribute('role', 'img'); tags.setAttribute('aria-label', `${say(people.slice(0, 2))} พบ ${say(people.slice(2))}`); }

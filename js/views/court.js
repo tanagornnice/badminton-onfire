@@ -10,7 +10,7 @@ export function courtField({ teamA, teamB, nameOf = (id) => id, myId = null, mes
   if (!teamA || !teamB) return h('div', { class: 'court-field empty' }, h('span', {}, message));
   const names = (ids) => ids.map(nameOf).join(' และ ');
   return h('div', { class: 'court-field', role: 'img', 'aria-label': `${names(teamA)} พบ ${names(teamB)}` },
-    [...teamA, ...teamB].map((id, i) => h('div', { class: `pl p${i}${id === myId ? ' me' : ''}${nameOf(id).length > 8 ? ' long' : ''}` }, h('span', {}, nameOf(id)))));
+    [...teamA, ...teamB].map((id, i) => h('div', { class: `pl p${i}${id === myId ? ' me' : ''}${nameOf(id).length > 8 ? ' long' : ''}`, 'data-who': id }, h('span', {}, nameOf(id)))));
 }
 
 /** สนามแนวนอน (หน้าจัดคิว): ทีม A ครึ่งซ้าย ทีม B ครึ่งขวา คั่นด้วยเน็ต */

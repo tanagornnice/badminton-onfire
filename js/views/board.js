@@ -39,6 +39,8 @@ export function boardView(outlet, { sid }) {
   let stopMembers = null;
   let readyAt = null;          // ข้อมูลครบครั้งแรกเมื่อไร
   let lastRally = null;        // คอร์ทที่เพิ่งตีโต้ให้ดู
+  let call = null;             // เสียงเรียก (js/views/call-ui.js) — โหลดเมื่อเปิดจอนี้เท่านั้น
+  let gone = false;
   const scenes = new Map();    // คอร์ท → ฉากเดิมข้ามการวาดใหม่
   const seen = new Map();      // คอร์ท → id เกมที่เห็นครั้งก่อน
   const rallied = new Map();   // คอร์ท → id เกมที่ตีโต้เปิดเกมไปแล้ว
@@ -48,9 +50,17 @@ export function boardView(outlet, { sid }) {
   const wake = createWake();
   const teller = storyTeller(() => draw());
   const queueHref = `#/s/${encodeURIComponent(sid)}/queue`;
-  const closeBtn = () => h('a', { class: 'btn small secondary board-close', href: queueHref, 'aria-label': 'ปิดจอข้างสนาม' }, 'ปิด');
-  const message = (text) => render(el, h('p', { class: 'board-msg' }, text), h('div', { class: 'board-foot' }, h('div', { class: 'grow' }), closeBtn()));
+  const closeBtn = () => h('a', { class: 'btn small secondary board-close', href: queueHref, 'aria-label': 'ออกจากจอข้างสนาม' }, 'ออก');
+  const message = (text) => {
+    if (session !== undefined) call?.look(null);
+    render(el, h('p', { class: 'board-msg' }, text), h('div', { class: 'board-foot' }, h('div', { class: 'grow' }), closeBtn()));
+  };
   render(outlet, el);
+  import('./call-ui.js').then(({ createCallUi }) => {
+    if (gone) return;
+    call = createCallUi({ root: el, gid: () => groupIdOf(session), redraw: () => draw() });
+    draw();
+  }).catch((err) => console.warn('โหลดเสียงเรียกไม่สำเร็จ:', err));
 
   function sceneOf(id) {
     if (!scenes.has(id)) scenes.set(id, createScene(() => draw(), { cover: true }));
@@ -79,7 +89,7 @@ export function boardView(outlet, { sid }) {
   function courtBox({ id, kind, game }, name, stories, holder) {
     const court = courtLabel(session, id);
     const box = (right, score, ...body) => h('section', { class: `bct ${kind}`, 'data-court': id }, ...body,
-      h('div', { class: 'ct-head' }, h('h2', {}, court), score, h('span', {}, right)));
+      h('div', { class: 'ct-head' }, h('h2', {}, kind === 'play' && call ? call.courtName(game, court) : court), score, h('span', {}, right)));
     const known = gotEntries && gotGames;
     const now = kind === 'play' ? game.id : null;
     let move = null;
@@ -101,7 +111,7 @@ export function boardView(outlet, { sid }) {
     const { teamA, teamB } = game;
     scene.set({
       court, known, game: game.id, move,
-      people: [...teamB, ...teamA].map((pid) => ({ name: name(pid), me: false, figure: members ? figureOf(members.get(pid)) : null })),
+      people: [...teamB, ...teamA].map((pid) => ({ id: pid, name: name(pid), me: false, figure: members ? figureOf(members.get(pid)) : null })),
       flat: () => courtField({ teamA, teamB, nameOf: name }),
     });
     return box(formatElapsed(Date.now() - toMillis(game.startedAt)), scorePill(game), scene.el,
@@ -139,22 +149,24 @@ export function boardView(outlet, { sid }) {
     if (session === undefined) return message('กำลังโหลด…');
     if (session === null) return message('ไม่พบรอบนี้');
     if (session.status !== 'open') return message('รอบนี้ปิดแล้ว ขอบคุณทุกคนที่มาตี');
+    if (gotEntries && gotGames) call?.look({ session, entries, games, members: members && [...members.values()] });
     const q = buildQueue(entries.filter((e) => e.status !== 'cancelled'), games);
     const name = (id) => q.people.get(id)?.name || '(?)';
     const stories = teller.now(session, games);
     const { courts, next: expire } = boardCourts(session, games, Date.now());
 
+    const team = (ids) => h('span', {}, ids.map((id, i) => [i ? ' + ' : '', h('span', { 'data-who': id }, name(id))]));
     let label = 'คู่ถัดไป', first, rest, unit = 'คน', holders = null;   // holders = ทีมที่ชนะและครองคอร์ทอยู่
     if (session.queueMode === 'teams') {
       const tq = teamQueue(session.teams || [], q.people, games, freeCourts(session, games));
       holders = tq.holders;
       const teams = tq.waiting.map((t) => t.players.map(name).join(' + '));
-      [label, first, rest, unit] = ['ทีมถัดไป', teams[0] ?? 'ไม่มีทีมรอ', teams.slice(1), 'ทีม'];
+      [label, first, rest, unit] = ['ทีมถัดไป', teams.length ? team(tq.waiting[0].players) : 'ไม่มีทีมรอ', teams.slice(1), 'ทีม'];
     } else {
       const next = suggestNextGame(q.available, games);
       const ids = new Set(next ? [...next.teamA, ...next.teamB].map((p) => p.id) : []);
-      const team = (list) => h('span', {}, list.map((p) => p.name).join(' + '));
-      first = next ? [team(next.teamA), h('span', { class: 'next-vs' }, 'พบ'), team(next.teamB)] : `รอคนเพิ่ม (ว่าง ${q.available.length} คน ต้องมี 4)`;
+      const side = (list) => team(list.map((p) => p.id));
+      first = next ? [side(next.teamA), h('span', { class: 'next-vs' }, 'พบ'), side(next.teamB)] : `รอคนเพิ่ม (ว่าง ${q.available.length} คน ต้องมี 4)`;
       rest = q.available.filter((p) => !ids.has(p.id)).map((p) => p.name);
     }
     const restLine = rest.length ? h('p', { class: 'board-rest' }) : null;
@@ -168,9 +180,10 @@ export function boardView(outlet, { sid }) {
         : h('p', { class: 'board-msg' }, 'ยังไม่เปิดคอร์ท'),
       h('div', { class: 'board-foot' },
         h('div', { class: 'grow' },
-          h('p', { class: 'board-next' }, h('span', { class: 'board-label' }, label), first),
+          h('p', { class: 'board-next', 'data-next': true }, h('span', { class: 'board-label', 'data-next-label': label }, label), first),
           restLine ? h('div', { class: 'board-wait' }, h('span', { class: 'board-label' }, 'รอต่อ'), restLine) : null),
-        closeBtn()));
+        call?.button('line'), closeBtn()));
+    call?.paint();
     if (restLine) fitLine(restLine, rest, unit);
     for (const { id, kind } of courts) {
       const scene = sceneOf(id);
@@ -210,7 +223,9 @@ export function boardView(outlet, { sid }) {
   document.addEventListener('visibilitychange', redraw);
   document.fonts?.ready.then(() => { if (el.isConnected) draw(); });   // ฟอนต์มาทีหลัง → วัดความกว้างใหม่
   return () => {
+    gone = true;
     stop?.();
+    call?.close();
     clearTimeout(timer);
     clearInterval(beat);
     scenes.forEach((s) => s.end());

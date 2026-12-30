@@ -2,6 +2,7 @@
 // iPad ต้องแตะจอก่อน 1 ครั้งถึงมีเสียง: เรียก play() จากการแตะโดยตรง
 const BLOCKED = 'เครื่องยังไม่ยอมเปิดเสียง แตะอีกครั้ง';
 const WAKE_MS = 1500;
+const LATE_MS = 2000;   // เลยเวลาที่ควรจบแล้วยังไม่จบ = เครื่องหยุดเล่นไปเงียบ ๆ (iPad หลังสลับแอปหรือมีสายเข้า)
 const quiet = () => {};
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -11,7 +12,7 @@ const newContext = () => {
   return new AudioContext();
 };
 
-export function createPlayer({ makeContext = newContext, sleep = wait } = {}) {
+export function createPlayer({ makeContext = newContext, sleep = wait, late = LATE_MS } = {}) {
   let ctx = null;
   let source = null;
   let run = 0;
@@ -30,7 +31,11 @@ export function createPlayer({ makeContext = newContext, sleep = wait } = {}) {
     source = ctx.createBufferSource();
     source.buffer = buffer;
     source.connect(ctx.destination);
-    return new Promise((done) => { source.onended = done; source.start(); });
+    return new Promise((done, fail) => {
+      const timer = setTimeout(fail, (pcm.length / rate) * 1000 + late, new Error(BLOCKED));
+      source.onended = () => { clearTimeout(timer); done(); };
+      source.start();
+    });
   }
 
   function stop() {
@@ -54,7 +59,13 @@ export function createPlayer({ makeContext = newContext, sleep = wait } = {}) {
     tell = onStep;
     for (const [i, step] of steps.entries()) {
       tell(step);
-      await one(step.clip);
+      try { await one(step.clip); } catch (err) {
+        if (run !== mine) return false;
+        stop();
+        ctx.close();
+        ctx = null;   // ตัวเล่นนี้ค้างแล้ว แตะครั้งต่อไปได้ตัวใหม่
+        throw err;
+      }
       if (run === mine && i < steps.length - 1) await sleep(step.gap);
       if (run !== mine) return false;
     }
@@ -66,8 +77,10 @@ export function createPlayer({ makeContext = newContext, sleep = wait } = {}) {
   return {
     play,
     stop,
-    /** เรียกตอนแตะ ก่อนงานที่ต้องรอ: เสียงที่ได้ทีหลังจะเล่นเองได้ */
-    wake: () => awake().catch(() => {}),
+    /** เรียกตอนแตะ ก่อนงานที่ต้องรอ: เสียงที่ได้ทีหลังจะเล่นเองได้; คืนว่าเครื่องยอมไหม */
+    wake: () => awake().then(() => true, () => false),
+    /** ส่งเสียงได้เลยไหม โดยไม่ต้องแตะจอ */
+    ready: () => ctx?.state === 'running',
     close() { stop(); ctx?.close(); ctx = null; },
   };
 }

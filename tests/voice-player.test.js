@@ -5,13 +5,13 @@ import { createPlayer } from '../js/voice-player.js';
 
 const clip = (n, rate = 24000) => ({ rate, pcm: Int16Array.of(n * 100, -32768, 32767) });
 /** AudioContext จำลอง: เล่นจบทันทีในรอบถัดไป (ends = false → ค้างจนกว่าจะสั่งหยุด) */
-function rig({ state = 'running', ends = true, wakes = true } = {}) {
+function rig({ state = 'running', ends = true, wakes = true, late } = {}) {
   const log = [];
   let contexts = 0;
   const makeContext = () => {
     contexts += 1;
     return {
-      state, destination: 'ลำโพง',
+      state, destination: 'ลำโพง', close() { log.push('ปิด'); },
       async resume() { log.push('resume'); if (wakes) this.state = 'running'; },
       createBuffer: (channels, length, rate) => ({ rate, data: null, copyToChannel(d) { this.data = [...d]; } }),
       createBufferSource: () => ({
@@ -22,7 +22,7 @@ function rig({ state = 'running', ends = true, wakes = true } = {}) {
     };
   };
   const waits = [];
-  const player = createPlayer({ makeContext, sleep: async (ms) => { waits.push(ms); } });
+  const player = createPlayer({ makeContext, sleep: async (ms) => { waits.push(ms); }, late });
   return { player, waits, contexts: () => contexts, played: () => log.filter(Array.isArray).map((x) => x[1]), log };
 }
 const steps = (...ns) => ns.map((n) => ({ id: 'c' + n, clip: clip(n), gap: n * 10 }));
@@ -92,6 +92,21 @@ describe('iPad ยังไม่ปลดล็อกเสียง', () => {
     await r.player.play(steps(1));
     assert.ok(!r.log.includes('resume'));
     await rig({ state: 'suspended', wakes: false }).player.wake();   // ปลุกไม่ขึ้นก็ไม่ error
+  });
+  it('บอกได้ว่าปลุกขึ้นไหม และตอนนี้ส่งเสียงได้ไหม', async () => {
+    const good = rig({ state: 'suspended' }), bad = rig({ state: 'suspended', wakes: false });
+    assert.equal(good.player.ready(), false);
+    assert.deepEqual([await good.player.wake(), good.player.ready()], [true, true]);
+    assert.deepEqual([await bad.player.wake(), bad.player.ready()], [false, false]);
+  });
+  it('บอกว่าเปิดอยู่แต่ไม่เล่นจริง (iPad หลังสลับแอป) = ไม่ค้างรอ แจ้งให้แตะ แล้วใช้ตัวเล่นใหม่', async () => {
+    const r = rig({ ends: false, late: 10 });
+    const seen = [];
+    await assert.rejects(r.player.play(steps(1, 2), (s) => seen.push(s?.id ?? null)), /ยังไม่ยอมเปิดเสียง/);
+    assert.deepEqual([r.played(), seen, r.player.ready()], [[1], ['c1', null], false]);
+    assert.ok(r.log.includes('ปิด'));
+    await r.player.wake();
+    assert.equal(r.contexts(), 2);
   });
   it('ปลุกไม่ขึ้น = บอกให้แตะใหม่ ไม่ค้างรอ', async () => {
     await assert.rejects(rig({ state: 'suspended', wakes: false }).player.play(steps(1)), /ยังไม่ยอมเปิดเสียง/);

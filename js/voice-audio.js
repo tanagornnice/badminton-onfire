@@ -9,6 +9,19 @@ const MAX_GAIN = 20;
 const KNEE = 0.7;
 const ROOF = 0.98;
 
+const CHIME = { rate: 24000, notes: [[1319, 0], [1047, 0.26]], length: 1.1, loud: 0.42 };
+let bell = null;
+/** กริ่งสองจังหวะนำก่อนเรียก สร้างในเครื่อง */
+export function chime() {
+  const { rate, notes, length, loud } = CHIME;
+  const at = (i) => notes.reduce((sum, [hz, from]) => {
+    const t = i / rate - from;
+    return t < 0 ? sum : sum + loud * Math.min(1, t / FADE_S) * Math.exp(-6.5 * t) * (Math.sin(2 * Math.PI * hz * t) + 0.3 * Math.sin(4 * Math.PI * hz * t));
+  }, 0);
+  bell ??= { rate, pcm: Int16Array.from({ length: rate * length }, (_, i) => Math.round(soft(at(i)) * 32767)) };
+  return bell;
+}
+
 /** @param {Uint8Array} bytes ไฟล์ WAV PCM 16 บิต @returns {{rate:number, samples:Float32Array}} */
 export function readWav(bytes) {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

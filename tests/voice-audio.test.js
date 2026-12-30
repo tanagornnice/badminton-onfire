@@ -1,7 +1,7 @@
 // Unit test: js/voice-audio.js — อ่านไฟล์เสียง ตัดช่วงเงียบ ปรับความดังให้เท่ากันก่อนเก็บ — รันผ่าน: npm run test:unit
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readWav, tidy } from '../js/voice-audio.js';
+import { chime, readWav, tidy } from '../js/voice-audio.js';
 
 const RATE = 24000;
 const sec = (s) => Math.round(s * RATE);
@@ -70,4 +70,15 @@ describe('เตรียมเสียงก่อนเก็บ', () => {
     assert.throws(() => tidy({ rate: RATE, samples: tone(1, 0.0005) }), /ไม่ได้ยินเสียง/);
     assert.throws(() => tidy({ rate: RATE, samples: new Float32Array(0) }), /ไม่ได้ยินเสียง/);
   });
+});
+
+describe('กริ่งนำก่อนเรียก', () => {
+  const { rate, pcm } = chime();
+  const peak = (from, to) => pcm.slice(from * rate, to * rate).reduce((m, x) => Math.max(m, Math.abs(x)), 0) / 32767;
+  it('สั้น ดังพอ ไม่แตก จบด้วยความเงียบ', () => {
+    assert.ok(pcm.length / rate > 0.6 && pcm.length / rate < 1.5);
+    assert.ok(peak(0, 0.3) > 0.4 && peak(0, 2) < 0.95);
+    assert.ok(peak(pcm.length / rate - 0.05, 2) < 0.03);
+  });
+  it('เริ่มนุ่ม ไม่มีเสียงแป๊ก', () => assert.ok(Math.abs(pcm[0]) < 300));
 });

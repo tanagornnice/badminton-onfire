@@ -48,6 +48,10 @@ export const voicePref = {
   set: (v) => write(VOICE, v),
 };
 
+/** เปิดเสียงเรียกในเครื่องนี้ (จอข้างสนามกับหน้าจัดคิวใช้ร่วมกัน ปกติปิด จะได้ไม่พูดซ้อนกันหลายเครื่อง) */
+const CALL = 'badminton.callVoice';
+export const callPref = { get: () => read(CALL) === '1', set: (on) => write(CALL, on ? '1' : '0') };
+
 /** แอดมินยืนยันแล้วว่าบอกกลุ่ม และไม่มีคนต่ำกว่า 18 (จำต่อเครื่องต่อก๊วน) */
 const agreedKey = (gid) => `badminton.voiceAgreed.${gid}`;
 export const voiceAgreed = { get: (gid) => read(agreedKey(gid)) === '1', set: (gid) => write(agreedKey(gid), '1') };

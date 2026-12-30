@@ -5,8 +5,8 @@
 // แก้ไฟล์แอปแล้วต้องรัน npm run stamp ให้ BUILD เปลี่ยน ไม่งั้นผู้ใช้ไม่ได้ของใหม่ (tests/sw.test.js เช็คให้)
 // localhost (ตอนพัฒนา) + ไฟล์ที่ไม่มีในสำเนา → network-first ตามเดิม
 // เพิ่มไฟล์ใหม่ในแอป → ต้องเพิ่มใน SHELL ด้วย (tests/sw.test.js เช็คให้)
-const BUILD = '858adbf097e2';
-const CACHE = `badminton-shell-v74-${BUILD}`;
+const BUILD = 'cd4f0c7790d3';
+const CACHE = `badminton-shell-v75-${BUILD}`;
 // ภาพประกอบเก็บแยก: โหลดเฉพาะที่เปิดดู และไม่โหลดซ้ำเมื่อปล่อยเวอร์ชันใหม่ (เลขชุดต้องตรงกับ ART ใน js/art.js)
 const ART_SET = 2;
 const ART_CACHE = `tobgan-art-${ART_SET}`;
@@ -79,10 +79,15 @@ const SHELL = [
   'js/voice.js',
   'js/voice-ai.js',
   'js/voice-audio.js',
+  'js/voice-device.js',
   'js/voice-maker.js',
   'js/voice-player.js',
   'js/voice-record.js',
   'js/voice-store.js',
+  'js/call-queue.js',
+  'js/call-voice.js',
+  'js/caller.js',
+  'js/views/call-ui.js',
   'js/views/admin-voice.js',
   'js/views/voice-dialogs.js',
   'js/waited.js',

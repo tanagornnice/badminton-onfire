@@ -19,10 +19,14 @@ const GUEST_KEEP_MS = 30 * 864e5;
 
 // ---- ต้องมีเสียงอะไรบ้าง ----
 
-const word = (text) => ({ id: `w:${text}`, name: text, say: text, skip: false, guest: false });
+const wordId = (text) => `w:${text}`;
+const word = (text) => ({ id: wordId(text), name: text, say: text, skip: false, guest: false });
 /** "คอร์ท A 1" — ตัวอักษรกับตัวเลขอ่านแยกกัน */
 const courtSay = (session, id) => courtLabel(session, id).replace(/(\p{L})(?=\p{N})|(\p{N})(?=\p{L})/gu, '$& ');
 const nextSay = (session) => `${session.queueMode === 'teams' ? 'ทีม' : 'คู่'}ถัดไป เตรียมตัว`;
+/** id ของคำที่ใช้เรียกคอร์ทนี้ และคำเตือนคู่ถัดไป */
+export const courtWords = (session, id) => [`ลง${courtSay(session, id)}`, courtSay(session, id)].map(wordId);
+export const nextWord = (session) => wordId(nextSay(session));
 
 /** คำในสนามของรอบ: ทุกคอร์ทรวมที่ปิดอยู่ (เปิดเพิ่มกลางคันแล้วเรียกได้เลย) */
 export const wordsOf = (session) => (!session ? [] : [
@@ -73,18 +77,24 @@ export function progressOf(items, clips, voice) {
 
 const GAP = { court: 500, partner: 200, side: 450, again: 1000 };   // เว้นหลังแต่ละชิ้น (ms)
 
+const sideSteps = (ids, last) => ids.map((id, i) => ({ id, gap: i < ids.length - 1 ? GAP.partner : last }));
+
+/** เรียก 1 ครั้ง: ลงคอร์ท 5 … A A … พบ … B B … คอร์ท 5 */
+export function courtSteps({ session, court, teamA, teamB }) {
+  const [go, end] = courtWords(session, court);
+  return [{ id: go, gap: GAP.court }, ...sideSteps(teamA, GAP.side), { id: wordId('พบ'), gap: GAP.side }, ...sideSteps(teamB, GAP.court), { id: end, gap: GAP.again }];
+}
+/** คู่ถัดไป เตรียมตัว … A A … B B; next = ฝั่งละชุด หรือทีมเดียว */
+export const nextSteps = ({ session, next }) => [{ id: nextWord(session), gap: GAP.court }, ...next.flatMap((ids) => sideSteps(ids, GAP.side))];
+
 /**
- * ลงคอร์ท 5 … A A … พบ … B B … คอร์ท 5 (2 ครั้ง) แล้ว คู่ถัดไป เตรียมตัว …
- * @param {{session:object, court:number, teamA:string[], teamB:string[], next:string[][]|null}} call  next = ฝั่งละชุด หรือทีมเดียว
+ * ทั้งชุดเหมือนวันตีจริง: เรียก 2 ครั้ง แล้วเตือนคู่ถัดไป
+ * @param {{session:object, court:number, teamA:string[], teamB:string[], next:string[][]|null}} call  next = null: ไม่เตือน
  * @returns {Array<{id:string, gap:number, part:number}>} part = ครั้งที่ 1, ครั้งที่ 2, เตือนคู่ถัดไป
  */
-export function callSteps({ session, court, teamA, teamB, next }) {
-  const say = courtSay(session, court);
-  const side = (ids, last) => ids.map((id, i) => ({ id, gap: i < ids.length - 1 ? GAP.partner : last }));
-  const w = (text, gap) => ({ id: `w:${text}`, gap });
-  const once = [w(`ลง${say}`, GAP.court), ...side(teamA, GAP.side), w('พบ', GAP.side), ...side(teamB, GAP.court), w(say, GAP.again)];
-  const parts = [once, once, ...(next ? [[w(nextSay(session), GAP.court), ...next.flatMap((ids) => side(ids, GAP.side))]] : [])];
-  return parts.flatMap((steps, part) => steps.map((s) => ({ ...s, part })));
+export function callSteps(call) {
+  const once = courtSteps(call);
+  return [once, once, ...(call.next ? [nextSteps(call)] : [])].flatMap((steps, part) => steps.map((s) => ({ ...s, part })));
 }
 
 /** คอร์ทตัวอย่างของปุ่ม "ฟังทั้งชุด": 8 คนแรกที่มีเสียงแล้ว; ยังฟังไม่ได้ = null */

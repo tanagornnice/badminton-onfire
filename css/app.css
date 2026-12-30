@@ -325,7 +325,10 @@ button.link-row { width: 100%; border: 0; background: none; font: inherit; text-
 .talk p + h2, .talk .plain + h2 { margin-top: 26px; }
 .talk .btn + p { margin: 8px 0 0; }
 .sent-title { margin: 0 0 6px; font-weight: 700; }
-.desk-tools { margin-bottom: 18px; }
+.desk-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 18px; }
+.desk-tools .btn { padding-inline: 10px; }
+.sheet .call-miss { margin: -6px 0 18px; }
+.call-miss a { white-space: nowrap; }
 .sent-text { margin: 0; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--court-soft); white-space: pre-line; font-size: 0.95rem; overflow-wrap: anywhere; }
 .btn[hidden] { display: none; }
 .profile-preview { text-align: center; }
@@ -1003,6 +1006,46 @@ body:has(.board) main { flex: 1 1 0; min-height: 0; max-width: none; padding: 0;
 .board-wait { display: flex; align-items: baseline; gap: 0.6em; margin-top: 2px; }
 .board-rest { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; font-size: clamp(1.1rem, 2.1vw, 1.6rem); font-weight: 600; line-height: 1.45; }
 .board-close { flex: none; min-width: 64px; }
+/* เสียงเรียก (js/views/call-ui.js): สีทอง = กำลังพูด */
+.board-foot .btn { flex: none; }
+.board-foot .btn.line { background: transparent; border-color: var(--on-court); color: var(--on-dark); }
+.board-foot .btn.line:hover { background: var(--court); }
+.btn.call-need, .btn.call-need:hover { background: var(--gold); border-color: var(--gold); color: var(--night); }
+.board-foot .call-need { min-height: 60px; padding: 6px 24px; font-size: 1.25rem; }
+.bct .ct-head h2 { justify-self: start; }
+.bcall {
+  display: inline-flex; align-items: center; gap: 0.4em; min-height: 48px; margin: -8px 0 -8px -10px; padding: 0 12px 0 10px; border: 0; border-radius: 12px;
+  background: none; color: inherit; font: inherit; text-shadow: inherit; cursor: pointer;
+}
+.call-ic { display: grid; place-items: center; }
+.bcall .call-ic { font-size: inherit; }
+.bcall .ico { width: 1.05em; height: 1.05em; margin: 0; }
+.bcall[data-state="wait"] { box-shadow: inset 0 0 0 2px var(--gold); }
+.bcall[data-state="now"] { background: var(--gold); color: var(--night); text-shadow: none; }
+.bct.calling .scene::after { content: ""; position: absolute; z-index: 2; inset: 0; border: 6px solid var(--gold); border-radius: inherit; pointer-events: none; }
+.scene-tag.said, .pl.said span { background: var(--gold); color: var(--night); }
+.board-next [data-who] { display: inline-block; max-width: 100%; }   /* ไม่ตัดกลางชื่อ */
+.board-next .said, .board-label.said { color: var(--gold); }
+.board-label.said { font-weight: 800; }
+/* มือถือแนวตั้ง 2 คอร์ท: ชื่อคอร์ท ปุ่ม และเวลา ต้องอยู่ในบรรทัดเดียว */
+@container (max-width: 230px) {
+  .bct .ct-head:has(.bcall) { left: 12px; right: 12px; gap: 4px; font-size: 0.95rem; }
+  .bcall { gap: 0.25em; margin-left: -8px; padding: 0 8px; }
+  .bct.calling .scene::after { border-width: 3px; }
+}
+@container (max-width: 160px) { .bct .ct-head:has(.bcall) > span { grid-area: 3 / 1; justify-self: start; } }
+@media (max-width: 359px) { .board-foot .call-need { padding-inline: 14px; font-size: 1rem; } }
+@media (max-width: 699px) {
+  .board-foot { flex-wrap: wrap; justify-content: space-between; gap: 12px; padding-inline: 16px; }
+  .board-foot .grow { flex-basis: 100%; }
+}
+.call-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.call-btn { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -8px 0; padding: 0; border: 0; border-radius: 50%; background: var(--court-soft); color: var(--court-deep); cursor: pointer; }
+.call-btn:hover { background: var(--court-soft-hover); }
+.call-btn .ico { width: 22px; height: 22px; margin: 0; }
+.call-btn[data-state="wait"] { box-shadow: inset 0 0 0 2px var(--gold); }
+.call-btn[data-state="now"] { background: var(--gold); color: var(--night); }
+.next-pair .said { display: inline-block; max-width: 100%; padding: 0.05em 0.4em 0.15em; margin: -0.05em -0.4em -0.15em; border-radius: 10px; background: var(--gold); color: var(--night); }
 /* จอแคบ/แนวตั้ง: คอร์ทไม่เกิน 2 คอลัมน์ และเลื่อนได้ */
 @media (max-width: 999px) {
   body:has(.board) { height: auto; min-height: 100dvh; overflow: visible; }

@@ -30,6 +30,7 @@ import { askCourtNames } from './admin-courts.js';
 import { createShuttleCard } from './shuttle.js';
 import { getMyMemberId } from '../me.js';
 import { askConfirm, askPick } from '../dialogs.js';
+import { createCallUi } from './call-ui.js';
 
 /** "12 นาที" — นานผิดปกติ (≥ 3 ชม.) เปลี่ยนเป็นเตือน "ลืมจบเกม?" */
 function playingClock(t) {
@@ -50,9 +51,18 @@ export function adminQueueView(outlet, { sid }) {
   let override = null;  // { teamA:[id,id], teamB:[id,id] } หลัง admin สลับคน
   let busy = false;
   let historyOpen = false;
+  let gotEntries = false;
+  let gotGames = false;
 
   const el = h('div', { class: 'desk' });   // iPad แนวนอน: ซ้ายคอร์ท ขวาคน (css/app.css)
   render(outlet, el);
+  const call = createCallUi({ root: el, gid: () => groupIdOf(session), redraw: () => draw() });
+  /** เสียงเรียกตามข้อมูลล่าสุด (ได้ข้อมูลครบแล้วเท่านั้น) */
+  function lookCall() {
+    if (session === undefined) return;
+    if (session?.status !== 'open') call.look(null);
+    else if (gotEntries && gotGames) call.look({ session, entries, games, members });
+  }
 
   /** direct = fn จัดการตอนออฟไลน์เอง (createGame); อย่างอื่นเขียนลงเครื่องแล้วไปต่อ ไม่รอ server */
   async function run(fn, okMsg, { direct = false } = {}) {
@@ -105,10 +115,10 @@ export function adminQueueView(outlet, { sid }) {
   const team = (q, ids) => ids.map((id) => nameOf(q, id)).join(' + ');
 
   function playingCard(q, game) {
-    const side = (ids) => h('div', {}, ids.map((id) => h('div', {}, nameOf(q, id))));
-    return h('section', { class: 'card stack' },
+    const side = (ids) => h('div', {}, ids.map((id) => h('div', {}, h('span', { 'data-who': id }, nameOf(q, id)))));
+    return h('section', { class: 'card stack', 'data-court': String(game.court) },
       h('div', { class: 'row between' },
-        h('h2', {}, `${courtOf(game.court)} เล่นอยู่`),
+        h('div', { class: 'call-title' }, h('h2', {}, `${courtOf(game.court)} เล่นอยู่`), call.courtBell(game, courtOf(game.court))),
         playingClock(game.startedAt)),
       h('div', { class: 'next-pair' }, side(game.teamA), h('span', { class: 'muted small' }, 'พบ'), side(game.teamB)),
       session.queueMode === 'teams' ? playingHolderNote(game, session.teams || [], games, (id) => nameOf(q, id), courtOf) : null,
@@ -299,6 +309,7 @@ export function adminQueueView(outlet, { sid }) {
 
   // ---------- วาด ----------
   function draw() {
+    lookCall();
     if (session === undefined) return render(el, h('p', { class: 'muted' }, 'กำลังโหลด…'));
     if (session === null) return render(el, h('p', { class: 'error' }, 'ไม่พบรอบนี้'));
     const q = buildQueue(entries.filter((e) => e.status !== 'cancelled'), games);
@@ -321,11 +332,12 @@ export function adminQueueView(outlet, { sid }) {
           : [h('div', { class: 'band-mid' }, 'ไม่มีคอร์ทว่าง'), h('p', {}, q.playing.length ? 'พอจบเกม คู่ถัดไปจะขึ้นตรงนี้' : 'เปิดคอร์ทก่อนถึงจะจัดคู่ได้')]),
       h('div', { class: 'sheet' },
         h('div', { class: 'desk-courts' },
-          session.status === 'open' ? h('div', { class: 'desk-tools' }, btn([icon('edit'), 'ชื่อคอร์ท'], renameCourts)) : null,
+          session.status === 'open' ? [h('div', { class: 'desk-tools' }, call.button(), btn([icon('edit'), 'ชื่อคอร์ท'], renameCourts)), call.note()] : null,
           otherCourts, shuttleCard(session)),
         h('div', { class: 'desk-people' }, teamsMode ? panel.teamsSection(ctx) : null, peopleSection(q, teamsMode)),
         h('div', { class: 'desk-more' }, gameHistory(games, (id) => nameOf(q, id), courtOf, { onEdit: (g) => editScore(q, g), open: historyOpen, onToggle: (v) => { historyOpen = v; } }))),
     );
+    call.paint();
   }
   draw();
 
@@ -336,13 +348,13 @@ export function adminQueueView(outlet, { sid }) {
       wake.want(s?.status === 'open');
       if (s) {
         setCurrentGroup(groupIdOf(s));
-        stopMembers ??= watchMembers(groupIdOf(s), (list) => { members = list; }, (err) => console.warn('โหลดสมาชิกไม่สำเร็จ:', err));
+        stopMembers ??= watchMembers(groupIdOf(s), (list) => { members = list; lookCall(); }, (err) => console.warn('โหลดสมาชิกไม่สำเร็จ:', err));
       }
       draw();
     }, onError),
-    watchEntries(sid, (list) => { entries = list; draw(); }, onError),
-    watchGames(sid, (list) => { games = list; draw(); }, onError),
+    watchEntries(sid, (list) => { entries = list; gotEntries = true; draw(); }, onError),
+    watchGames(sid, (list) => { games = list; gotGames = true; draw(); }, onError),
   ];
   const timer = setInterval(draw, 30000);   // อัปเดตเวลาที่เล่นไป
-  return () => { stops.forEach((s) => s()); stopMembers?.(); wake.stop(); clearInterval(timer); };
+  return () => { stops.forEach((s) => s()); stopMembers?.(); call.close(); wake.stop(); clearInterval(timer); };
 }
