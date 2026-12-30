@@ -155,6 +155,7 @@ route('/stats/all', redirect((g) => `/g/${g}/stats/all`));
 route('/admin', adminOnly(adminView('adminHomeView')));
 route('/admin/g/:gid', adminOnly(adminView('adminGroupView')));
 route('/admin/g/:gid/members', adminOnly(adminView('adminMembersView')));
+route('/admin/g/:gid/voice', adminOnly(groupAdminOnly(adminView('adminVoiceView'))));
 route('/admin/g/:gid/session/new', adminOnly(groupAdminOnly(adminView('newSessionView'))));
 route('/admin/members', redirect(() => '/admin/g/main/members'));
 route('/admin/session/new', redirect(() => '/admin/g/main/session/new'));

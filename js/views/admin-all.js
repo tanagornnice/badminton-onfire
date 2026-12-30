@@ -4,3 +4,4 @@ export { adminMembersView, adminAdminsView } from './admin-members.js';
 export { newSessionView, adminSessionView } from './admin-session.js';
 export { adminImportView } from './admin-import.js';
 export { adminQueueView } from './admin-queue.js';
+export { adminVoiceView } from './admin-voice.js';

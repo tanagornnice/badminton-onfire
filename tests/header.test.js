@@ -36,6 +36,7 @@ describe('pageTitle', () => {
     assert.equal(pageTitle('/s/a/queue', 'ก๊วน ก'), 'คิวสด · ก๊วน ก · ตบกัน');
     assert.equal(pageTitle('/s/a/board', 'ก๊วน ก'), 'จอข้างสนาม · ก๊วน ก · ตบกัน');
     assert.equal(pageTitle('/admin/s/a/queue', 'ก๊วน ก'), 'จัดคิว · ก๊วน ก · ตบกัน');
+    assert.equal(pageTitle('/admin/g/main/voice', 'ก๊วน ก'), 'เสียงเรียก · ก๊วน ก · ตบกัน');
     assert.equal(pageTitle('/g/main/stats/all', 'ตบกัน'), 'สถิติ · ตบกัน');
     assert.equal(pageTitle('/', 'ตบกัน'), 'ตบกัน');
     assert.deepEqual(['/help', '/help/report', '/privacy', '/me', '/'].map(pageName), ['วิธีใช้', 'แจ้งปัญหา', 'ข้อมูลของคุณ', 'โปรไฟล์', null]);

@@ -197,6 +197,7 @@ export function adminGroupView(outlet, { gid }) {
         owedEl,
         monthSummaryRow(gid, groupNameOf),
         linkRow('chart', 'สถิติของก๊วน', `#/g/${gid}/stats`),
+        linkRow('speaker', 'เสียงเรียก', `#/admin/g/${gid}/voice`, 'สร้างเสียงเรียกชื่อลงคอร์ท และลองฟัง'),
         seasonRow,
         talliesRow,
         backup,

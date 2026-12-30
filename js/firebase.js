@@ -46,6 +46,8 @@ if (!USE_EMULATOR && APP_CHECK_SITE_KEY) {
   }
 }
 export const auth = getAuth(app);
+/** Firebase AI Logic — โหลดเฉพาะตอนแอดมินสร้างเสียงเรียก (js/voice-ai.js) */
+export const loadAI = () => import('https://www.gstatic.com/firebasejs/13.4.0/firebase-ai.js');
 // Week 3 Q8: เก็บข้อมูล Firestore ไว้ในเครื่อง (IndexedDB) → เปิดแอปตอนเน็ตหลุดยังเห็นข้อมูลล่าสุด
 // หลายแท็บใช้ cache ร่วมกันได้; ถ้าตั้งไม่ได้ (เช่น browser ไม่รองรับ) → ใช้แบบปกติ (memory)
 function createDb() {

@@ -546,6 +546,34 @@ button.court-pick:hover { background: var(--court-soft); }
 .court-pick strong { grid-column: 1; font-size: 1.06rem; overflow-wrap: anywhere; }
 .court-pick small { grid-column: 1; color: var(--muted); font-size: 0.8rem; }
 .court-pick .ico { grid-column: 2; grid-row: 1 / span 2; margin: 0; color: var(--court); }
+/* หน้าเสียงเรียก (#/admin/g/:gid/voice) */
+.ico.solid { fill: currentColor; }
+.band .vc-court { margin: 14px 0 0; font-size: 1.35rem; font-weight: 800; }
+.vc-words { min-height: 3em; margin: 0 0 10px; color: var(--on-court); }
+.vc-words b { color: var(--gold); font-weight: 800; }
+.vc-call { min-width: 190px; }
+.court-pick.lit { background: var(--gold); color: var(--night); }
+.sheet .vc-part + .vc-part { margin-top: 26px; }
+.desk-courts:has(.vc-part) { margin-bottom: 30px; }
+.sheet .vc-tight { margin: 4px 0 0; }
+.vc-part h2 { margin-top: 0; }
+.vc-voice { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.vc-voice .btn { min-height: 48px; }
+.vc-bar { height: 10px; border-radius: 999px; background: var(--track); overflow: hidden; }
+.vc-bar i { display: block; height: 100%; border-radius: inherit; background: var(--court); }
+.vc-note { margin: 12px 0 0; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--warn-bg); color: var(--warn-ink); white-space: pre-line; overflow-wrap: anywhere; }
+.vc-row { display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 12px; align-items: start; }
+.vc-play { display: grid; place-items: center; width: 44px; height: 44px; margin: 6px 0; padding: 0; border: 0; border-radius: 50%; background: var(--court-soft); color: var(--court-deep); cursor: pointer; }
+.vc-play:hover { background: var(--court-soft-hover); }
+.vc-play .ico { width: 20px; height: 20px; margin: 0; }
+.vc-play:disabled { background: none; box-shadow: inset 0 0 0 1.5px var(--line); color: var(--muted); cursor: default; }
+.vc-check { display: flex; gap: 10px; align-items: flex-start; min-height: 44px; padding: 8px 0; cursor: pointer; }
+.vc-check[hidden] { display: none; }
+.vc-check input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--court); }
+.vc-check .small { display: block; }
+.vc-level { display: flex; align-items: center; gap: 3px; height: 56px; margin: 4px 0; }
+.vc-level i { flex: 1; border-radius: 999px; background: var(--court); }
+.desk-people .link-list { margin: 8px 0 22px; }
 /* รายการให้เลือกในกล่อง (askPick) */
 .pick-list { max-height: 55dvh; overflow-y: auto; }
 .pick-row {

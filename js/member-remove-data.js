@@ -44,7 +44,7 @@ export async function removeMember(member, members) {
   b.delete(doc(db, 'memberPhotos', member.id));
   b.update(memberRef, {
     name: plan.name, active: false, removed: true,
-    lineKey: deleteField(), uids: deleteField(), profile: deleteField(), figure: deleteField(),
+    lineKey: deleteField(), uids: deleteField(), profile: deleteField(), figure: deleteField(), voiceSay: deleteField(), voiceSkip: deleteField(),
   });
   await b.commit();
   return plan.name;
