@@ -774,6 +774,26 @@ button.seg-item { border: 0; background: none; font: inherit; cursor: pointer; }
 .my-stats h2 { margin: 0 0 8px; }
 .my-stats > p { margin: 8px 0 0; }
 .figure-pick .seg { margin: 0; }
+/* แอดมิน: เพิ่มคนจากก๊วนอื่น */
+.add-list > li { padding: 2px 0; }
+.add-list > li.muted { padding: 14px 0; }
+.add-row { display: flex; align-items: center; gap: 12px; min-height: 56px; cursor: pointer; }
+.add-row input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--court); }
+.add-row .grow > * { display: block; line-height: 1.5; overflow-wrap: anywhere; }
+/* เข้าก๊วนใหม่ด้วยโปรไฟล์เดิม */
+.join-me { display: flex; align-items: center; gap: 14px; margin: 4px 0 6px; }
+.join-me .avatar { width: 64px; height: 64px; font-size: 1.7rem; }
+.join-me strong { display: block; font-size: 1.35rem; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
+/* โปรไฟล์ของฉัน: ผลงานแยกตามก๊วน — ก๊วนเยอะเลื่อนแนวนอน ชื่อก๊วนไม่ถูกตัด */
+.per-group { margin-top: 30px; }
+.per-group h2 { margin: 0 0 8px; }
+.per-group .seg { grid-auto-columns: minmax(max-content, 1fr); overflow-x: auto; scrollbar-width: none; margin: 0; }
+.per-group .seg-item { padding: 0 16px; }
+.per-group-level { margin: 14px 0 22px; }
+.same-note { display: flex; align-items: center; gap: 12px; margin: 16px 0 0; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--warn-bg); color: var(--warn-ink); }
+.same-note.soft { margin: 0 0 16px; background: var(--court-soft); color: var(--court-deep); }
+.same-note .grow { overflow-wrap: anywhere; }
+.same-note .btn { flex: none; }
 .my-nums { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; }
 .my-nums > div { display: flex; flex-direction: column-reverse; }
 .my-nums dt { font-size: 0.875rem; color: var(--muted); }

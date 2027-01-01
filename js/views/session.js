@@ -7,7 +7,7 @@ import {
   db, collection, doc, setDoc, updateDoc, onSnapshot, serverTimestamp,
 } from '../firebase.js';
 import { afterSignIn, getState, setCurrentGroup, subscribe } from '../state.js';
-import { canAdminGroup, groupIdOf, inGroup } from '../groups.js';
+import { canAdminGroup, groupIdOf, groupTitle, inGroup } from '../groups.js';
 import { h, render, toast, attempt } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
 import { checkIn, rest, resume, leave } from '../onsite.js';
@@ -24,7 +24,10 @@ import { liffEnabled, checkLine, initLiff, resetLine } from '../liff.js';
 import { onPairChange, pairedKey, unpair } from '../pair.js';
 import { pairCard } from './pair.js';
 import { deviceStep, myMemberIds, membersToApprove, requestFresh } from '../device.js';
-import { claimDevice, askDevice, watchMyRequest, watchRequests, approveDevice, dropRequest } from '../device-data.js';
+import { claimDevice, askDevice, watchMyRequest, watchRequests, approveDevice, dropRequest, shareDevices } from '../device-data.js';
+import { knownHere, isBlankProfile } from '../person.js';
+import { saveProfile, saveFigure } from '../profile-data.js';
+import { knownCard } from './join.js';
 import { deviceCard, requestCard } from './device.js';
 import { inviteGate } from '../invite.js';
 import { savedCode, checkInvite, recheckInvite } from '../invite-data.js';
@@ -61,6 +64,7 @@ export function sessionView(outlet, { sid }) {
   let lineKey = null;
   let lineError = null;
   let binding = false;   // กำลังเขียน lineKey
+  let notKnown = false;  // กด "ไม่ใช่ เลือกชื่ออื่น" → รายชื่อแบบเดิม
   // ผูกเครื่องกับชื่อ (2026-12-18): ชื่อหนึ่งใช้ได้เฉพาะเครื่องใน members.uids
   let uid = null;
   let deviceBlocked = null;   // ชื่อของฉันที่เครื่องนี้ยังใช้ไม่ได้ (ต้องขออนุญาต)
@@ -125,7 +129,8 @@ export function sessionView(outlet, { sid }) {
   }
 
   // ---------- LIFF: ผูกชื่อกับ LINE ----------
-  async function bindLine(m, ask) {
+  /** @param {boolean} [same] ยืนยันแล้วว่าเป็นคนเดียวกับชื่อในก๊วนอื่น → ใช้โปรไฟล์เดิมแทนของที่ค้างอยู่ในชื่อนี้ */
+  async function bindLine(m, ask, same = false) {
     if (binding) return;
     if (ask && !(await askConfirm({
       title: `คุณคือ "${m.name}" ใช่ไหม?`,
@@ -133,11 +138,13 @@ export function sessionView(outlet, { sid }) {
       ok: 'ใช่ ผูกชื่อนี้',
     }))) return;
     binding = true; drawMe();
+    const known = knownHere(members, gid, lineKey, uid);
     let ok = false;
     try {
       await updateDoc(doc(db, 'members', m.id), { lineKey, uids: [uid] });
       ok = true;
       toast(`ผูก "${m.name}" กับ LINE แล้ว`);
+      bringProfile(m, known, same);
     } catch (err) {
       if (err.code === 'permission-denied') redoInvite();
       toast(err.code === 'permission-denied'
@@ -147,6 +154,16 @@ export function sessionView(outlet, { sid }) {
     binding = false;
     if (ok) { search.value = ''; noteInput.value = ''; }
     reconcile();   // snapshot ของ members จะตามมาอีกที
+  }
+
+  /** มีโปรไฟล์ในก๊วนอื่นแล้ว → ใช้ต่อที่นี่ รวมเครื่องที่อนุญาตไว้ (ไม่สำเร็จ = ใช้ชื่อต่อได้ หน้าโปรไฟล์จะชวนทำให้ตรงกันเอง) */
+  async function bringProfile(m, { source, figure, devices }, same) {
+    if (!source) return;
+    try {
+      if (!isBlankProfile(source) && (same || isBlankProfile(m))) await saveProfile([m], source, source.profile, { keep: true });
+      if (figure && m.figure !== figure) await saveFigure([m.id], figure);
+      await shareDevices(m.id, devices);
+    } catch (err) { console.warn('ใช้โปรไฟล์เดิมไม่สำเร็จ:', err); }
   }
 
   /** ก๊วนนี้ต้องใช้ลิงก์เชิญไหม (แอดมินไม่ต้อง); undefined = ยังไม่รู้ */
@@ -167,6 +184,8 @@ export function sessionView(outlet, { sid }) {
   /** ใช้ LIFF: ตัดสินว่าเป็นใครจาก lineKey (เรียกทุกครั้งที่ members / ก๊วน / lineKey เปลี่ยน) */
   function reconcile() {
     if (line !== 'ready' || members == null || !gid) return;
+    const mine = myMemberIds(members, lineKey, uid);   // จำชื่อของฉันในก๊วนอื่นด้วย → หน้าโปรไฟล์เปิดได้จากทุกก๊วน
+    for (const m of members) if (m.active && mine.includes(m.id) && groupIdOf(m) !== gid) setMyMemberId(m.id, groupIdOf(m));
     const r = resolveMe(groupMembers(), lineKey, getMyMemberId(gid), autoBindAllowed() && !binding);
     if (binding && r.kind !== 'bound') return drawMe();   // รอผลการผูก
     const step = r.kind === 'bound' ? deviceStep(r.member, uid) : null;
@@ -320,6 +339,13 @@ export function sessionView(outlet, { sid }) {
     if (binding) return h('p', { class: 'muted' }, 'กำลังผูกชื่อกับ LINE…');
     const q = search.value.trim();
     const viaLine = line === 'ready';
+    const known = viaLine && !notKnown ? knownHere(members, gid, lineKey, uid) : null;
+    if (known?.here) {
+      return knownCard({
+        name: known.here.name, photo: known.source.profile?.photo, group: groupTitle(getState().groups?.find((g) => g.id === gid)),
+        onYes: () => bindLine(known.here, false, true), onOther: () => { notKnown = true; drawMe(); },
+      });
+    }
     const list = groupMembers()
       .filter((m) => m.active && (!viaLine || !m.lineKey) && (!q || m.name.includes(q))).sort(byThaiName);
     return h('div', { class: 'card stack' },

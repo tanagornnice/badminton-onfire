@@ -9,7 +9,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, writeBatch,
-  serverTimestamp, Timestamp, increment, arrayUnion,
+  serverTimestamp, Timestamp, increment, arrayUnion, deleteField,
 } from 'firebase/firestore';
 
 const PROJECT_ID = process.env.RULES_PROJECT || 'demo-badminton';
@@ -1448,5 +1448,68 @@ describe('ลิงก์เชิญ (2026-12-29)', () => {
   });
   it('แอดมินของก๊วนผูกชื่อตัวเองได้โดยไม่ต้องมีลิงก์', async () => {
     await assertSucceeds(bind(coB(), 'coB'));
+  });
+});
+
+describe('โปรไฟล์เดียวใช้ทุกก๊วน (2027-01-01)', () => {
+  const LINE = 'e'.repeat(64);
+  const JPG = 'data:image/jpeg;base64,AAAA';
+  const coAB = () => testEnv.authenticatedContext('coAB').firestore();
+  const groupsN = Array.from({ length: 8 }, (_, i) => `g${i}`);
+  const info = () => ({ photo: JPG, bio: 'ตบหนัก', hand: 'right', spot: 'back', updatedAt: serverTimestamp() });
+  before(() => testEnv.withSecurityRulesDisabled(async (ctx) => {
+    for (const g of groupsN) await setDoc(doc(ctx.firestore(), `groups/${g}`), { groupName: g });
+  }));
+  beforeEach(() => testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'admins/coAB'), { name: 'Co', role: 'coadmin', groups: ['g0', 'g1'] });
+    for (const g of groupsN) await setDoc(doc(db, `members/me-${g}`), { groupId: g, name: 'ผู้เล่น4', level: 2, active: true, createdAt: PAST, lineKey: LINE, uids: ['anon1'] });
+    await setDoc(doc(db, 'members/free'), { groupId: 'g1', name: 'ผู้เล่น4', level: 1, active: true, createdAt: PAST });
+  }));
+
+  it('บันทึกโปรไฟล์ + รูปใหญ่ 8 ก๊วนใน batch เดียวได้ (ไม่ชนเพดานจำนวนครั้งที่กฎอ่าน)', async () => {
+    const db = anon(), b = writeBatch(db);
+    for (const g of groupsN) {
+      b.update(doc(db, `members/me-${g}`), { profile: info() });
+      b.set(doc(db, `memberPhotos/me-${g}`), { data: JPG, updatedAt: serverTimestamp() });
+    }
+    await assertSucceeds(b.commit());
+  });
+  it('มีก๊วนเดียวที่เครื่องนี้ใช้ชื่อไม่ได้ปนมา = ไม่เปลี่ยนเลยทุกก๊วน', async () => {
+    await testEnv.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'members/me-g1'), { uids: ['other'] }));
+    const db = anon(), b = writeBatch(db);
+    for (const g of ['g0', 'g1']) b.update(doc(db, `members/me-${g}`), { profile: info() });
+    await assertFails(b.commit());
+  });
+  it('แอดมินเพิ่มคนจากก๊วนอื่น 20 คนพร้อมกัน พร้อมโปรไฟล์ LINE และเครื่อง', async () => {
+    const db = coAB(), b = writeBatch(db);
+    for (let i = 0; i < 20; i++) {
+      b.set(doc(db, `members/new${i}`), {
+        groupId: 'g1', name: `ผู้เล่น${i + 20}`, level: 2, active: true, createdAt: serverTimestamp(),
+        lineKey: LINE, uids: ['anon1'], profile: { ...info(), updatedAt: PAST }, figure: 'f',
+      });
+    }
+    await assertSucceeds(b.commit());
+  });
+  it('แอดมินเพิ่มเข้าก๊วนที่ไม่ได้ดูแลไม่ได้', async () => {
+    await assertFails(setDoc(doc(coAB(), 'members/newX'), { groupId: 'g5', name: 'ผู้เล่น30', level: 2, active: true, createdAt: serverTimestamp() }));
+  });
+  it('แอดมินแก้ชื่อ / เลิกผูก / ล้างโปรไฟล์ หลายก๊วนที่ดูแลใน batch เดียว', async () => {
+    const db = coAB(), b = writeBatch(db);
+    for (const g of ['g0', 'g1']) {
+      b.update(doc(db, `members/me-${g}`), { name: 'ผู้เล่น44', lineKey: deleteField(), uids: deleteField(), profile: deleteField() });
+      b.delete(doc(db, `memberPhotos/me-${g}`));
+    }
+    await assertSucceeds(b.commit());
+  });
+  it('ผูกชื่อที่แอดมินใส่ไว้ → คัดลอกโปรไฟล์ รูป ตัวในสนาม แล้วเพิ่มเครื่องเดิมทีละเครื่อง', async () => {
+    const db = anon(), ref = doc(db, 'members/free');
+    await assertSucceeds(updateDoc(ref, { lineKey: LINE, uids: ['anon1'] }));
+    const b = writeBatch(db);
+    b.update(ref, { profile: info() });
+    b.set(doc(db, 'memberPhotos/free'), { data: JPG, updatedAt: serverTimestamp() });
+    await assertSucceeds(b.commit());
+    await assertSucceeds(updateDoc(ref, { figure: 'f' }));
+    for (const u of ['PhoneAAAAAAAAAA', 'PhoneBBBBBBBBBB']) await assertSucceeds(updateDoc(ref, { uids: arrayUnion(u) }));
   });
 });

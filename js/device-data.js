@@ -37,8 +37,17 @@ export function approveDevice(mids, newUid) {
 /** ไม่อนุญาต / ยกเลิกคำขอ */
 export const dropRequest = (uid) => deleteDoc(requestRef(uid));
 
-/** admin ล้างเครื่องทั้งหมดของชื่อนี้ → เครื่องแรกที่เปิดหลังจากนี้ได้ไป */
-export const clearDevices = (mid) => updateDoc(memberRef(mid), { uids: deleteField() });
+/** ชื่อใหม่ของคนเดิมในอีกก๊วน → เครื่องอื่นที่อนุญาตไว้แล้วใช้ได้ด้วย (rules ให้เพิ่มทีละเครื่อง) */
+export async function shareDevices(mid, uids) {
+  for (const u of uids.slice(0, MAX_DEVICES - 1)) await updateDoc(memberRef(mid), { uids: arrayUnion(u) });
+}
+
+/** admin ล้างเครื่องทั้งหมดของชื่อพวกนี้ (คนเดียวกันทุกก๊วน) → เครื่องแรกที่เปิดหลังจากนี้ได้ไป */
+export function clearDevices(mids) {
+  const b = writeBatch(db);
+  for (const mid of mids) b.update(memberRef(mid), { uids: deleteField() });
+  return b.commit();
+}
 
 /** เชื่อมแอปหน้าโฮม (ยืนยันจากแอป LINE ที่ใช้ชื่ออยู่แล้ว): เพิ่มแอปหน้าโฮมเป็นอีกเครื่องของทุกชื่อของ LINE นี้ */
 export async function addPairedDevice(lineKey, myUid, newUid) {

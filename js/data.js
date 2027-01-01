@@ -3,14 +3,12 @@ import { db, doc, collection, query, where, onSnapshot } from './firebase.js';
 import { inGroup } from './groups.js';
 import { rememberRound } from './header.js';
 
+/** ฟังสมาชิกทุกก๊วน: cb(members[]) */
+export const watchAllMembers = (cb, onError) => onSnapshot(
+  collection(db, 'members'), (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }))), onError);
+
 /** ฟังสมาชิกของก๊วน gid: cb(members[]) — กรองฝั่ง client (สมาชิกเดิมไม่มี groupId) */
-export function watchMembers(gid, cb, onError) {
-  return onSnapshot(
-    collection(db, 'members'),
-    (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter(inGroup(gid))),
-    onError,
-  );
-}
+export const watchMembers = (gid, cb, onError) => watchAllMembers((list) => cb(list.filter(inGroup(gid))), onError);
 
 // serverTimestamps: 'estimate' → signedAt ที่ยังรอ server ได้ค่าประมาณจากเครื่อง (ไม่เป็น null)
 // ทำให้คนที่เพิ่งกดลงชื่อ ไปอยู่ท้ายรายชื่อทันที ไม่กระโดดไปมา

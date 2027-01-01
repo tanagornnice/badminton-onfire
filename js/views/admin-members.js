@@ -1,13 +1,16 @@
 // admin: จัดการสมาชิก (เพิ่ม / แก้ชื่อ / ระดับ / ปิดใช้งาน / ลบข้อมูล) และผู้ดูแล (co-admin)
 // หลายก๊วน: สมาชิกแยกต่อก๊วน (#/admin/g/:gid/members), co-admin กำหนดก๊วนที่ดูแลได้ (admins/{uid}.groups)
+// คนเดียวกันในหลายก๊วน (LINE เดียวกัน): ชื่อ การผูก LINE เครื่อง โปรไฟล์ ตัวในสนาม แก้ครั้งเดียวมีผลทุกก๊วนที่แอดมินคนนี้ดูแล; ระดับ/ปิดใช้งาน/ลบข้อมูล เฉพาะก๊วนนี้
 // LIFF (phase 2 ข้อ 1): ดูว่าใครผูกชื่อกับ LINE แล้ว + ยกเลิกการผูก (ผูกผิดคน / เปลี่ยนบัญชี LINE)
 import { errorText } from '../error-text.js';
 import {
-  db, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, deleteField, onSnapshot, serverTimestamp,
+  db, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, deleteField, onSnapshot, serverTimestamp, writeBatch,
 } from '../firebase.js';
 import { getState, subscribe, setCurrentGroup } from '../state.js';
-import { MAIN, canAdminGroup, groupTitle, roleName } from '../groups.js';
-import { watchMembers } from '../data.js';
+import { MAIN, canAdminGroup, groupTitle, inGroup, roleName } from '../groups.js';
+import { watchAllMembers } from '../data.js';
+import { leftIn, managedDocs, renameError, scopeText } from '../person-admin.js';
+import { addFromOthers } from './admin-add-others.js';
 import { clearDevices } from '../device-data.js';
 import { noGroupAccess } from './admin.js';
 import { pageBand } from './page.js';
@@ -46,7 +49,18 @@ export function adminMembersView(outlet, { gid }) {
 }
 
 function membersPage(outlet, gid, group) {
-  let members = [];
+  let all = [];       // ทุกก๊วน (หาชื่อของคนเดียวกัน)
+  let members = [];   // ก๊วนนี้
+  const titleOf = (id) => groupTitle(getState().groups?.find((g) => g.id === id));
+  /** ชื่อของคนนี้ทุกก๊วนที่ฉันดูแล */
+  const samePerson = (m) => managedDocs(all, m, (g) => canAdminGroup(getState(), g));
+  const withScope = (docs, body) => [body, scopeText(docs, titleOf)].filter(Boolean).join('\n\n');
+  const updateAll = (docs, change) => {
+    const b = writeBatch(db);
+    for (const d of docs) b.update(doc(db, 'members', d.id), change);
+    return b.commit();
+  };
+  const othersEl = addFromOthers(gid);
   const opened = new Set();   // แถวที่กางอยู่ (รายชื่อวาดใหม่ทุกครั้งที่ข้อมูลเปลี่ยน)
   const listEl = h('ul', { class: 'list link-list' });
   const countEl = h('p', { class: 'band-sub' });
@@ -74,36 +88,38 @@ function membersPage(outlet, gid, group) {
   }
 
   async function rename(m) {
-    const next = await askText({ title: `แก้ชื่อ "${m.name}"`, label: 'ชื่อใหม่', value: m.name, maxLength: 30 });
-    if (next == null || next.trim() === m.name) return;
-    const error = validateMemberName(next, members, m.id);
+    const next = await askText({ title: `แก้ชื่อ "${m.name}"`, body: withScope(samePerson(m)), label: 'ชื่อใหม่', value: m.name, maxLength: 30 });
+    if (next == null) return;
+    const docs = samePerson(m);
+    if (docs.every((d) => d.name === next.trim())) return;
+    const error = renameError(all, docs, next, titleOf);
     if (error) return toast(error, 'error');
-    attempt(() => updateDoc(doc(db, 'members', m.id), { name: next.trim() }), 'แก้ชื่อแล้ว');
+    attempt(() => updateAll(docs, { name: next.trim() }), 'แก้ชื่อแล้ว');
   }
 
   async function unbindLine(m) {
     if (!(await askConfirm({
       title: `ยกเลิกการผูก LINE ของ "${m.name}"?`,
-      body: 'เจ้าของชื่อต้องเปิดลิงก์ใน LINE แล้วเลือกชื่อใหม่อีกครั้ง', ok: 'ยกเลิกการผูก', cancel: 'ไม่ยกเลิก', danger: true,
+      body: withScope(samePerson(m), 'เจ้าของชื่อต้องเปิดลิงก์ใน LINE แล้วเลือกชื่อใหม่อีกครั้ง'), ok: 'ยกเลิกการผูก', cancel: 'ไม่ยกเลิก', danger: true,
     }))) return;
-    attempt(() => updateDoc(doc(db, 'members', m.id), { lineKey: deleteField(), uids: deleteField() }), `ยกเลิกการผูก LINE ของ ${m.name} แล้ว`);
+    attempt(() => updateAll(samePerson(m), { lineKey: deleteField(), uids: deleteField() }), `ยกเลิกการผูก LINE ของ ${m.name} แล้ว`);
   }
 
   async function resetDevices(m) {
     if (!(await askConfirm({
       title: `ล้างเครื่องของ "${m.name}"?`,
-      body: 'ใช้เมื่อเจ้าของชื่อเปลี่ยนมือถือหรือเครื่องเดิมใช้ไม่ได้แล้ว — เครื่องแรกที่เปิดลิงก์ใน LINE หลังจากนี้จะได้ใช้ชื่อนี้',
+      body: withScope(samePerson(m), 'ใช้เมื่อเจ้าของชื่อเปลี่ยนมือถือหรือเครื่องเดิมใช้ไม่ได้แล้ว — เครื่องแรกที่เปิดลิงก์ใน LINE หลังจากนี้จะได้ใช้ชื่อนี้'),
       ok: 'ล้างเครื่อง', danger: true,
     }))) return;
-    attempt(() => clearDevices(m.id), `ล้างเครื่องของ ${m.name} แล้ว`);
+    attempt(() => clearDevices(samePerson(m).map((d) => d.id)), `ล้างเครื่องของ ${m.name} แล้ว`);
   }
 
   async function resetProfile(m) {
     if (!(await askConfirm({
       title: `ล้างโปรไฟล์ของ "${m.name}"?`,
-      body: 'รูปและข้อมูลที่สมาชิกใส่ไว้จะถูกลบถาวร', ok: 'ล้างโปรไฟล์', danger: true,
+      body: withScope(samePerson(m), 'รูปและข้อมูลที่สมาชิกใส่ไว้จะถูกลบถาวร'), ok: 'ล้างโปรไฟล์', danger: true,
     }))) return;
-    attempt(() => clearProfile(m.id), `ล้างโปรไฟล์ของ ${m.name} แล้ว`);
+    attempt(() => clearProfile(samePerson(m).map((d) => d.id)), `ล้างโปรไฟล์ของ ${m.name} แล้ว`);
   }
 
   async function removeData(m) {
@@ -113,7 +129,7 @@ function membersPage(outlet, gid, group) {
     if (await attempt(async () => { plan = await checkRemove(m, members); })) {
       const blocked = blockedText(plan);
       if (blocked) toast(blocked, 'error');
-      else if (await askConfirm({ title: `ลบข้อมูลของ "${m.name}"?`, body: removeBody(plan), ok: 'ลบข้อมูล', danger: true })) {
+      else if (await askConfirm({ title: `ลบข้อมูลของ "${m.name}"?`, body: [removeBody(plan), leftIn(all, m, titleOf)].filter(Boolean).join('\n\n'), ok: 'ลบข้อมูล', danger: true })) {
         await attempt(async () => toast(`ลบข้อมูลแล้ว ผลเกมเก่าอยู่ในชื่อ ${await removeMember(m, members)}`));
       }
     }
@@ -151,7 +167,7 @@ function membersPage(outlet, gid, group) {
             h('select', {
               class: 'compact',
               'aria-label': `ตัวในสนามของ ${m.name}`,
-              onchange: (e) => attempt(() => saveFigure(m.id, e.target.value), `${m.name}: ตัว${FIGURES[e.target.value]}`),
+              onchange: (e) => attempt(() => saveFigure(samePerson(m).map((d) => d.id), e.target.value), `${m.name}: ตัว${FIGURES[e.target.value]}`),
             },
               hasFigure(m) ? null : h('option', { value: '', disabled: true, selected: true }, 'เลือกตัวในสนาม'),
               Object.entries(FIGURES).map(([v, label]) => h('option', { value: v, selected: v === m.figure }, `ตัว${label}`))),
@@ -186,6 +202,7 @@ function membersPage(outlet, gid, group) {
         h('label', { class: 'field' }, h('span', {}, 'ชื่อ (ห้ามมีช่องว่าง)'), nameInput),
         h('label', { class: 'field' }, h('span', {}, 'ระดับมือ'), newLevel),
         addBtn),
+      othersEl,
       h('h2', {}, 'รายชื่อสมาชิก'),
       h('p', { class: 'muted small', style: 'margin:0' }, 'แตะชื่อเพื่อแก้ชื่อ ระดับมือ ตัวหญิง/ชายในสนาม ปิดใช้งาน หรือลบข้อมูล'),
       listEl,
@@ -198,8 +215,8 @@ function membersPage(outlet, gid, group) {
   );
   drawList();
 
-  return watchMembers(gid,
-    (list) => { members = list; drawList(); },
+  return watchAllMembers(
+    (list) => { all = list; members = list.filter(inGroup(gid)); drawList(); othersEl.update(list); },
     (err) => toast('โหลดสมาชิกไม่สำเร็จ: ' + errorText(err), 'error'),
   );
 }
