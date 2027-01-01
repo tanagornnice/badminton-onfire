@@ -8,7 +8,7 @@ import {
 } from '../firebase.js';
 import { afterSignIn, getState, setCurrentGroup, subscribe } from '../state.js';
 import { canAdminGroup, groupIdOf, groupTitle, inGroup } from '../groups.js';
-import { h, render, toast, attempt } from '../dom.js';
+import { h, render, toast, attempt, needNet } from '../dom.js';
 import { watchSession, watchEntries, watchGames } from '../data.js';
 import { checkIn, rest, resume, leave } from '../onsite.js';
 import { rosterLead, promoted } from '../roster.js';
@@ -25,9 +25,10 @@ import { onPairChange, pairedKey, unpair } from '../pair.js';
 import { pairCard } from './pair.js';
 import { deviceStep, myMemberIds, membersToApprove, requestFresh } from '../device.js';
 import { claimDevice, askDevice, watchMyRequest, watchRequests, approveDevice, dropRequest, shareDevices } from '../device-data.js';
-import { knownHere, isBlankProfile } from '../person.js';
+import { knownHere, joinStep, isBlankProfile } from '../person.js';
 import { saveProfile, saveFigure } from '../profile-data.js';
-import { knownCard } from './join.js';
+import { joinGroup } from '../join-data.js';
+import { deniedCard, fromList, joinCard, knownCard, JOIN_HINT } from './join.js';
 import { deviceCard, requestCard } from './device.js';
 import { inviteGate } from '../invite.js';
 import { savedCode, checkInvite, recheckInvite } from '../invite-data.js';
@@ -64,7 +65,10 @@ export function sessionView(outlet, { sid }) {
   let lineKey = null;
   let lineError = null;
   let binding = false;   // กำลังเขียน lineKey
-  let notKnown = false;  // กด "ไม่ใช่ เลือกชื่ออื่น" → รายชื่อแบบเดิม
+  let notKnown = false;  // กด "ไม่ใช่ เลือกชื่ออื่น" / "เลือกจากรายชื่อ" → รายชื่อแบบเดิม
+  let joining = false;   // กำลังเข้าร่วมเอง — จนกว่าชื่อใหม่จะมากับรายชื่อ
+  let joinDenied = null; // 'join' | 'claim' — ฐานข้อมูลไม่ให้เข้า ติดตรงไหน
+  let joinAsk = null;    // ชื่อในก๊วนอื่นที่เครื่องนี้ต้องขออนุญาตก่อนเข้าร่วม
   // ผูกเครื่องกับชื่อ (2026-12-18): ชื่อหนึ่งใช้ได้เฉพาะเครื่องใน members.uids
   let uid = null;
   let deviceBlocked = null;   // ชื่อของฉันที่เครื่องนี้ยังใช้ไม่ได้ (ต้องขออนุญาต)
@@ -166,6 +170,22 @@ export function sessionView(outlet, { sid }) {
     } catch (err) { console.warn('ใช้โปรไฟล์เดิมไม่สำเร็จ:', err); }
   }
 
+  const myGroup = () => getState().groups?.find((g) => g.id === gid);
+  const stepHere = () => joinStep(members, gid, lineKey, uid, Boolean(myGroup()?.inviteOnly));
+  /** เข้าร่วมก๊วนเองด้วยชื่อจากก๊วนอื่น (ฐานข้อมูลตัดสินอีกชั้น: joinByLink) */
+  async function joinHere(source) {
+    if (joining || needNet()) return;
+    joining = true; joinDenied = null; drawMe();
+    try {
+      await joinGroup(source.id, gid, uid);
+      toast(`เข้าร่วม${groupTitle(myGroup())} แล้ว ลงชื่อได้เลย`);
+    } catch (err) {
+      joining = false;
+      if (err.code === 'permission-denied') { joinDenied = err.why ?? 'join'; redoInvite(); } else toast('เข้าร่วมไม่สำเร็จ: ' + errorText(err), 'error');
+    }
+    if (!gone) reconcile();
+  }
+
   /** ก๊วนนี้ต้องใช้ลิงก์เชิญไหม (แอดมินไม่ต้อง); undefined = ยังไม่รู้ */
   function inviteOn() {
     const s = getState();
@@ -187,13 +207,14 @@ export function sessionView(outlet, { sid }) {
     const mine = myMemberIds(members, lineKey, uid);   // จำชื่อของฉันในก๊วนอื่นด้วย → หน้าโปรไฟล์เปิดได้จากทุกก๊วน
     for (const m of members) if (m.active && mine.includes(m.id) && groupIdOf(m) !== gid) setMyMemberId(m.id, groupIdOf(m));
     const r = resolveMe(groupMembers(), lineKey, getMyMemberId(gid), autoBindAllowed() && !binding);
-    if (binding && r.kind !== 'bound') return drawMe();   // รอผลการผูก
+    if ((binding || joining) && r.kind !== 'bound') return drawMe();   // รอผลการผูก
+    joining = false;
     const step = r.kind === 'bound' ? deviceStep(r.member, uid) : null;
     gate = r.kind !== 'bound' || step === 'claim' ? inviteGate({ on: inviteOn(), code: savedCode(gid), result: invite }) : 'open';
     gateName = r.kind === 'bound' ? r.member.name : null;
     if (gate === 'check') verifyInvite();
     if (gate !== 'open') {
-      deviceBlocked = null; myId = null; picking = false;
+      deviceBlocked = joinAsk = null; myId = null; picking = false;
       if (r.kind !== 'autobind') setMyMemberId(null, gid);   // autobind: ยังต้องใช้ชื่อที่เครื่องจำไว้ ผูกให้หลังผ่านลิงก์
       watchMine(); watchOthers();
       drawMe(); return drawRoster();
@@ -212,6 +233,8 @@ export function sessionView(outlet, { sid }) {
         .finally(() => { claiming = false; if (claimFailed && !gone) reconcile(); });
     }
     deviceBlocked = step === 'ask' ? r.member : null;
+    const way = r.kind === 'bound' ? null : stepHere();
+    joinAsk = way?.kind === 'device' ? way.source : null;
     watchMine();
     watchOthers();
     if (deviceBlocked) {
@@ -282,8 +305,9 @@ export function sessionView(outlet, { sid }) {
   // ---------- ผูกเครื่องกับชื่อ ----------
   /** เครื่องนี้ยังใช้ชื่อไม่ได้ → ดูคำขอของตัวเอง (หายไป = ถูกอนุญาต/ไม่อนุญาต) */
   function watchMine() {
-    if (deviceBlocked && !stopMyRequest) stopMyRequest = watchMyRequest(uid, (r) => { myRequest = r; drawMe(); });
-    if (!deviceBlocked && stopMyRequest) { stopMyRequest(); stopMyRequest = null; myRequest = null; }
+    const waiting = deviceBlocked ?? joinAsk;
+    if (waiting && !stopMyRequest) stopMyRequest = watchMyRequest(uid, (r) => { myRequest = r; drawMe(); });
+    if (!waiting && stopMyRequest) { stopMyRequest(); stopMyRequest = null; myRequest = null; }
   }
   /** เครื่องที่ใช้ชื่อได้ → ดูคำขอเครื่องใหม่ของชื่อของ LINE นี้ทุกก๊วน */
   function watchOthers() {
@@ -295,9 +319,10 @@ export function sessionView(outlet, { sid }) {
     stopRequests = watchRequests(mids, (list) => { requests = list; drawMe(); });
   }
   async function askHere() {
-    if (deviceBusy || !deviceBlocked) return;
+    const member = deviceBlocked ?? joinAsk;
+    if (deviceBusy || !member) return;
     deviceBusy = true; drawMe();
-    await attempt(() => askDevice(uid, deviceBlocked.id), 'ส่งคำขอแล้ว');
+    await attempt(() => askDevice(uid, member.id), 'ส่งคำขอแล้ว');
     deviceBusy = false; drawMe();
   }
   async function decide(req, allow) {
@@ -309,6 +334,10 @@ export function sessionView(outlet, { sid }) {
       : attempt(() => dropRequest(req.uid), 'ไม่อนุญาตแล้ว'));
     deviceBusy = false; drawMe();
   }
+  const askCard = (member, more) => deviceCard({
+    member, uid, more, busy: deviceBusy, onAsk: askHere,
+    asked: Boolean(myRequest && myRequest.mid === member.id && requestFresh(myRequest.at, Date.now())),
+  });
   function requestCards() {
     if (line !== 'ready' || deviceBlocked || !members) return null;
     const now = Date.now();
@@ -337,22 +366,29 @@ export function sessionView(outlet, { sid }) {
   function pickerView() {
     if (members == null) return h('p', { class: 'muted' }, 'กำลังโหลดรายชื่อ…');
     if (binding) return h('p', { class: 'muted' }, 'กำลังผูกชื่อกับ LINE…');
+    if (joining) return h('p', { class: 'muted' }, 'กำลังเข้าร่วมก๊วน…');
     const q = search.value.trim();
     const viaLine = line === 'ready';
-    const known = viaLine && !notKnown ? knownHere(members, gid, lineKey, uid) : null;
-    if (known?.here) {
-      return knownCard({
-        name: known.here.name, photo: known.source.profile?.photo, group: groupTitle(getState().groups?.find((g) => g.id === gid)),
-        onYes: () => bindLine(known.here, false, true), onOther: () => { notKnown = true; drawMe(); },
-      });
+    const choices = groupMembers().filter((m) => m.active && (!viaLine || !m.lineKey));
+    const step = viaLine ? stepHere() : { kind: 'new' };
+    const toList = (on) => () => { notKnown = on; drawMe(); };
+    const byProfile = ['known', 'join', 'device'].includes(step.kind);
+    if (byProfile && !notKnown) {
+      const person = { name: step.source.name, photo: step.source.profile?.photo, group: groupTitle(myGroup()) };
+      const onOther = choices.length ? toList(true) : null;
+      if (step.kind === 'known') return knownCard({ ...person, name: step.here.name, onYes: () => bindLine(step.here, false, true), onOther: toList(true) });
+      if (step.kind === 'device') return askCard(step.source, fromList(onOther));
+      return joinDenied ? deniedCard({ ...person, why: joinDenied, onRetry: () => joinHere(step.source), onOther })
+        : joinCard({ ...person, onJoin: () => joinHere(step.source), onOther });
     }
-    const list = groupMembers()
-      .filter((m) => m.active && (!viaLine || !m.lineKey) && (!q || m.name.includes(q))).sort(byThaiName);
+    const list = choices.filter((m) => !q || m.name.includes(q)).sort(byThaiName);
+    const hint = JOIN_HINT[step.kind]?.(step.source.name);
     return h('div', { class: 'card stack' },
       h('h2', {}, 'คุณคือใคร?'),
       h('p', { class: 'muted small', style: 'margin:0' }, viaLine
         ? 'เลือกชื่อตัวเองครั้งเดียว ระบบจะผูกกับบัญชี LINE นี้ (ชื่อที่มีคนผูกแล้วจะไม่แสดง)'
         : 'เลือกชื่อตัวเองครั้งเดียว เครื่องนี้จะจำไว้'),
+      hint ? h('p', { class: 'same-note soft join-hint' }, hint) : null,
       search,
       list.length
         ? h('div', { class: 'name-grid' },
@@ -360,6 +396,7 @@ export function sessionView(outlet, { sid }) {
         : h('p', { class: 'muted' }, viaLine
           ? 'ไม่พบชื่อ — ถ้ายังไม่มีชื่อในก๊วน หรือชื่อตัวเองถูกคนอื่นผูกไปแล้ว ให้แจ้งแอดมิน'
           : 'ไม่พบชื่อ — ถ้ายังไม่มีชื่อในก๊วน ให้แจ้งแอดมิน'),
+      byProfile ? h('button', { class: 'btn-text', type: 'button', onclick: toList(false) }, 'กลับไปใช้โปรไฟล์เดิม') : null,
       viaLine && pairedKey() ? h('button', { class: 'btn small secondary', type: 'button', onclick: changeLine }, 'ใช้บัญชี LINE อื่น') : null,
       myId && !viaLine ? h('button', { class: 'btn small secondary', type: 'button', onclick: () => { picking = false; drawAll(); } }, 'ยกเลิก') : null,
     );
@@ -519,16 +556,13 @@ export function sessionView(outlet, { sid }) {
     const lineBusy = line === 'pending' || line === 'login' || line === 'redirect' || line === 'error';
     render(meEl, lineBusy ? lineStatusView()
       : line === 'pair' ? pairCard()
-      : deviceBlocked ? deviceCard({
-        member: deviceBlocked, uid, busy: deviceBusy, onAsk: askHere,
-        asked: Boolean(myRequest && myRequest.mid === deviceBlocked.id && requestFresh(myRequest.at, Date.now())),
-      })
+      : deviceBlocked ? askCard(deviceBlocked)
       : line === 'ready' && gate !== 'open' ? inviteCard({
         gate, name: gateName, error: inviteError, onRetry: () => { invite = null; reconcile(); }, onChangeLine: pairedKey() ? changeLine : null,
       })
       : line === 'welcome' ? welcomeView({ session, onLogin: loginLine })
       : binding && !myId ? h('p', { class: 'muted' }, 'กำลังผูกชื่อกับ LINE…')
-      : picking ? pickerView() : [requestCards(), myStatusView()]);
+      : [requestCards(), picking ? pickerView() : myStatusView()]);
     if (keep?.isConnected) {
       keep.focus();
       try { keep.setSelectionRange(...sel); } catch { /* type=search บาง browser ไม่รองรับ */ }

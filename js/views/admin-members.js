@@ -12,6 +12,7 @@ import { watchAllMembers } from '../data.js';
 import { leftIn, managedDocs, renameError, scopeText } from '../person-admin.js';
 import { addFromOthers } from './admin-add-others.js';
 import { clearDevices } from '../device-data.js';
+import { lockJoin } from '../join-data.js';
 import { noGroupAccess } from './admin.js';
 import { pageBand } from './page.js';
 import { byThaiName } from '../names.js';
@@ -122,6 +123,19 @@ function membersPage(outlet, gid, group) {
     attempt(() => clearProfile(samePerson(m).map((d) => d.id)), `ล้างโปรไฟล์ของ ${m.name} แล้ว`);
   }
 
+  /** เข้าร่วมเอง: ตั้งหรือยืนยันระดับแล้ว = ตรวจแล้ว ป้ายหาย */
+  const setLevel = (m, level) => attempt(
+    () => updateDoc(doc(db, 'members', m.id), { level, ...(m.joinedFrom ? { joinedFrom: deleteField() } : {}) }),
+    `${m.name}: ระดับ ${LEVELS[level]}`);
+
+  /** ปิดใช้งานแล้ว เจ้าตัวต้องเข้าร่วมเองซ้ำไม่ได้ */
+  const setActive = (m, active) => attempt(() => {
+    const b = writeBatch(db);
+    b.update(doc(db, 'members', m.id), { active });
+    if (!active) lockJoin(b, m);
+    return b.commit();
+  }, active ? `เปิดใช้งาน ${m.name} แล้ว` : `ปิดใช้งาน ${m.name} แล้ว`);
+
   async function removeData(m) {
     if (removing) return;
     removing = m.id; drawList();
@@ -139,12 +153,15 @@ function membersPage(outlet, gid, group) {
   function drawList() {
     const here = members.filter((m) => !isRemoved(m));
     const gone = members.length - here.length;
-    const sorted = here.sort((a, b) => (b.active - a.active) || byThaiName(a, b));
+    const fresh = (m) => (m.active && m.joinedFrom ? 1 : 0);   // เข้าร่วมเอง ยังไม่ตรวจระดับ → ขึ้นก่อน
+    const sorted = here.sort((a, b) => (b.active - a.active) || fresh(b) - fresh(a) || byThaiName(a, b));
+    const joined = here.filter(fresh).length;
     const active = here.filter((m) => m.active).length;
     const bound = here.filter((m) => m.lineKey).length;
     goneEl.textContent = gone ? `อดีตสมาชิก ${gone} คน ลบข้อมูลแล้ว` : '';
     countEl.textContent = `ทั้งหมด ${here.length} คน · ใช้งาน ${active} คน`
-      + (bound ? ` · ผูก LINE แล้ว ${bound} คน` : '');
+      + (bound ? ` · ผูก LINE แล้ว ${bound} คน` : '')
+      + (joined ? ` · เข้าร่วมเอง ${joined} คน รอตรวจระดับ` : '');
     render(listEl, sorted.length === 0
       ? h('li', { class: 'muted' }, 'ยังไม่มีสมาชิก')
       : sorted.map((m) => h('li', { class: m.active ? '' : 'inactive' }, h('details', {
@@ -152,18 +169,18 @@ function membersPage(outlet, gid, group) {
           ontoggle: (e) => (e.target.open ? opened.add(m.id) : opened.delete(m.id)),
         },
           h('summary', { class: 'link-row' },
-            h('span', { class: 'grow' }, h('span', { class: 'name' }, m.name)),
+            h('span', { class: 'grow' }, h('span', { class: 'name' }, m.name), fresh(m) ? [' ', h('span', { class: 'pill info joined-tag' }, 'เข้าร่วมเอง')] : null),
             h('span', { class: 'muted small q-meta' },
               [m.active ? null : 'ปิดใช้งาน', m.lineKey ? 'LINE' : null, m.uids?.length ? `${m.uids.length} เครื่อง` : null, LEVELS[m.level] || '-'].filter(Boolean).join(' · ')),
             icon('chevron')),
           h('div', { class: 'fold-body row' },
+            fresh(m) ? h('p', { class: 'muted small joined-note' }, 'เข้าร่วมเองผ่านลิงก์เชิญ ระดับคัดลอกมาจากก๊วนเดิม เลือกระดับใหม่ หรือกด “ระดับถูกแล้ว”') : null,
             levelSelect(m.level, {
               class: 'compact',
               'aria-label': `ระดับของ ${m.name}`,
-              onchange: (e) => attempt(
-                () => updateDoc(doc(db, 'members', m.id), { level: Number(e.target.value) }),
-                `${m.name}: ระดับ ${LEVELS[e.target.value]}`),
+              onchange: (e) => setLevel(m, Number(e.target.value)),
             }),
+            fresh(m) ? h('button', { class: 'btn small', type: 'button', onclick: () => setLevel(m, m.level) }, 'ระดับถูกแล้ว') : null,
             h('select', {
               class: 'compact',
               'aria-label': `ตัวในสนามของ ${m.name}`,
@@ -175,9 +192,7 @@ function membersPage(outlet, gid, group) {
             h('button', {
               class: `btn small ${m.active ? 'danger' : 'secondary'}`,
               type: 'button',
-              onclick: () => attempt(
-                () => updateDoc(doc(db, 'members', m.id), { active: !m.active }),
-                m.active ? `ปิดใช้งาน ${m.name} แล้ว` : `เปิดใช้งาน ${m.name} แล้ว`),
+              onclick: () => setActive(m, !m.active),
             }, m.active ? 'ปิดใช้งาน' : 'เปิดใช้งาน'),
             m.lineKey
               ? h('button', { class: 'btn small secondary', type: 'button', onclick: () => unbindLine(m) }, 'ยกเลิกการผูก LINE')
@@ -210,6 +225,7 @@ function membersPage(outlet, gid, group) {
       h('p', { class: 'muted small' }, 'ปิดใช้งาน = ลงชื่อเองไม่ได้ แต่ข้อมูลเดิมยังอยู่'),
       h('p', { class: 'muted small' },
         'ลบข้อมูลสมาชิก = ลบชื่อ รูป และการผูก LINE ถาวร ผลเกมเก่ายังอยู่ในชื่อ “อดีตสมาชิก” ใช้เมื่อเจ้าของชื่อขอลบ'),
+      h('p', { class: 'muted small' }, 'ปิดใช้งานหรือลบข้อมูลแล้ว เจ้าตัวเข้าร่วมเองซ้ำผ่านลิงก์เชิญไม่ได้ จนกว่าแอดมินจะเปิดใช้งานหรือเพิ่มให้ใหม่'),
       h('p', { class: 'muted small' },
         'LINE = สมาชิกผูกชื่อกับบัญชี LINE แล้ว (เลือกชื่ออื่นเองไม่ได้) · ผูกผิดคน → กด "ยกเลิกการผูก LINE" แล้วให้เจ้าของชื่อเลือกใหม่')),
   );

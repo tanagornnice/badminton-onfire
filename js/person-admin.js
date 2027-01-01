@@ -33,15 +33,6 @@ export function addablePeople(members, gid, groupIds) {
 /** เลือกคนชื่อเดียวกันไว้แล้ว (ชื่อในก๊วนห้ามซ้ำ) */
 export const sameNamePicked = (picked, m) => picked.some((p) => p.id !== m.id && nameOf(p) === nameOf(m));
 
-/** ข้อมูลของสมาชิกใหม่ในก๊วน gid (createdAt ใส่ตอนเขียน) — รูปใหญ่ไม่คัดลอก หน้าโปรไฟล์อ่านจากก๊วนเดิม */
-export function copyMember(m, gid) {
-  const keys = [...(m.lineKey ? ['lineKey', 'uids'] : []), 'profile', 'figure', 'voiceSay', 'voiceSkip'];
-  return {
-    groupId: gid, name: nameOf(m), level: m.level, active: true,
-    ...Object.fromEntries(keys.filter((k) => m[k] !== undefined).map((k) => [k, m[k]])),
-  };
-}
-
 /** ชื่อของคนนี้ทุกก๊วนที่แอดมินคนนี้ดูแล — ชื่อที่กดมาก่อน */
 export const managedDocs = (members, m, canAdmin) => [m,
   ...personDocs(members, m).filter((d) => d.id !== m.id && canAdmin(groupIdOf(d)))];

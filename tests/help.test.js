@@ -11,8 +11,8 @@ const code = readdirSync(VIEWS, { recursive: true }).map(String)
   .filter((f) => f.endsWith('.js') && !/^(help|vendor)/.test(f)).map((f) => readFileSync(VIEWS + f, 'utf8')).join('\n');
 
 describe('วิธีใช้', () => {
-  it('6 หัวข้อ มีเนื้อหาครบ', () => {
-    assert.deepEqual(HELP.map((t) => t.title), ['ลงชื่อ', 'ถึงสนาม', 'จบเกมและสกอร์', 'จ่ายเงิน', 'เปลี่ยนมือถือ', 'ติดตั้งบนหน้าโฮม']);
+  it('7 หัวข้อ มีเนื้อหาครบ', () => {
+    assert.deepEqual(HELP.map((t) => t.title), ['ลงชื่อ', 'ถึงสนาม', 'จบเกมและสกอร์', 'จ่ายเงิน', 'เปลี่ยนมือถือ', 'อยู่หลายก๊วน', 'ติดตั้งบนหน้าโฮม']);
     for (const t of HELP) assert.ok(t.steps.length >= 2 && t.steps.every(Boolean), t.title);
   });
   it('ชื่อปุ่มใน “ ” ตรงกับปุ่มในแอปทุกตัวอักษร', () => {

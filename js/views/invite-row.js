@@ -33,11 +33,11 @@ export function inviteRow(gid, ref) {
     busy = false; draw();
   }
   const toggle = (on) => run(() => (on ? turnOnInvite(gid, ref()) : turnOffInvite(ref())),
-    on ? 'เปิดใช้แล้ว ส่งลิงก์เชิญเข้ากลุ่มได้เลย' : 'ปิดแล้ว เลือกชื่อได้จากทุกลิงก์');
+    on ? 'เปิดใช้แล้ว ส่งลิงก์เชิญเข้ากลุ่มได้เลย' : 'ปิดแล้ว เลือกชื่อได้จากทุกลิงก์ แต่เข้าร่วมเองไม่ได้');
   async function change() {
     if (needNet() || !await askConfirm({
       title: 'เปลี่ยนลิงก์เชิญ?',
-      body: 'ลิงก์เก่าจะใช้เลือกชื่อไม่ได้อีก รวมลิงก์ในประกาศที่ส่งไปแล้ว · คนที่ผูกชื่อแล้วใช้ได้เหมือนเดิม',
+      body: 'ลิงก์เก่าจะใช้เลือกชื่อหรือเข้าร่วมไม่ได้อีก รวมลิงก์ในประกาศที่ส่งไปแล้ว · คนที่ผูกชื่อแล้วใช้ได้เหมือนเดิม',
       ok: 'เปลี่ยนลิงก์', danger: true,
     })) return;
     run(() => changeInvite(gid), 'เปลี่ยนแล้ว ส่งลิงก์ใหม่เข้ากลุ่มได้เลย');
@@ -61,6 +61,7 @@ export function inviteRow(gid, ref) {
   const row = foldRow('lock', 'ลิงก์เชิญ', null, h('div', { class: 'stack' },
     h('label', { class: 'awake', style: 'margin:0' }, box, 'ต้องมีลิงก์เชิญถึงจะเลือกชื่อได้'),
     h('p', { class: 'muted small', style: 'margin:0' }, 'กันคนนอกก๊วนมาเลือกชื่อของสมาชิก · คนที่ผูกชื่อแล้วใช้ได้เหมือนเดิม'),
+    h('p', { class: 'muted small', style: 'margin:0' }, 'คนที่มีโปรไฟล์ในก๊วนอื่นแล้ว เปิดลิงก์นี้แล้วเข้าร่วมเองได้ หน้าสมาชิกจะมีป้าย “เข้าร่วมเอง” ให้ตรวจระดับ'),
     actions));
   row.sync = (g) => { group = g; draw(); };
   return row;

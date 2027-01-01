@@ -1,7 +1,7 @@
 // คนเดียวกันในหลายก๊วน (js/person.js) — ผูก LINE เดียวกัน = คนเดียวกัน
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { personDocs, groupsOfPerson, savePlan, savedText, mismatch, photoWrites, knownHere, isBlankProfile, shortList } from '../js/person.js';
+import { personDocs, groupsOfPerson, savePlan, savedText, mismatch, photoWrites, knownHere, isBlankProfile, shortList, joinStep, joinDoc, copyMember } from '../js/person.js';
 
 const K = 'a'.repeat(64), K2 = 'b'.repeat(64);
 const at = (ms) => ({ toMillis: () => ms });
@@ -132,5 +132,46 @@ describe('เข้าก๊วนใหม่: แอดมินใส่ช�
   it('อยู่ 2 ก๊วนแล้ว ใช้โปรไฟล์ที่ตั้งล่าสุด และไม่เอาชื่อของก๊วนนี้เองเป็นต้นทาง', () => {
     const docs = [P('a', 'main'), P('c', 'sat', { profile: prof(), name: 'ชื่อเก่า' }), P('z', 'fri', { profile: prof({ updatedAt: at(99) }) })];
     assert.equal(knownHere(docs, 'fri', K, 'me').source.id, 'c');
+  });
+});
+
+describe('เข้าร่วมก๊วนเองผ่านลิงก์เชิญ', () => {
+  const step = (docs, { on = true, uid = 'me' } = {}) => { const r = joinStep(docs, 'fri', K, uid, on); return [r.kind, r.source?.id, r.here?.id].filter(Boolean).join(' '); };
+  const mine = P('a', 'main', { profile: prof() });
+  it('มีโปรไฟล์ในก๊วนอื่น ก๊วนนี้เปิดลิงก์เชิญ → เข้าได้ด้วยชื่อนั้น', () => {
+    assert.equal(step([mine]), 'join a');
+  });
+  it('ไม่มีโปรไฟล์ในก๊วนไหน / ชื่อเดิมถูกปิดหรือลบไปแล้ว → เลือกชื่อแบบเดิม', () => {
+    assert.equal(step([]), 'new');
+    assert.equal(step([P('a', 'main', { lineKey: K2 })]), 'new');
+    assert.equal(step([P('a', 'main', { active: false })]), 'new');
+    assert.equal(step([P('a', 'main', { removed: true })]), 'new');
+  });
+  it('แอดมินใส่ชื่อเดียวกันไว้และยังไม่มีใครผูก → ถามก่อนว่าใช่ไหม', () => {
+    assert.equal(step([mine, P('b', 'fri', { lineKey: undefined })]), 'known a b');
+  });
+  it('ชื่อเดียวกันเป็นของคนอื่นแล้ว หรือถูกปิดใช้งาน → เข้าเองไม่ได้', () => {
+    assert.equal(step([mine, P('b', 'fri', { lineKey: K2 })]), 'taken a');
+    assert.equal(step([mine, P('b', 'fri', { lineKey: undefined, active: false })]), 'taken a');
+    assert.equal(step([mine, P('b', 'fri', { lineKey: undefined, active: false, removed: true })]), 'join a', 'ลบข้อมูลไปแล้ว ไม่นับ');
+  });
+  it('ก๊วนไม่ได้เปิดลิงก์เชิญ → เข้าเองไม่ได้', () => {
+    assert.equal(step([mine], { on: false }), 'closed a');
+  });
+  it('เครื่องนี้ยังใช้ชื่อเดิมไม่ได้ → ขออนุญาตก่อน; ชื่อที่ยังไม่จำเครื่องไหนเลย → เข้าได้', () => {
+    assert.equal(step([mine], { uid: 'new' }), 'device a');
+    assert.equal(step([P('a', 'main', { uids: [] })], { uid: 'new' }), 'join a');
+    assert.equal(step([P('a', 'main', { uids: undefined })], { uid: 'new' }), 'join a');
+  });
+  it('อยู่หลายก๊วน: ใช้ชื่อที่เครื่องนี้ใช้ได้ก่อน แล้วค่อยดูโปรไฟล์ล่าสุด', () => {
+    const newer = P('b', 'sat', { profile: prof({ updatedAt: at(9) }) });
+    assert.equal(step([mine, newer]), 'join b');
+    assert.equal(step([mine, { ...newer, uids: ['other'] }]), 'join a');
+    assert.equal(step([mine, { ...newer, uids: [] }]), 'join a');
+  });
+  it('ข้อมูลของชื่อใหม่ = คัดลอกทุกอย่างจากชื่อเดิม + บอกที่มา', () => {
+    const src = P('a', 'main', { level: 3, profile: prof(), figure: 'f', voiceSkip: true, createdAt: 1, joinedFrom: 'x', other: 2 });
+    assert.deepEqual(joinDoc(src, 'fri'), { groupId: 'fri', name: 'ผู้เล่น4', level: 3, active: true, lineKey: K, uids: ['me'], profile: src.profile, figure: 'f', voiceSkip: true, joinedFrom: 'a' });
+    assert.ok(!('joinedFrom' in copyMember(src, 'fri')), 'แอดมินเพิ่มให้ = ไม่ใช่เข้าร่วมเอง');
   });
 });

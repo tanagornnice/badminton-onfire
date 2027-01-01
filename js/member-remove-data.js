@@ -3,6 +3,7 @@ import {
   db, collection, doc, getDocFromServer, getDocsFromServer, query, where, updateDoc, writeBatch, deleteField,
 } from './firebase.js';
 import { groupIdOf, inGroup } from './groups.js';
+import { lockJoin } from './join-data.js';
 import { blockedText, removePlan } from './member-remove.js';
 
 const READ_AT_ONCE = 10;
@@ -42,9 +43,10 @@ export async function removeMember(member, members) {
   const b = writeBatch(db);
   requests.docs.forEach((d) => b.delete(d.ref));
   b.delete(doc(db, 'memberPhotos', member.id));
+  lockJoin(b, member);
   b.update(memberRef, {
     name: plan.name, active: false, removed: true,
-    lineKey: deleteField(), uids: deleteField(), profile: deleteField(), figure: deleteField(), voiceSay: deleteField(), voiceSkip: deleteField(),
+    lineKey: deleteField(), uids: deleteField(), profile: deleteField(), figure: deleteField(), joinedFrom: deleteField(), voiceSay: deleteField(), voiceSkip: deleteField(),
   });
   await b.commit();
   return plan.name;

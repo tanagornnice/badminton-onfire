@@ -84,13 +84,16 @@ export const photoWrites = (targets, source, photo) => targets.map((d) => {
   return thumb ? 'copy' : 'drop';
 });
 
+/** ชื่อของ LINE นี้ในก๊วนอื่น ที่ยังใช้งานอยู่ */
+const elsewhere = (members, gid, lineKey) => members.filter((m) => m.lineKey === lineKey && live(m) && groupIdOf(m) !== gid);
+
 /**
  * เข้าก๊วน gid ด้วย LINE ที่มีชื่อในก๊วนอื่นแล้ว
  * @returns {{source:object|null, figure:string|null, devices:string[], here:object|null}}
  *   source = โปรไฟล์ที่จะใช้ต่อ, devices = เครื่องอื่นที่อนุญาตไว้แล้ว, here = ชื่อเดียวกันในก๊วนนี้ที่ยังไม่มีใครผูก
  */
 export function knownHere(members, gid, lineKey, uid) {
-  const mine = members.filter((m) => m.lineKey === lineKey && live(m) && groupIdOf(m) !== gid);
+  const mine = elsewhere(members, gid, lineKey);
   const names = new Set(mine.map((m) => m.name.trim()));
   const trusted = mine.filter((m) => (m.uids ?? []).includes(uid)).flatMap((m) => m.uids);
   const source = filled(mine)[0] ?? mine[0] ?? null;
@@ -100,4 +103,37 @@ export function knownHere(members, gid, lineKey, uid) {
     devices: [...new Set(trusted)].filter((u) => u !== uid),
     here: members.find((m) => groupIdOf(m) === gid && live(m) && !m.lineKey && names.has(m.name.trim())) ?? null,
   };
+}
+
+/** ข้อมูลของสมาชิกใหม่ในก๊วน gid (createdAt ใส่ตอนเขียน) — รูปใหญ่ไม่คัดลอก หน้าโปรไฟล์อ่านจากก๊วนเดิม */
+export function copyMember(m, gid) {
+  const keys = [...(m.lineKey ? ['lineKey', 'uids'] : []), 'profile', 'figure', 'voiceSay', 'voiceSkip'];
+  return {
+    groupId: gid, name: m.name.trim(), level: m.level, active: true,
+    ...Object.fromEntries(keys.filter((k) => m[k] !== undefined).map((k) => [k, m[k]])),
+  };
+}
+
+/** เข้าร่วมเอง: คัดลอกจากชื่อเดิม m + บอกที่มา (แอดมินเห็นป้าย "เข้าร่วมเอง" จนกว่าจะตรวจระดับ) */
+export const joinDoc = (m, gid) => ({ ...copyMember(m, gid), name: m.name, joinedFrom: m.id });
+
+/**
+ * LINE นี้ยังไม่มีชื่อในก๊วน gid — เข้าได้ทางไหน (ต้องตรงกับ joinByLink ใน firestore.rules)
+ *  - new    = ไม่มีโปรไฟล์ในก๊วนอื่น → เลือกชื่อที่แอดมินใส่ไว้
+ *  - known  = แอดมินใส่ชื่อเดียวกันไว้แล้ว (here) → ถามว่าใช่ไหม
+ *  - join   = เข้าร่วมเองได้ด้วยชื่อ source
+ *  - taken  = ก๊วนนี้มีคนชื่อนี้อยู่แล้ว, closed = ก๊วนไม่ได้เปิดลิงก์เชิญ → แอดมินต้องเพิ่มให้
+ *  - device = เครื่องนี้ยังใช้ชื่อ source ไม่ได้ → ขออนุญาตก่อน
+ * @param {boolean} linkOn ก๊วนนี้เปิดใช้ลิงก์เชิญ
+ */
+export function joinStep(members, gid, lineKey, uid, linkOn) {
+  const mine = elsewhere(members, gid, lineKey);
+  if (!mine.length) return { kind: 'new' };
+  const { here, source: known } = knownHere(members, gid, lineKey, uid);
+  if (here) return { kind: 'known', here, source: known };
+  const pick = (docs) => filled(docs)[0] ?? docs[0];
+  const usable = pick(mine.filter((m) => m.uids?.includes(uid))) ?? pick(mine.filter((m) => !m.uids?.length));
+  const source = usable ?? known;
+  const taken = members.some((m) => groupIdOf(m) === gid && !isRemoved(m) && m.name.trim() === source.name.trim());
+  return { kind: taken ? 'taken' : !linkOn ? 'closed' : usable ? 'join' : 'device', source };
 }

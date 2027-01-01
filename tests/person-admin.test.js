@@ -1,7 +1,8 @@
 // แอดมินหลายก๊วน (js/person-admin.js): เพิ่มคนจากก๊วนอื่น + แก้ครั้งเดียวมีผลทุกก๊วนที่ดูแล
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { addablePeople, copyMember, sameNamePicked, managedDocs, renameError, leftIn, scopeText } from '../js/person-admin.js';
+import { addablePeople, sameNamePicked, managedDocs, renameError, leftIn, scopeText } from '../js/person-admin.js';
+import { copyMember } from '../js/person.js';
 
 const K = 'a'.repeat(64), K2 = 'b'.repeat(64);
 const P = (id, groupId, name, x = {}) => ({ id, ...(groupId === 'main' ? {} : { groupId }), name, level: 2, active: true, ...x });

@@ -5,7 +5,7 @@ import { deviceCode } from '../device.js';
 const clock = (ms) => new Date(ms).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
 
 /** เครื่องนี้ยังใช้ชื่อนี้ไม่ได้ */
-export function deviceCard({ member, uid, asked, busy, onAsk }) {
+export function deviceCard({ member, uid, asked, busy, onAsk, more = null }) {
   return h('div', { class: 'card stack' },
     h('h2', { style: 'margin:0' }, `เครื่องนี้ยังใช้ชื่อ “${member.name}” ไม่ได้`),
     h('p', { class: 'muted', style: 'margin:0' }, 'เพื่อกันคนอื่นแอบใช้ชื่อคุณ ชื่อนี้ใช้ได้เฉพาะเครื่องที่อนุญาตแล้ว'),
@@ -15,7 +15,8 @@ export function deviceCard({ member, uid, asked, busy, onAsk }) {
         h('li', {}, 'เปิด ตบกัน ในเครื่องหรือแอปที่ใช้อยู่เดิม (เช่น ในแอป LINE) ที่หน้าลงชื่อ'),
         h('li', {}, 'กด “อนุญาต” เมื่อรหัสตรงกัน แล้วกลับมาที่นี่ หน้านี้จะไปต่อเอง')),
     ] : h('button', { class: 'btn block', type: 'button', disabled: busy, onclick: onAsk }, 'ขออนุญาตจากเครื่องเดิม'),
-    h('p', { class: 'muted small', style: 'margin:0' }, 'ไม่มีเครื่องเดิมแล้ว? ให้แอดมินกด “ล้างเครื่อง” ที่ชื่อคุณ แล้วเปิดหน้านี้ใหม่'));
+    h('p', { class: 'muted small', style: 'margin:0' }, 'ไม่มีเครื่องเดิมแล้ว? ให้แอดมินกด “ล้างเครื่อง” ที่ชื่อคุณ แล้วเปิดหน้านี้ใหม่'),
+    more);
 }
 
 /** เครื่องเดิม: มีเครื่องใหม่ขอใช้ชื่อ */

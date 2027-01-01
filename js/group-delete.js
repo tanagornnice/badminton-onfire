@@ -1,7 +1,7 @@
 // ลบก๊วน (owner เท่านั้น, ลบก๊วนแรกไม่ได้ — rules: groups/{g} delete)
 // ลบทั้งหมดของก๊วน: ทุกรอบ (พร้อมรายชื่อ/เกม/คอร์ท) → สมาชิก → เอาก๊วนออกจาก co-admin → ตัวก๊วนเป็นอย่างสุดท้าย
 // ถ้าพังกลางทาง ตัวก๊วนยังอยู่ กดลบซ้ำได้
-import { db, doc, collection, getDocs, writeBatch } from './firebase.js';
+import { db, doc, collection, getDocs, query, where, writeBatch } from './firebase.js';
 import { MAIN, inGroup, adminsAfterGroupDelete } from './groups.js';
 import { deleteSession, DeleteBlocked } from './session-delete.js';
 import { formatThaiDate } from './line-text.js';
@@ -25,8 +25,9 @@ export async function countGroupData(gid) {
  */
 export async function deleteGroup(gid) {
   if (!gid || gid === MAIN) throw new DeleteBlocked('ลบก๊วนแรกไม่ได้');
-  const [sessions, members, admins] = await Promise.all([
+  const [sessions, members, admins, locks] = await Promise.all([
     getDocs(collection(db, 'sessions')), getDocs(collection(db, 'members')), getDocs(collection(db, 'admins')),
+    getDocs(query(collection(db, 'joinLocks'), where('gid', '==', gid))),
   ]);
   const mySessions = sessions.docs.filter((d) => inGroup(gid)(d.data()));
   // เช็คก่อนลบอะไรเลย: รอบที่มีเกมกำลังเล่น
@@ -50,6 +51,7 @@ export async function deleteGroup(gid) {
   const ops = [
     ...refs.map((r) => (b) => b.delete(r)),
     ...adminUpdates.map((a) => (b) => b.update(doc(db, 'admins', a.id), { groups: a.groups })),
+    ...locks.docs.map((d) => (b) => b.delete(d.ref)),
     (b) => b.delete(doc(db, 'joinCodes', gid)),
     (b) => b.delete(doc(db, 'groups', gid)),   // ต้องอยู่ batch สุดท้าย
   ];

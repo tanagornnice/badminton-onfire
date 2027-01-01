@@ -4,7 +4,8 @@ import { getState } from '../state.js';
 import { canAdminGroup, groupTitle } from '../groups.js';
 import { h, render, toast, attempt } from '../dom.js';
 import { LEVELS } from '../validate.js';
-import { addablePeople, copyMember, sameNamePicked } from '../person-admin.js';
+import { addablePeople, sameNamePicked } from '../person-admin.js';
+import { copyMember } from '../person.js';
 import { avatar } from './avatar.js';
 import { foldRow } from './page.js';
 

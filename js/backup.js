@@ -10,7 +10,7 @@ const APP = 'tobgan-backup';
 const STALE_MS = 30 * 24 * 3600 * 1000;
 
 // ผูกกับบัญชี/เครื่องของคน — ไม่ให้ออกไปกับไฟล์
-const PRIVATE = new Set(['lineKey', 'uids', 'createdBy', 'endedBy', 'shuttleLast', 'lastBackupAt']);
+const PRIVATE = new Set(['lineKey', 'uids', 'joinedFrom', 'createdBy', 'endedBy', 'shuttleLast', 'lastBackupAt']);
 
 const isPlain = (v) => [Object.prototype, null].includes(Object.getPrototypeOf(v));
 

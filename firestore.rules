@@ -38,6 +38,8 @@ rules_version = '2';
 //  - เพิ่มเครื่อง: เครื่องที่อยู่ใน uids อนุญาต (deviceRequests) / admin ล้างเครื่องแล้วผูกใหม่
 // ลิงก์เชิญ (อนุมัติ 2026-12-29): ก๊วนที่ตั้ง inviteOnly → ผูกชื่อครั้งแรก/จำเครื่องแรก ต้องเคยเปิดลิงก์เชิญอันล่าสุด
 //  - joinCodes/{ก๊วน} = รหัสปัจจุบัน (แอดมินของก๊วนเท่านั้น), joins/{ก๊วน}_{uid} = รหัสที่เครื่องนั้นได้มาจากลิงก์
+// เข้าร่วมก๊วนเอง (อนุมัติ 2027-01-01): มีโปรไฟล์ในก๊วนอื่นแล้ว + เปิดลิงก์เชิญอันล่าสุด → สร้างชื่อตัวเองในก๊วนนี้ได้ 1 ชื่อ
+//  - ทุกอย่างต้องตรงกับชื่อเดิม (members.joinedFrom); joinLocks/{ก๊วน}_{lineKey} กันเข้าซ้ำ แอดมินล็อกให้ตอนปิดใช้งาน/ลบข้อมูล
 service cloud.firestore {
   match /databases/{db}/documents {
 
@@ -73,6 +75,12 @@ service cloud.firestore {
       return !exists(groupPath(g)) || get(groupPath(g)).data.get('inviteOnly', false) != true
         || get(/databases/$(db)/documents/joins/$(g + '_' + request.auth.uid)).data.code == joinCode(g);
     }
+    // เข้าร่วมเอง: ก๊วนต้องเปิดใช้ลิงก์เชิญอยู่ และเครื่องนี้ผ่านลิงก์ล่าสุด
+    function linkOpened(g) {
+      return get(groupPath(g)).data.get('inviteOnly', false) == true
+        && get(/databases/$(db)/documents/joins/$(g + '_' + request.auth.uid)).data.code == joinCode(g);
+    }
+    function joinLockPath(g, line) { return /databases/$(db)/documents/joinLocks/$(g + '_' + line); }
     function memberPath(id) { return /databases/$(db)/documents/members/$(id); }
     // เครื่องนี้ใช้ชื่อนี้ได้ไหม (ชื่อที่ไม่มีใน members เช่น แขก = ไม่ได้)
     function myDevice(m) { return signedIn() && request.auth.uid in m.get('uids', []); }
@@ -147,13 +155,25 @@ service cloud.firestore {
 
     match /members/{id} {
       allow read: if signedIn();
-      allow create: if isGroupAdmin(groupOfData(request.resource.data));
+      allow create: if isGroupAdmin(groupOfData(request.resource.data)) || joinByLink(request.resource.data);
       // ย้ายสมาชิกข้ามก๊วนได้เฉพาะ owner
       allow update: if (isGroupAdmin(groupOfData(resource.data))
         && (groupOfData(request.resource.data) == groupOfData(resource.data) || isOwner()))
         || bindLine() || claimDevice() || addDevice() || editProfile() || pickFigure();
       allow delete: if isGroupAdmin(groupOfData(resource.data));
 
+      // คัดลอกชื่อของตัวเองจากก๊วนอื่น (ฟิลด์ต้องตรงกับ joinDoc ใน js/person.js) พร้อมตัวล็อก 1 ใบใน batch เดียวกัน
+      function joinByLink(d) {
+        let g = groupOfData(d);
+        let from = get(memberPath(d.joinedFrom)).data;
+        return canEditProfile(from) && groupOfData(from) != g && linkOpened(g)
+          && d.keys().hasOnly(['groupId', 'name', 'level', 'active', 'createdAt', 'lineKey', 'uids', 'profile', 'figure', 'voiceSay', 'voiceSkip', 'joinedFrom'])
+          && d.groupId is string && d.active == true && d.createdAt == request.time
+          && d.name == from.name && d.level == from.level && d.lineKey == from.lineKey && d.uids == from.uids
+          && d.get('profile', null) == from.get('profile', null) && d.get('figure', null) == from.get('figure', null)
+          && d.get('voiceSay', null) == from.get('voiceSay', null) && d.get('voiceSkip', null) == from.get('voiceSkip', null)
+          && !exists(joinLockPath(g, d.lineKey)) && getAfter(joinLockPath(g, d.lineKey)).data.mid == id;
+      }
       function editProfile() {
         return canEditProfile(resource.data) && changedOnly(['profile'])
           && 'profile' in request.resource.data && profileOk(request.resource.data.profile);
@@ -217,6 +237,23 @@ service cloud.firestore {
         && request.resource.data.gid is string && id == request.resource.data.gid + '_' + request.auth.uid
         && request.resource.data.code == joinCode(request.resource.data.gid)
         && request.resource.data.at == request.time;
+    }
+
+    // เข้าร่วมเองได้ก๊วนละ 1 ชื่อต่อ LINE: mid = ชื่อที่ได้ ('' = แอดมินล็อก)
+    match /joinLocks/{id} {
+      allow read, delete: if isGroupAdmin(resource.data.gid);
+      allow create: if lockOk(request.resource.data) && (isGroupAdmin(request.resource.data.gid) || withNewName(request.resource.data));
+      allow update: if lockOk(request.resource.data) && isGroupAdmin(request.resource.data.gid);
+      function lockOk(d) {
+        return signedIn() && d.keys().hasOnly(['gid', 'line', 'mid', 'at'])
+          && d.gid is string && d.line is string && d.line.matches('^[0-9a-f]{64}$') && id == d.gid + '_' + d.line
+          && d.mid is string && d.at == request.time;
+      }
+      // สมาชิกสร้างได้เฉพาะพร้อมชื่อใหม่ของตัวเอง (joinByLink ตรวจชื่อนั้น)
+      function withNewName(d) {
+        let m = getAfter(memberPath(d.mid)).data;
+        return !exists(memberPath(d.mid)) && myDevice(m) && m.lineKey == d.line && groupOfData(m) == d.gid;
+      }
     }
 
     // ขอใช้ชื่อจากเครื่องใหม่: deviceRequests/{uid ของเครื่องที่ขอ} = { mid, at }

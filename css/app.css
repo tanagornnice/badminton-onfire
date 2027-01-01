@@ -785,6 +785,8 @@ button.seg-item { border: 0; background: none; font: inherit; cursor: pointer; }
 .join-me .avatar { width: 64px; height: 64px; font-size: 1.7rem; }
 .join-me strong { display: block; font-size: 1.35rem; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
 /* โปรไฟล์ของฉัน: ผลงานแยกตามก๊วน — ก๊วนเยอะเลื่อนแนวนอน ชื่อก๊วนไม่ถูกตัด */
+.joined-tag { align-self: flex-start; width: fit-content; }
+.joined-note { flex: 1 0 100%; margin: 0; }
 .per-group { margin-top: 30px; }
 .per-group h2 { margin: 0 0 8px; }
 .per-group .seg { grid-auto-columns: minmax(max-content, 1fr); overflow-x: auto; scrollbar-width: none; margin: 0; }
@@ -792,6 +794,7 @@ button.seg-item { border: 0; background: none; font: inherit; cursor: pointer; }
 .per-group-level { margin: 14px 0 22px; }
 .same-note { display: flex; align-items: center; gap: 12px; margin: 16px 0 0; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--warn-bg); color: var(--warn-ink); }
 .same-note.soft { margin: 0 0 16px; background: var(--court-soft); color: var(--court-deep); }
+.same-note.join-hint { margin: 10px 0 16px; overflow-wrap: anywhere; }
 .same-note .grow { overflow-wrap: anywhere; }
 .same-note .btn { flex: none; }
 .my-nums { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; }

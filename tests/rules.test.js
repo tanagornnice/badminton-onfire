@@ -9,7 +9,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, writeBatch,
-  serverTimestamp, Timestamp, increment, arrayUnion, deleteField,
+  serverTimestamp, Timestamp, increment, arrayUnion, deleteField, query, where,
 } from 'firebase/firestore';
 
 const PROJECT_ID = process.env.RULES_PROJECT || 'demo-badminton';
@@ -1511,5 +1511,153 @@ describe('โปรไฟล์เดียวใช้ทุกก๊วน (20
     await assertSucceeds(b.commit());
     await assertSucceeds(updateDoc(ref, { figure: 'f' }));
     for (const u of ['PhoneAAAAAAAAAA', 'PhoneBBBBBBBBBB']) await assertSucceeds(updateDoc(ref, { uids: arrayUnion(u) }));
+  });
+});
+
+describe('เข้าร่วมก๊วนเองผ่านลิงก์เชิญ (2027-01-01)', () => {
+  const LINE = 'c'.repeat(64), LINE2 = 'd'.repeat(64);
+  const CODE = 'AbCdEfGh01234567', CODE2 = 'ZyXwVuTs76543210';
+  const JPG = 'data:image/jpeg;base64,AAAA';
+  const PROF = { photo: JPG, bio: 'ตบหนัก', hand: 'right', spot: 'back', updatedAt: PAST };
+  const ME = { name: 'ผู้เล่น4', level: 2, active: true, lineKey: LINE, uids: ['anon1', 'PhoneAAAAAAAAAA'], profile: PROF, figure: 'f', voiceSay: 'เพลเยอร์สี่' };
+  const coB = () => testEnv.authenticatedContext('coB').firestore();
+  const raw = (fn) => testEnv.withSecurityRulesDisabled((ctx) => fn(ctx.firestore()));
+  const open = (db, uid, gid = 'gB', code = CODE) => setDoc(doc(db, `joins/${gid}_${uid}`), { gid, code, at: serverTimestamp() });
+  const lock = (gid, mid, over = {}) => ({ gid, line: LINE, mid, at: serverTimestamp(), ...over });
+  /** batch ที่แอปส่ง: ชื่อใหม่ + ตัวล็อก 1 ใบต่อ LINE ต่อก๊วน */
+  function join(db, { gid = 'gB', mid = 'new1', over = {}, drop = [], lockOver = {}, lockId = `${gid}_${LINE}`, noLock = false } = {}) {
+    const data = { ...ME, groupId: gid, createdAt: serverTimestamp(), joinedFrom: 'src', ...over };
+    for (const k of drop) delete data[k];
+    const b = writeBatch(db);
+    b.set(doc(db, `members/${mid}`), data);
+    if (!noLock) b.set(doc(db, `joinLocks/${lockId}`), lock(gid, mid, lockOver));
+    return b.commit();
+  }
+  beforeEach(() => raw(async (db) => {
+    await setDoc(doc(db, 'groups/gA'), { groupName: 'A' });
+    await setDoc(doc(db, 'groups/gB'), { groupName: 'B', inviteOnly: true });
+    await setDoc(doc(db, 'joinCodes/gB'), { code: CODE, at: PAST });
+    await setDoc(doc(db, 'joinCodes/gA'), { code: CODE, at: PAST });
+    await setDoc(doc(db, 'admins/coB'), { name: 'Co B', role: 'coadmin', groups: ['gB'] });
+    await setDoc(doc(db, 'members/src'), { ...ME, groupId: 'gA', createdAt: PAST });
+    await setDoc(doc(db, 'joins/gB_anon1'), { gid: 'gB', code: CODE, at: PAST });
+  }));
+
+  it('มีโปรไฟล์ในก๊วนอื่น + เปิดลิงก์เชิญแล้ว → เข้าได้ และแก้โปรไฟล์ 2 ก๊วนพร้อมกันต่อได้', async () => {
+    await assertSucceeds(join(anon()));
+    const db = anon(), b = writeBatch(db);
+    for (const id of ['src', 'new1']) b.update(doc(db, `members/${id}`), { profile: { ...PROF, bio: 'ใหม่', updatedAt: serverTimestamp() } });
+    await assertSucceeds(b.commit());
+  });
+  it('โปรไฟล์ว่าง ไม่มีตัวในสนาม ไม่มีคำอ่าน ก็เข้าได้', async () => {
+    await raw((db) => updateDoc(doc(db, 'members/src'), { profile: deleteField(), figure: deleteField(), voiceSay: deleteField() }));
+    await assertSucceeds(join(anon(), { drop: ['profile', 'figure', 'voiceSay'] }));
+  });
+  it('เข้าก๊วนแรก (ตั้งค่าที่ config/app) ได้เหมือนกัน', async () => {
+    await raw(async (db) => {
+      await updateDoc(doc(db, 'config/app'), { inviteOnly: true });
+      await setDoc(doc(db, 'joinCodes/main'), { code: CODE2, at: PAST });
+    });
+    await assertFails(join(anon(), { gid: 'main' }));
+    await open(anon(), 'anon1', 'main', CODE2);
+    await assertSucceeds(join(anon(), { gid: 'main' }));
+  });
+  it('ต้องเปิดลิงก์เชิญอันล่าสุดของก๊วนนั้น', async () => {
+    await raw((db) => setDoc(doc(db, 'joinCodes/gB'), { code: CODE2, at: PAST }));
+    await assertFails(join(anon()));
+    await open(anon(), 'anon1', 'gB', CODE2);
+    await assertSucceeds(join(anon()));
+  });
+  it('เครื่องที่ไม่เคยเปิดลิงก์เชิญ / ไม่ได้เข้าระบบ เข้าไม่ได้', async () => {
+    await raw((db) => deleteDoc(doc(db, 'joins/gB_anon1')));
+    await assertFails(join(anon()));
+    await assertFails(join(noAuth()));
+  });
+  it('ก๊วนที่ปิดลิงก์เชิญ หรือไม่มีก๊วนนี้: เข้าเองไม่ได้ แม้เคยผ่านลิงก์มาแล้ว', async () => {
+    await raw(async (db) => {
+      await updateDoc(doc(db, 'groups/gB'), { inviteOnly: false });
+      await setDoc(doc(db, 'groups/gC'), { groupName: 'C' });
+    });
+    for (const gid of ['gB', 'gC', 'nope', 'main']) await assertFails(join(anon(), { gid }));
+  });
+  it('ต้องเป็นเครื่องที่ใช้ชื่อเดิมได้ และชื่อเดิมยังใช้งานอยู่ ผูก LINE แล้ว อยู่คนละก๊วน', async () => {
+    await open(stranger(), 'anon2');
+    await assertFails(join(stranger()));
+    await assertFails(join(stranger(), { over: { uids: ['anon2'] } }));
+    for (const change of [{ uids: ['other1234567'] }, { active: false }, { lineKey: deleteField() }, { groupId: 'gB' }]) {
+      await raw((db) => setDoc(doc(db, 'members/src'), { ...ME, groupId: 'gA', createdAt: PAST }));
+      await raw((db) => updateDoc(doc(db, 'members/src'), change));
+      await assertFails(join(anon()));
+    }
+    await assertFails(join(anon(), { over: { joinedFrom: 'nobody' } }));
+    await assertFails(join(anon(), { drop: ['joinedFrom'] }));
+  });
+  it('ข้อมูลต้องตรงกับชื่อเดิมทุกอย่าง แก้เองตอนเข้าไม่ได้', async () => {
+    const wrong = [{ name: 'ผู้เล่น5' }, { level: 3 }, { lineKey: LINE2 }, { uids: ['anon1'] }, { uids: ['anon1', 'PhoneAAAAAAAAAA', 'other1234567'] },
+      { profile: { ...PROF, bio: 'ปลอม' } }, { figure: 'm' }, { voiceSay: 'อื่น' }, { voiceSkip: true }, { active: false }, { createdAt: PAST }, { extra: 1 }, { removed: true }];
+    for (const over of wrong) await assertFails(join(anon(), { over }));
+    for (const k of ['name', 'level', 'lineKey', 'uids', 'profile', 'figure', 'voiceSay', 'active', 'createdAt', 'groupId']) await assertFails(join(anon(), { drop: [k] }));
+    await assertSucceeds(join(anon()));
+  });
+  it('เข้าได้ก๊วนละ 1 ชื่อ: กดซ้ำ ใช้รหัสเดิม หรือชื่อถูกลบไปแล้ว ก็เข้าอีกไม่ได้', async () => {
+    await join(anon());
+    await assertFails(join(anon(), { mid: 'new2' }));
+    await assertFails(join(anon()));
+    await raw((db) => deleteDoc(doc(db, 'members/new1')));
+    await assertFails(join(anon()));
+    await assertFails(join(anon(), { noLock: true }));
+  });
+  it('กดพร้อมกัน 2 เครื่อง ได้ชื่อเดียว', async () => {
+    const phone = testEnv.authenticatedContext('PhoneAAAAAAAAAA', { firebase: { sign_in_provider: 'anonymous' } }).firestore();
+    await open(phone, 'PhoneAAAAAAAAAA');
+    const done = await Promise.allSettled([join(anon(), { mid: 'new1' }), join(phone, { mid: 'new2' })]);
+    assert.equal(done.filter((r) => r.status === 'fulfilled').length, 1);
+  });
+  it('ตัวล็อกต้องมากับชื่อใหม่ในครั้งเดียว และตรงกัน', async () => {
+    await assertFails(join(anon(), { noLock: true }));
+    await assertFails(setDoc(doc(anon(), `joinLocks/gB_${LINE}`), lock('gB', 'src')));
+    await assertFails(setDoc(doc(anon(), `joinLocks/gB_${LINE}`), lock('gB', 'nobody')));
+    for (const lockOver of [{ mid: 'src' }, { gid: 'gA' }, { line: LINE2 }, { at: PAST }, { x: 1 }]) await assertFails(join(anon(), { lockOver }));
+    await assertFails(join(anon(), { lockId: `gB_${LINE2}` }));
+    await assertFails(join(anon(), { lockId: `gB_${LINE2}`, lockOver: { line: LINE2 } }));
+    await assertFails(join(anon(), { lockId: `gA_${LINE}`, lockOver: { gid: 'gA' } }));
+  });
+  it('แอดมินล็อกไว้ (ปิดใช้งาน / ลบข้อมูล) → เข้าร่วมเองซ้ำไม่ได้', async () => {
+    await raw((db) => setDoc(doc(db, 'members/old'), { ...ME, groupId: 'gB', createdAt: PAST }));
+    const db = coB(), b = writeBatch(db);
+    b.update(doc(db, 'members/old'), { active: false });
+    b.set(doc(db, `joinLocks/gB_${LINE}`), lock('gB', ''));
+    await assertSucceeds(b.commit());
+    await assertFails(join(anon()));
+  });
+  it('ลบข้อมูลคนที่เข้าร่วมเอง: แอดมินเขียนทับตัวล็อกได้ แล้วเข้าซ้ำไม่ได้', async () => {
+    await join(anon());
+    const db = coB(), b = writeBatch(db);
+    b.update(doc(db, 'members/new1'), { name: 'อดีตสมาชิก1', active: false, removed: true, lineKey: deleteField(), uids: deleteField(), profile: deleteField(), figure: deleteField(), joinedFrom: deleteField() });
+    b.set(doc(db, `joinLocks/gB_${LINE}`), lock('gB', ''));
+    await assertSucceeds(b.commit());
+    await assertFails(join(anon(), { mid: 'new2' }));
+    await assertFails(join(anon()));
+  });
+  it('ตัวล็อก: สมาชิกอ่าน/แก้/ลบไม่ได้ แอดมินทำได้เฉพาะก๊วนตัวเอง', async () => {
+    await join(anon());
+    const ref = (db, gid = 'gB') => doc(db, `joinLocks/${gid}_${LINE}`);
+    for (const db of [anon(), stranger(), noAuth(), coadmin()]) {
+      await assertFails(getDoc(ref(db)));
+      await assertFails(getDocs(query(collection(db, 'joinLocks'), where('gid', '==', 'gB'))));
+      await assertFails(updateDoc(ref(db), { mid: '' }));
+      await assertFails(deleteDoc(ref(db)));
+    }
+    await assertFails(setDoc(ref(coB(), 'gA'), lock('gA', '')));
+    await assertFails(setDoc(ref(coB()), lock('gB', '', { x: 1 })));
+    await assertFails(setDoc(ref(coB()), lock('gB', '', { line: 'สั้น' })));
+    await assertSucceeds(getDocs(query(collection(coB(), 'joinLocks'), where('gid', '==', 'gB'))));
+    await assertSucceeds(deleteDoc(ref(owner())));
+  });
+  it('เข้าแล้วแก้ระดับหรือที่มาเองไม่ได้ แอดมินของก๊วนทำได้', async () => {
+    await join(anon());
+    await assertFails(updateDoc(doc(anon(), 'members/new1'), { level: 3 }));
+    await assertFails(updateDoc(doc(anon(), 'members/new1'), { joinedFrom: deleteField() }));
+    await assertSucceeds(updateDoc(doc(coB(), 'members/new1'), { level: 3, joinedFrom: deleteField() }));
   });
 });
