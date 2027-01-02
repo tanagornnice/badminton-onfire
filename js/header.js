@@ -26,12 +26,16 @@ export function roundLine(path, session) {
   return `${formatThaiDate(session.date)} ${formatTime(session.startTime)}–${formatTime(session.endTime)}`;
 }
 
-/** ปุ่ม "จัดการ": อยู่หน้ารอบที่ตัวเองดูแล → จัดการรอบนั้นเลย, นอกนั้น → หน้าจัดการก๊วน */
-export function manageHref(path, session, canManageRound) {
+/**
+ * ปุ่ม "จัดการ": อยู่หน้ารอบที่ตัวเองดูแล → จัดการรอบนั้นเลย, ดูแลก๊วนเดียว (sole) → หน้าก๊วนนั้น, นอกนั้น → หน้ารวมก๊วน
+ * @returns {string|null} null = อยู่หน้าปลายทางแล้ว ไม่ต้องมีปุ่ม
+ */
+export function manageHref(path, session, canManageRound, sole = null) {
   if (path.startsWith('/s/') && session && sidOf(path) === session.id && canManageRound) {
     return `#/admin/s/${encodeURIComponent(session.id)}`;
   }
-  return '#/admin';
+  const home = sole ? `/admin/g/${sole}` : '/admin';
+  return path === home || path === '/admin' ? null : `#${home}`;
 }
 
 const TITLES = [

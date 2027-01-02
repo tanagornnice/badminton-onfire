@@ -29,6 +29,18 @@ describe('manageHref', () => {
     assert.equal(manageHref('/s/other', S, true), '#/admin');
     assert.equal(manageHref('/admin/s/a%20b', S, true), '#/admin');
   });
+  it('ดูแลก๊วนเดียว → ไปหน้าก๊วนนั้นเลย', () => {
+    assert.equal(manageHref('/me', S, false, 'gB'), '#/admin/g/gB');
+    assert.equal(manageHref('/admin/s/a%20b', S, true, 'gB'), '#/admin/g/gB');
+    assert.equal(manageHref('/s/a%20b/queue', S, true, 'gB'), '#/admin/s/a%20b');
+  });
+  it('อยู่หน้าปลายทางแล้ว → ไม่มีปุ่ม', () => {
+    assert.equal(manageHref('/admin', S, true), null);
+    assert.equal(manageHref('/admin/g/gB', S, true, 'gB'), null);
+    assert.equal(manageHref('/admin', null, false, 'gB'), null);   // กำลังพาไปหน้าก๊วน
+    assert.equal(manageHref('/admin/g/gB', S, true), '#/admin');   // หลายก๊วน: กลับไปเลือกก๊วนได้
+    assert.equal(manageHref('/admin/g/gB/members', S, true, 'gB'), '#/admin/g/gB');
+  });
 });
 
 describe('pageTitle', () => {

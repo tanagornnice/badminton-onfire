@@ -25,6 +25,13 @@ export function canAdminGroup(s, gid) {
   return s.adminGroups == null || s.adminGroups.includes(gid);
 }
 
+/** แอดมินก๊วนที่ดูแลก๊วนเดียว → id ก๊วนนั้น (ไม่ต้องผ่านหน้ารวมก๊วน), นอกนั้น null — แอดมินหลักใช้หน้ารวมสร้างก๊วน/ตั้งแอดมิน */
+export function soleGroup(s) {
+  if (!s?.isAdmin || s.adminGroups == null || !s.groups) return null;
+  const mine = s.groups.filter((g) => canAdminGroup(s, g.id));
+  return mine.length === 1 ? mine[0].id : null;
+}
+
 /** รวมรายชื่อก๊วน: ก๊วนแรก (config/app) ก่อน แล้วก๊วนอื่นเรียงตามชื่อ */
 export function mergeGroups(mainConfig, others) {
   const rest = [...others]

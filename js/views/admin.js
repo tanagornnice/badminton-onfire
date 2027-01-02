@@ -8,7 +8,7 @@ import { getState, subscribe, setCurrentGroup } from '../state.js';
 import { h, render, toast, attempt, needNet } from '../dom.js';
 import { navigate } from '../router.js';
 import { watchOpenSessions } from '../data.js';
-import { MAIN, canAdminGroup, groupTitle, roleName } from '../groups.js';
+import { MAIN, canAdminGroup, groupTitle, roleName, soleGroup } from '../groups.js';
 import { sessionLines } from './roster.js';
 import { pageBand, linkRow, foldRow } from './page.js';
 import { loadOwedByPerson } from '../owed-data.js';
@@ -72,9 +72,10 @@ export function adminHomeView(outlet) {
     const mine = s.groups.filter((g) => canAdminGroup(s, g.id));
     const isOwner = s.adminRole === 'owner';
     // co-admin ที่ดูแลก๊วนเดียว → เข้าหน้าก๊วนเลย (เหมือนเดิมก่อนมีหลายก๊วน)
-    if (!isOwner && mine.length === 1 && !redirected) {
+    const sole = soleGroup(s);
+    if (sole && !redirected) {
       redirected = true;
-      return location.replace(`#/admin/g/${mine[0].id}`);
+      return location.replace(`#/admin/g/${sole}`);
     }
     render(outlet,
       pageBand(null, 'จัดการก๊วน', `สิทธิ์ของคุณ: ${roleName(s.adminRole)}${isOwner ? ' (ทุกก๊วน)' : ''}`),
@@ -183,10 +184,12 @@ export function adminGroupView(outlet, { gid }) {
   const talliesRow = tallyRow(gid, () => groupRef(gid));
   const backup = backupRow(() => groupRef(gid));
   const invite = inviteRow(gid, () => groupRef(gid));
+  const band = pageBand(['#/admin', 'ก๊วนทั้งหมด'], 'จัดการก๊วน', null,
+    h('a', { class: 'btn block', href: `#/admin/g/${gid}/session/new` }, '+ เปิดรอบใหม่'),
+    repeatButton(gid));
+  const backRow = band.firstElementChild;   // ดูแลก๊วนเดียว → ไม่มีหน้ารวมให้กลับไป
   const page = h('div', {},
-    pageBand(['#/admin', 'ก๊วนทั้งหมด'], 'จัดการก๊วน', null,
-      h('a', { class: 'btn block', href: `#/admin/g/${gid}/session/new` }, '+ เปิดรอบใหม่'),
-      repeatButton(gid)),
+    band,
     h('div', { class: 'sheet' },
       h('h2', {}, 'รอบที่เปิดอยู่'),
       sessionsEl,
@@ -221,6 +224,7 @@ export function adminGroupView(outlet, { gid }) {
       return render(outlet, noGroupAccess(group ? gid : null));
     }
     setCurrentGroup(gid);
+    backRow.hidden = soleGroup(s) === gid;
     render(deleteEl, s.adminRole === 'owner' && gid !== MAIN
       ? [h('h2', {}, 'ลบก๊วน'),
          h('div', { class: 'card stack' },

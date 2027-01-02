@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  MAIN, groupIdOf, inGroup, adminGroupsOf, canAdminGroup, mergeGroups, groupTitle, memberKey, adminsAfterGroupDelete, roleName,
+  MAIN, groupIdOf, inGroup, adminGroupsOf, canAdminGroup, mergeGroups, groupTitle, memberKey, adminsAfterGroupDelete, roleName, soleGroup,
 } from '../js/groups.js';
 
 describe('groups', () => {
@@ -14,6 +14,17 @@ describe('groups', () => {
     const docs = [{ id: 1 }, { id: 2, groupId: 'gB' }, { id: 3, groupId: MAIN }];
     assert.deepEqual(docs.filter(inGroup(MAIN)).map((d) => d.id), [1, 3]);
     assert.deepEqual(docs.filter(inGroup('gB')).map((d) => d.id), [2]);
+  });
+  it('แอดมินที่ดูแลก๊วนเดียว → ก๊วนนั้น (หน้ารวมก๊วนไม่มีอะไรให้เลือก)', () => {
+    const groups = [{ id: MAIN }, { id: 'gB' }, { id: 'gC' }];
+    const co = (ids) => ({ isAdmin: true, adminGroups: ids, groups });
+    assert.equal(soleGroup(co(['gB'])), 'gB');
+    assert.equal(soleGroup(co(['gB', 'gC'])), null);
+    assert.equal(soleGroup(co(['gB', 'ลบไปแล้ว'])), 'gB');
+    assert.equal(soleGroup(co([])), null);
+    assert.equal(soleGroup({ isAdmin: true, adminGroups: null, groups: [{ id: MAIN }] }), null);   // แอดมินหลัก: หน้ารวมมีสร้างก๊วน/แอดมิน
+    assert.equal(soleGroup({ isAdmin: false, adminGroups: [], groups }), null);
+    assert.equal(soleGroup({ isAdmin: true, adminGroups: ['gB'], groups: null }), null);
   });
   it('คำเรียกสิทธิ์', () => {
     assert.equal(roleName('owner'), 'แอดมินหลัก');

@@ -1,7 +1,7 @@
 // entry point: เริ่ม state + router + แถบด้านบน
 import { USE_EMULATOR } from './firebase.js';
 import { startAppState, subscribe, getState, afterSignIn } from './state.js';
-import { groupTitle, groupIdOf, canAdminGroup } from './groups.js';
+import { groupTitle, groupIdOf, canAdminGroup, soleGroup } from './groups.js';
 import { getMyMemberId } from './me.js';
 import { route, setNotFound, setFailed, startRouter, currentPath } from './router.js';
 import { tabState, lastSidKey } from './tabbar.js';
@@ -60,8 +60,8 @@ function drawHeader() {
   document.title = title;   // แท็บ/ประวัติเห็นชื่อหน้าและชื่อแอปเสมอ
   subline.textContent = roundLine(path, round) || greeting();   // หน้าที่ไม่ผูกกับรอบ → คำทักทาย
   // ปุ่ม "จัดการ" เห็นเฉพาะ admin — เข้า/ออกระบบแอดมินอยู่ในหน้าโปรไฟล์ (#/me)
-  render(topnav, s.isAdmin && path !== '/admin'
-    ? h('a', { href: manageHref(path, round, round && canAdminGroup(s, groupIdOf(round))), class: 'btn small' }, 'จัดการ') : null);
+  const href = s.isAdmin ? manageHref(path, round, round && canAdminGroup(s, groupIdOf(round)), soleGroup(s)) : null;
+  render(topnav, href ? h('a', { href, class: 'btn small' }, 'จัดการ') : null);
 }
 
 /** คำทักทายตามเวลาเครื่อง */

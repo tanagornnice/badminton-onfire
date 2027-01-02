@@ -4,7 +4,7 @@
 //   ปิดแล้ว   → แก้ยอดได้ (คำนวณ perHead ใหม่ คงสถานะจ่ายเดิม — Q4) / เปิดรอบอีกครั้ง
 import { db, doc, updateDoc, collection, getDocs, query, orderBy, limit } from '../firebase.js';
 import { h, render, toast, attempt } from '../dom.js';
-import { computeBill, validateCost, formatBaht } from '../cost.js';
+import { computeBill, validateCost, costState, costHint, formatBaht } from '../cost.js';
 import { icon } from '../icons.js';
 import { groupIdOf, inGroup } from '../groups.js';
 import { shuttleCount as counted, prefillShuttleCount } from '../shuttle.js';
@@ -32,9 +32,17 @@ export function closeSection(sid, getData, opts = {}) {
   let busy = false;
   let touchedFor = null; // รอบที่ admin แตะช่อง "จำนวนลูก" เองแล้ว → หยุดเติมจากตัวนับ
 
-  const form = () => ({ courtFee: courtFee.value, shuttleCount: shuttleCount.value, shuttlePrice: shuttlePrice.value });
+  let tried = false;     // กดบันทึกทั้งที่ยังไม่ครบ → ช่องว่างขึ้นแดงจนกว่าจะพิมพ์ต่อ
+
+  const inputs = { courtFee, shuttleCount, shuttlePrice };
+  // ช่องที่พิมพ์ไม่เป็นตัวเลข เบราว์เซอร์คืนค่าว่าง → แยกจาก "ยังไม่ได้กรอก" (ระหว่างพิมพ์ เช่น "85." ยังไม่ถือว่าผิด)
+  const read = (input) => (input.validity.badInput && (tried || document.activeElement !== input) ? 'ไม่ใช่ตัวเลข' : input.value);
+  const form = () => ({ courtFee: read(courtFee), shuttleCount: read(shuttleCount), shuttlePrice: read(shuttlePrice) });
   const asNumbers = (f) => ({ courtFee: Number(f.courtFee), shuttleCount: Number(f.shuttleCount), shuttlePrice: Number(f.shuttlePrice) });
-  for (const input of [courtFee, shuttleCount, shuttlePrice]) input.addEventListener('input', () => drawPreview());
+  for (const input of Object.values(inputs)) {
+    input.addEventListener('input', () => { tried = false; drawPreview(); });
+    input.addEventListener('blur', () => drawPreview());
+  }
   shuttleCount.addEventListener('input', () => { touchedFor = filledFor; });
 
   // ค่าเริ่มต้น: รอบนี้ (ถ้าเคยกรอก) → ไม่งั้นราคาลูก/ค่าคอร์ทจากรอบล่าสุดที่ปิดแล้ว (Q5)
@@ -63,12 +71,11 @@ export function closeSection(sid, getData, opts = {}) {
   function drawPreview() {
     const { entries } = getData();
     const f = form();
-    // ยังไม่ได้กรอกอะไรเลย → บอกว่าต้องกรอกอะไร (ไม่ขึ้น error ก่อน admin จะเริ่มพิมพ์)
-    if (![f.courtFee, f.shuttleCount, f.shuttlePrice].some((v) => String(v).trim() !== '')) {
-      return render(preview, h('p', { class: 'muted small', style: 'margin:0' }, 'กรอกค่าคอร์ท จำนวนลูก และราคาลูก แล้วจะเห็นยอดคนละเท่าไร'));
-    }
-    const error = validateCost(f);
-    if (error) return render(preview, h('p', { class: 'error small', style: 'margin:0' }, error));
+    const { error, missing } = costState(f);
+    const red = error ?? (tried ? validateCost(f) : null);
+    if (red) return render(preview, h('p', { class: 'error small', role: 'alert', style: 'margin:0' }, red));
+    // ยังกรอกไม่ครบ → บอกว่าเหลือช่องไหน (แดงเฉพาะกรอกผิดจริง หรือกดบันทึกทั้งที่ยังว่าง)
+    if (missing.length) return render(preview, h('p', { class: 'muted small', style: 'margin:0' }, costHint(missing)));
     const b = computeBill(asNumbers(f), entries);
     render(preview, h('dl', { class: 'kv' },
       h('dt', {}, 'ยอดรวม'), h('dd', {}, `${formatBaht(b.total)} บาท`),
@@ -80,9 +87,13 @@ export function closeSection(sid, getData, opts = {}) {
 
   async function save({ close }) {
     const { entries, games } = getData();
+    tried = true;
     const f = form();
-    const error = validateCost(f);
-    if (error) return toast(error, 'error');
+    if (validateCost(f)) {
+      drawPreview();
+      return inputs[costState(f).field].focus();
+    }
+    tried = false;
     const playing = games.filter((g) => g.status === 'playing').length;
     if (close && playing) return toast(`ยังมี ${playing} เกมกำลังเล่น — จบหรือยกเลิกเกมก่อนปิดรอบ`, 'error');
     const b = computeBill(asNumbers(f), entries);

@@ -10,20 +10,43 @@ import { formatThaiDate } from './line-text.js';
 const toSatang = (baht) => Math.round(Number(baht) * 100);
 const fromSatang = (s) => s / 100;
 
-/** ตรวจค่าที่ admin กรอกตอนปิดรอบ — คืนข้อความ error หรือ null */
-export function validateCost({ courtFee, shuttleCount, shuttlePrice }) {
-  const num = (v) => (v === '' || v == null ? NaN : Number(v));
-  const fee = num(courtFee);
-  const count = num(shuttleCount);
-  const price = num(shuttlePrice);
-  if (!Number.isFinite(fee) || fee < 0) return 'ค่าคอร์ทต้องเป็นตัวเลข ≥ 0';
-  if (!Number.isInteger(count) || count < 0) return 'จำนวนลูกต้องเป็นจำนวนเต็ม ≥ 0';
-  if (!Number.isFinite(price) || price < 0) return 'ราคาลูกต้องเป็นตัวเลข ≥ 0';
-  if (Math.abs(toSatang(fee) - fee * 100) > 1e-6 || Math.abs(toSatang(price) - price * 100) > 1e-6) {
-    return 'ใส่ทศนิยมได้ไม่เกิน 2 ตำแหน่ง';
+// ช่องของฟอร์มปิดรอบ ตามลำดับบนจอ
+const COST_FIELDS = [
+  { field: 'courtFee', label: 'ค่าคอร์ท', max: 1_000_000 },
+  { field: 'shuttleCount', label: 'จำนวนลูก', max: 1000, whole: true },
+  { field: 'shuttlePrice', label: 'ราคาลูก', max: 100_000 },
+];
+const isBlank = (v) => String(v ?? '').trim() === '';
+/** ['ก', 'ข', 'ค'] → "ก ข และค" */
+const listThai = (a) => (a.length < 3 ? a.join('และ') : `${a.slice(0, -1).join(' ')} และ${a.at(-1)}`);
+
+function costError({ label, max, whole }, value) {
+  const n = Number(value);
+  if (!(whole ? Number.isInteger(n) : Number.isFinite(n)) || n < 0) return `${label}ต้องเป็น${whole ? 'จำนวนเต็ม' : 'ตัวเลข'} 0 ขึ้นไป`;
+  if (Math.abs(toSatang(n) - n * 100) > 1e-6) return 'ใส่ทศนิยมได้ไม่เกิน 2 ตำแหน่ง';
+  return n > max ? 'ตัวเลขมากผิดปกติ — ตรวจอีกครั้ง' : null;
+}
+
+/**
+ * ฟอร์มปิดรอบตอนนี้เป็นยังไง — แยก "กรอกผิด" ออกจาก "ยังไม่ได้กรอก"
+ * @returns {{ error: string|null, field: string|null, missing: string[] }}  field = ช่องแรกที่ต้องแก้หรือกรอก
+ */
+export function costState(form) {
+  const blank = COST_FIELDS.filter((f) => isBlank(form[f.field]));
+  for (const f of COST_FIELDS) {
+    const error = blank.includes(f) ? null : costError(f, form[f.field]);
+    if (error) return { error, field: f.field, missing: blank.map((x) => x.label) };
   }
-  if (fee > 1_000_000 || price > 100_000 || count > 1000) return 'ตัวเลขมากผิดปกติ — ตรวจอีกครั้ง';
-  return null;
+  return { error: null, field: blank[0]?.field ?? null, missing: blank.map((x) => x.label) };
+}
+
+/** คำแนะนำระหว่างที่ยังกรอกไม่ครบ */
+export const costHint = (missing) => `ใส่${listThai(missing)} แล้วจะเห็นยอดคนละเท่าไร`;
+
+/** ตรวจก่อนบันทึก — คืนข้อความบอกสิ่งที่ต้องแก้ หรือ null */
+export function validateCost(form) {
+  const { error, missing } = costState(form);
+  return error ?? (missing.length ? `ยังไม่ได้ใส่${listThai(missing)}` : null);
 }
 
 /** คนที่ต้องจ่าย = check-in จริง (arrivedAt != null) เรียงตามเวลาลงชื่อ */

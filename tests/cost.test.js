@@ -1,7 +1,7 @@
 // Unit tests: js/cost.js — รันผ่าน: npm run test:unit
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeBill, payersOf, validateCost, formatBaht, formatBillSummary, payViaOf, khunthongBill } from '../js/cost.js';
+import { computeBill, payersOf, validateCost, costState, costHint, formatBaht, formatBillSummary, payViaOf, khunthongBill } from '../js/cost.js';
 
 const E = (id, over = {}) => ({ id, name: id, status: 'arrived', arrivedAt: 1, signedAt: Number(id.slice(1)), paid: false, ...over });
 
@@ -74,6 +74,32 @@ describe('validateCost', () => {
   });
   it('ทศนิยมเกิน 2 ตำแหน่ง → error', () => {
     assert.ok(validateCost({ courtFee: 1.234, shuttleCount: 1, shuttlePrice: 1 }));
+  });
+  it('ช่องที่ยังว่าง → บอกว่ายังไม่ได้ใส่อะไร', () => {
+    assert.equal(validateCost({ courtFee: '600', shuttleCount: '', shuttlePrice: '85' }), 'ยังไม่ได้ใส่จำนวนลูก');
+    assert.equal(validateCost({ courtFee: '', shuttleCount: null, shuttlePrice: ' ' }), 'ยังไม่ได้ใส่ค่าคอร์ท จำนวนลูก และราคาลูก');
+  });
+});
+
+describe('costState — ช่องว่างไม่ใช่กรอกผิด', () => {
+  it('ค่าคอร์ทกับราคาลูกเติมมาจากรอบก่อน จำนวนลูกยังว่าง → ไม่ใช่ error', () => {
+    assert.deepEqual(costState({ courtFee: '600', shuttleCount: '', shuttlePrice: '85' }), { error: null, field: 'shuttleCount', missing: ['จำนวนลูก'] });
+  });
+  it('ครบและถูก → ไม่มีอะไรต้องแก้', () => {
+    assert.deepEqual(costState({ courtFee: '600', shuttleCount: '0', shuttlePrice: '85' }), { error: null, field: null, missing: [] });
+  });
+  it('กรอกผิดจริง → error ชี้ช่องที่ผิด แม้ยังมีช่องว่าง และไม่ใช้สัญลักษณ์', () => {
+    const st = (f) => { const { error, field } = costState({ courtFee: '600', shuttleCount: '10', shuttlePrice: '85', ...f }); return [field, error]; };
+    assert.deepEqual(st({ courtFee: '-1', shuttleCount: '' }), ['courtFee', 'ค่าคอร์ทต้องเป็นตัวเลข 0 ขึ้นไป']);
+    assert.deepEqual(st({ shuttleCount: '1.5' }), ['shuttleCount', 'จำนวนลูกต้องเป็นจำนวนเต็ม 0 ขึ้นไป']);
+    assert.deepEqual(st({ shuttlePrice: 'abc' }), ['shuttlePrice', 'ราคาลูกต้องเป็นตัวเลข 0 ขึ้นไป']);
+    assert.deepEqual(st({ shuttlePrice: '85.123' }), ['shuttlePrice', 'ใส่ทศนิยมได้ไม่เกิน 2 ตำแหน่ง']);
+    assert.deepEqual(st({ shuttleCount: '1001' }), ['shuttleCount', 'ตัวเลขมากผิดปกติ — ตรวจอีกครั้ง']);
+  });
+  it('คำแนะนำบอกเฉพาะช่องที่ยังว่าง', () => {
+    assert.equal(costHint(['จำนวนลูก']), 'ใส่จำนวนลูก แล้วจะเห็นยอดคนละเท่าไร');
+    assert.equal(costHint(['จำนวนลูก', 'ราคาลูก']), 'ใส่จำนวนลูกและราคาลูก แล้วจะเห็นยอดคนละเท่าไร');
+    assert.equal(costHint(['ค่าคอร์ท', 'จำนวนลูก', 'ราคาลูก']), 'ใส่ค่าคอร์ท จำนวนลูก และราคาลูก แล้วจะเห็นยอดคนละเท่าไร');
   });
 });
 
