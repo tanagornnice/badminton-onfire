@@ -2,7 +2,7 @@
 // myBar = คิวสด, signBar = ลงชื่อ, payBar = จ่ายเงิน — วาดด้วย js/views/mebar.js
 import { buildQueue, canSelfCheckIn, freeCourts } from './queue-state.js';
 import { splitRoster, toMillis } from './roster.js';
-import { suggestNextGame } from './pairing.js';
+import { suggestNextGame, pairingOf } from './pairing.js';
 import { teamOf, teamQueue, teamState, MAX_STREAK } from './team-queue.js';
 import { formatBaht } from './cost.js';
 import { courtLabel } from './courts.js';
@@ -45,7 +45,7 @@ export function myBar({ myId, q, games, session, confirmedIds, teams = [], tq = 
   if (!tq) {
     const pos = q.available.findIndex((p) => p.id === myId);
     // ลำดับในคิวไม่ใช่ลำดับลงเล่น (จับคู่ตามระดับมือด้วย) → บอกตรง ๆ ว่าอยู่คู่ถัดไปหรือยัง
-    const next = suggestNextGame(q.available, games);
+    const next = suggestNextGame(q.available, games, pairingOf(session));
     const mine = next && [next.teamA, next.teamB].find((t) => t.some((p) => p.id === myId));
     if (mine) return bar('คุณอยู่คู่ถัดไป', `คาดว่าคู่กับ ${mine.find((p) => p.id !== myId).name}`, 'rest');
     return bar('รอคิวอยู่', next ? `ยังไม่ใช่คู่ถัดไป · รอ ${q.available.length} คน` : `รอให้ครบ 4 คน ตอนนี้มี ${q.available.length}`, 'rest', String(pos + 1));

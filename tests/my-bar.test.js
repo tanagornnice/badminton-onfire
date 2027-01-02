@@ -29,6 +29,10 @@ describe('myBar คิวรายคน', () => {
     const b = bar(['ก', 'ข', 'ค', 'ง'].map((i, n) => E(i, 'arrived', n)));
     assert.deepEqual(b, { big: null, title: 'คุณอยู่คู่ถัดไป', sub: 'คาดว่าคู่กับ ข', action: 'rest' });
   });
+  it('แอดมินล็อกคู่ไว้ → บอกคู่ที่ล็อก', () => {
+    const b = bar(['ก', 'ข', 'ค', 'ง'].map((i, n) => E(i, 'arrived', n)), { session: { ...open, pairLocks: [{ a: 'ง', b: 'ก' }] } });
+    assert.equal(b.sub, 'คาดว่าคู่กับ ง');
+  });
   it('มีคู่ถัดไปแต่ไม่มีฉัน → บอกตรง ๆ', () => {
     const b = bar([E('ก', 'arrived', 9), ...['ข', 'ค', 'ง', 'จ'].map((i, n) => E(i, 'arrived', n))]);
     assert.deepEqual(b, { big: '5', title: 'รอคิวอยู่', sub: 'ยังไม่ใช่คู่ถัดไป · รอ 5 คน', action: 'rest' });

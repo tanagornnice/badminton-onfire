@@ -103,6 +103,13 @@ describe('นำกลับ', () => {
     for (const id of ['', 'a/b', 5, undefined]) assert.throws(() => planRestore({ ...data(), members: [{ id }] }, now), /ถูกแก้/);
     assert.throws(() => planRestore({ ...data(), rounds: [{ id: 's9' }] }, now), /ถูกแก้/);
   });
+  it('วิธีจัดคู่และคู่ที่ล็อกกลับมาครบ', async () => {
+    const x = input();
+    Object.assign(x.rounds[0], { pairStyle: 'near', pairLocks: [{ a: 'm1', b: 'm2' }] });
+    const [round] = (await openBackup(await buildBackup(x))).rounds;
+    const { session } = roundWrites(round, 'main');
+    assert.deepEqual([session.pairStyle, session.pairLocks], ['near', [{ a: 'm1', b: 'm2' }]]);
+  });
   it('เกมที่กำลังเล่นไม่เอากลับ และแยกผู้ชนะ', () => {
     const w = roundWrites({
       id: 's1', date: 'd', restoring: true,

@@ -127,6 +127,11 @@ describe('คู่ถัดไปที่ต้องเตือน', () => {
     assert.equal(ask(7, [on]), null);
     assert.equal(ask(8, []), null);
   });
+  it('ใช้คู่ล็อกและวิธีจัดคู่ของรอบ (ตรงกับที่แอดมินเห็น)', () => {
+    const sides = (s) => ask(8, [on], s).map((t) => t.sort().join('+'));
+    assert.ok(!sides(session).includes('p5+p8'));
+    assert.ok(sides({ ...session, pairLocks: [{ a: 'p8', b: 'p5' }] }).includes('p5+p8'));
+  });
   it('โหมดทีม = ทีมแรกที่รอ, ไม่มีทีมรอ = ไม่เตือน', () => {
     const teams = [['p1', 'p2'], ['p3', 'p4'], ['p5', 'p6']].map((players, i) => ({ id: 't' + (i + 1), players }));
     const game = { ...on, teamAId: 't1', teamBId: 't2' };

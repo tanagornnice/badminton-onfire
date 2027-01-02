@@ -1,6 +1,6 @@
 // เรียกลงคอร์ทเอง: เกมไหนต้องเรียก เรียงก่อนหลังยังไง เตือนคู่ถัดไปเมื่อไร (pure — ทดสอบใน Node ได้)
 import { freeCourts } from './queue-state.js';
-import { suggestNextGame } from './pairing.js';
+import { suggestNextGame, pairingOf } from './pairing.js';
 import { teamQueue } from './team-queue.js';
 import { toMillis } from './roster.js';
 
@@ -56,6 +56,6 @@ export function nextUp(session, q, games) {
     const [team] = teamQueue(session.teams || [], q.people, games, free).waiting;
     return team ? [team.players] : null;
   }
-  const next = suggestNextGame(q.available, games);
+  const next = suggestNextGame(q.available, games, pairingOf(session));
   return next && [next.teamA, next.teamB].map((side) => side.map((p) => p.id));
 }

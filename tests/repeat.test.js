@@ -45,6 +45,12 @@ describe('repeatForm / sameRound', () => {
     const f = repeatForm(S('a', '2026-12-16', { queueMode: 'teams', teams: [{}], perHead: 90, shuttlesUsed: 5 }), '2026-12-16');
     assert.deepEqual(f, { date: '2026-12-23', startTime: '17:00', endTime: '19:00', venue: 'สนาม', courts: 2, courtNames: ['', ''], capacity: 12, queueMode: 'teams' });
   });
+  it('วิธีจัดคู่ตามไปด้วย แต่คู่ที่ล็อกไว้หมดไปกับรอบเดิม', () => {
+    const f = repeatForm(S('a', '2026-12-16', { pairStyle: 'near', pairLocks: [{ a: 'm1', b: 'm2' }] }), '2026-12-16');
+    assert.equal(f.pairStyle, 'near');
+    assert.ok(!('pairLocks' in f));
+    assert.ok(!('pairStyle' in repeatForm(S('a', '2026-12-16', { pairStyle: 'even' }), '2026-12-16')));
+  });
   it('ชื่อคอร์ทตามไปด้วย', () => {
     const f = repeatForm(S('a', '2026-12-16', { courts: [{ id: 1, active: true, name: '5' }, { id: 2, active: false, name: '6' }] }), '2026-12-16');
     assert.deepEqual(f.courtNames, ['5', '6']);

@@ -20,6 +20,7 @@ import { rosterView } from './roster.js';
 import { promoted } from '../roster.js';
 import { tellPromoted } from './promoted.js';
 import { courtNames, nameCourts, newCourts, venueNames } from '../courts.js';
+import { STYLES } from '../pairing.js';
 import { courtInput, courtField } from './admin-courts.js';
 import { pageBand, linkRow, foldRow } from './page.js';
 import { shuttleCount } from '../shuttle.js';
@@ -87,7 +88,7 @@ export function newSessionView(outlet, { gid }) {
     submit.disabled = true;
     let ref = null;
     const ok = await attempt(async () => {
-      ref = await createSession(gid, { ...form, queueMode: draft?.queueMode }, getState().user.uid);
+      ref = await createSession(gid, { ...form, queueMode: draft?.queueMode, pairStyle: draft?.pairStyle }, getState().user.uid);
     }, 'เปิดรอบแล้ว');
     submit.disabled = false;
     if (ok) navigate(`/admin/s/${ref.id}`);
@@ -103,7 +104,8 @@ export function newSessionView(outlet, { gid }) {
       h('div', {},
         h('div', { class: 'grid-2' }, nameFields),
         h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'ชื่อตามป้ายในสนาม ไม่บังคับ ใส่ทีหลังได้ที่หน้าจัดคิว')),
-      draft?.queueMode === 'teams' ? h('p', { class: 'muted small' }, 'จัดคิวแบบทีมคงที่เหมือนรอบเดิม — เปลี่ยนได้หลังเปิดรอบ') : null,
+      draft?.queueMode === 'teams' ? h('p', { class: 'muted small' }, 'จัดคิวแบบทีมคงที่เหมือนรอบเดิม — เปลี่ยนได้หลังเปิดรอบ')
+        : draft?.pairStyle ? h('p', { class: 'muted small' }, `จัดคู่แบบ${STYLES[draft.pairStyle].name}เหมือนรอบเดิม เปลี่ยนได้ที่หน้าจัดคิว`) : null,
       submit,
     )),
   );

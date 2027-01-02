@@ -2,6 +2,7 @@
 // คอร์ท (เปิด/ปิด, เกมที่กำลังเล่น, จบ/ยกเลิกเกม) → คู่ที่ระบบเสนอ (ยืนยัน / สลับคน / เสนอใหม่)
 // → คนรอคิว → check-in / พัก / กลับ แทนสมาชิก (รวมคนใน waitlist — Q3)
 // โหมดทีมคงที่ (session.queueMode === 'teams'): ข้อเสนอเป็นทีม + ส่วน "ทีม" (admin-teams.js)
+// แบบเดิม: วิธีจัดคู่ + คู่ที่ล็อก (admin-pairing.js)
 import { errorText } from '../error-text.js';
 import { db, doc, updateDoc } from '../firebase.js';
 import { getState, setCurrentGroup } from '../state.js';
@@ -9,7 +10,7 @@ import { groupIdOf } from '../groups.js';
 import { h, render, toast, attempt } from '../dom.js';
 import { watchSession, watchEntries, watchGames, watchMembers } from '../data.js';
 import { buildQueue, freeCourts, pairHistory, addableMembers } from '../queue-state.js';
-import { rankGames, scoreSplit } from '../pairing.js';
+import { rankGames, scoreSplit, isLocked, pairingOf } from '../pairing.js';
 import { courtLabel, courtNames, nameCourts } from '../courts.js';
 import { createGame, endGame, cancelGame, setScore, setClosedScore, gameErrorMessage } from '../games.js';
 import { checkIn, rest, resume, leave, addArrived, newGuestId } from '../onsite.js';
@@ -27,6 +28,7 @@ import { teamQueue, suggestTeamGames } from '../team-queue.js';
 import { playingHolderNote } from './teams.js';
 import { createTeamsPanel } from './admin-teams.js';
 import { askCourtNames } from './admin-courts.js';
+import { createPairing } from './admin-pairing.js';
 import { createShuttleCard } from './shuttle.js';
 import { getMyMemberId } from '../me.js';
 import { askConfirm, askPick } from '../dialogs.js';
@@ -107,6 +109,8 @@ export function adminQueueView(outlet, { sid }) {
     name: (session && entries.find((e) => e.id === getMyMemberId(groupIdOf(session)))?.name) || 'admin',
   }), () => draw());
   const panel = createTeamsPanel({ sid, run, btn, redraw: () => draw(), toggleCourt });
+  const pairBox = createPairing(sid);
+  let pairing = pairingOf(null);   // { style, locks } ล่าสุด
 
   function nameOf(q, id) {
     const p = q.people.get(id);
@@ -157,10 +161,10 @@ export function adminQueueView(outlet, { sid }) {
       const get = (id) => q.people.get(id);
       const tA = override.teamA.map(get);
       const tB = override.teamB.map(get);
-      return { teamA: tA, teamB: tB, ...scoreSplit(tA, tB, pairHistory(games)), swapped: true };
+      return { teamA: tA, teamB: tB, ...scoreSplit(tA, tB, pairHistory(games), pairing), swapped: true };
     }
     override = null;
-    const ranked = rankGames(avail, games);
+    const ranked = rankGames(avail, games, pairing);
     if (!ranked.length) return null;
     return { ...ranked[rank % ranked.length], total: ranked.length, index: rank % ranked.length };
   }
@@ -193,14 +197,18 @@ export function adminQueueView(outlet, { sid }) {
         h('p', {}, `รอคนเพิ่ม (ว่างอยู่ ${q.available.length} คน ต้องมี 4)`),
         h('div', { class: 'row' }, closeBtn(court)));
     }
-    const half = (side) => sug[side].map((p, i) => courtPick(p.name, info(p), () => swap(q, sug, side, i), `เปลี่ยน ${p.name} (${info(p)})`));
+    const half = (side) => {
+      const [first, second] = sug[side].map((p, i) => courtPick(p.name, info(p), () => swap(q, sug, side, i), `เปลี่ยน ${p.name} (${info(p)})`));
+      return [first, isLocked(pairing.locks, sug[side].map((p) => p.id)) ? pairBox.tag() : null, second];
+    };
     return h('section', { class: 'court-free' },
       h('div', { class: 'row between' },
         h('h2', {}, `${courtOf(court)} ว่าง`),
         h('span', { class: 'band-sub' }, sug.swapped ? 'คู่ที่คุณเลือกเอง' : `ระบบเสนอ ${sug.index + 1}/${sug.total}`)),
       courtWide(half('teamA'), half('teamB')),
       h('p', { class: 'band-sub' }, 'แตะชื่อเพื่อสลับคน'),
-      h('p', { class: 'band-sub' }, `ระดับมือต่าง ${sug.levelDiff} · คู่ซ้ำ ${sug.repeatPart} · เจอกันซ้ำ ${sug.repeatOpp}`),
+      sug.released ? pairBox.releasedLine(sug.released)
+        : h('p', { class: 'band-sub' }, `ระดับมือต่าง ${sug.levelDiff} · คู่ซ้ำ ${sug.repeatPart} · เจอกันซ้ำ ${sug.repeatOpp}`),
       btn([icon('check'), `ยืนยัน ลง${courtOf(court)}`], () => run(async () => {
         await createGame(sid, court, sug.teamA.map((p) => p.id), sug.teamB.map((p) => p.id));
         override = null;
@@ -261,7 +269,7 @@ export function adminQueueView(outlet, { sid }) {
   function peopleSection(q, teamsMode) {
     const { confirmed } = splitRoster(entries, session.capacity);
     const confirmedIds = new Set(confirmed.map((e) => e.id));
-    const tag = (p) => `${LEVELS[p.level] || '-'} · ${p.gamesPlayed} เกม${p.gameOffset ? ` (+${p.gameOffset} มาสาย)` : ''}`;
+    const tag = (p) => `${LEVELS[p.level] || '-'} · ${p.gamesPlayed} เกม${p.gameOffset ? ` (+${p.gameOffset} มาสาย)` : ''}${pairBox.mateText(p.id)}`;
     const row = (p, pos, ...actions) => h('li', { class: 'roster-row' },
       pos ? h('span', { class: 'idx' }, String(pos)) : null,
       h('div', { class: 'grow' }, h('div', { class: 'name' }, p.name), h('div', { class: 'muted small' }, tag(p))),
@@ -314,6 +322,7 @@ export function adminQueueView(outlet, { sid }) {
     if (session === null) return render(el, h('p', { class: 'error' }, 'ไม่พบรอบนี้'));
     const q = buildQueue(entries.filter((e) => e.status !== 'cancelled'), games);
     const teamsMode = session.queueMode === 'teams';
+    pairing = pairBox.look(session, q.people);
     let ctx = null;
     if (teamsMode) {
       const teams = session.teams || [];
@@ -332,7 +341,7 @@ export function adminQueueView(outlet, { sid }) {
           : [h('div', { class: 'band-mid' }, 'ไม่มีคอร์ทว่าง'), h('p', {}, q.playing.length ? 'พอจบเกม คู่ถัดไปจะขึ้นตรงนี้' : 'เปิดคอร์ทก่อนถึงจะจัดคู่ได้')]),
       h('div', { class: 'sheet' },
         h('div', { class: 'desk-courts' },
-          session.status === 'open' ? [h('div', { class: 'desk-tools' }, call.button(), btn([icon('edit'), 'ชื่อคอร์ท'], renameCourts)), call.note()] : null,
+          session.status === 'open' ? [h('div', { class: 'desk-tools' }, call.button(), btn([icon('edit'), 'ชื่อคอร์ท'], renameCourts), teamsMode ? null : pairBox.button()), call.note()] : null,
           otherCourts, shuttleCard(session)),
         h('div', { class: 'desk-people' }, teamsMode ? panel.teamsSection(ctx) : null, peopleSection(q, teamsMode)),
         h('div', { class: 'desk-more' }, gameHistory(games, (id) => nameOf(q, id), courtOf, { onEdit: (g) => editScore(q, g), open: historyOpen, onToggle: (v) => { historyOpen = v; } }))),
@@ -344,6 +353,8 @@ export function adminQueueView(outlet, { sid }) {
   const onError = (err) => toast('โหลดข้อมูลไม่สำเร็จ: ' + errorText(err), 'error');
   const stops = [
     watchSession(sid, (s) => {
+      // เปลี่ยนวิธีจัดคู่หรือคู่ที่ล็อก → เริ่มจากข้อเสนอแรกใหม่
+      if (JSON.stringify(pairingOf(s)) !== JSON.stringify(pairingOf(session))) { rank = 0; override = null; }
       session = s;
       wake.want(s?.status === 'open');
       if (s) {

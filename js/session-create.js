@@ -9,7 +9,7 @@ export async function recentSessions(gid) {
   return snap.docs.map((d) => ({ ...d.data(), id: d.id })).filter(inGroup(gid));
 }
 
-/** @param {{date, startTime, endTime, venue, courts:number|string, courtNames?:string[], capacity:number|string, queueMode?:string}} form  ผ่าน validate แล้ว */
+/** @param {{date, startTime, endTime, venue, courts:number|string, courtNames?:string[], capacity:number|string, queueMode?:string, pairStyle?:string}} form  ผ่าน validate แล้ว */
 export function createSession(gid, form, uid) {
   return addDoc(collection(db, 'sessions'), {
     groupId: gid,
@@ -20,6 +20,7 @@ export function createSession(gid, form, uid) {
     capacity: Number(form.capacity),
     courts: newCourts(form.courts, form.courtNames),
     ...(form.queueMode === 'teams' ? { queueMode: 'teams' } : {}),
+    ...(form.pairStyle === 'near' ? { pairStyle: 'near' } : {}),
     status: 'open',
     courtFee: null,
     shuttleCount: null,

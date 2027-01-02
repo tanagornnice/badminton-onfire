@@ -31,13 +31,14 @@ export function repeatSources(sessions, today) {
   });
 }
 
-/** ค่าของรอบใหม่จากรอบเดิม — ไม่เอารายชื่อ ทีม เกม ลูก และยอดเงินมาด้วย */
+/** ค่าของรอบใหม่จากรอบเดิม — ไม่เอารายชื่อ ทีม คู่ที่ล็อก เกม ลูก และยอดเงินมาด้วย */
 export function repeatForm(session, today) {
   return {
     date: nextWeek(session.date, today),
     startTime: session.startTime, endTime: session.endTime, venue: session.venue,
     courts: session.courts?.length || 2, courtNames: courtNames(session), capacity: session.capacity,
     queueMode: session.queueMode === 'teams' ? 'teams' : 'rotate',
+    ...(session.pairStyle === 'near' ? { pairStyle: 'near' } : {}),
   };
 }
 

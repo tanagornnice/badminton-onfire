@@ -7,7 +7,7 @@ import { groupIdOf } from '../groups.js';
 import { h, render, toast } from '../dom.js';
 import { watchSession, watchEntries, watchGames, watchGuesses, watchMembers } from '../data.js';
 import { buildQueue, freeCourts } from '../queue-state.js';
-import { suggestNextGame } from '../pairing.js';
+import { suggestNextGame, pairingOf } from '../pairing.js';
 import { teamQueue } from '../team-queue.js';
 import { toMillis, formatElapsed } from '../roster.js';
 import { courtLabel } from '../courts.js';
@@ -163,7 +163,7 @@ export function boardView(outlet, { sid }) {
       const teams = tq.waiting.map((t) => t.players.map(name).join(' + '));
       [label, first, rest, unit] = ['ทีมถัดไป', teams.length ? team(tq.waiting[0].players) : 'ไม่มีทีมรอ', teams.slice(1), 'ทีม'];
     } else {
-      const next = suggestNextGame(q.available, games);
+      const next = suggestNextGame(q.available, games, pairingOf(session));
       const ids = new Set(next ? [...next.teamA, ...next.teamB].map((p) => p.id) : []);
       const side = (list) => team(list.map((p) => p.id));
       first = next ? [side(next.teamA), h('span', { class: 'next-vs' }, 'พบ'), side(next.teamB)] : `รอคนเพิ่ม (ว่าง ${q.available.length} คน ต้องมี 4)`;

@@ -9,7 +9,8 @@ import { outbox } from '../outbox.js';
 import { stamp } from '../offline.js';
 import { watchSession, watchEntries, watchGames, watchMembers, watchGuesses } from '../data.js';
 import { buildQueue, freeCourts } from '../queue-state.js';
-import { suggestNextGame } from '../pairing.js';
+import { suggestNextGame, isLocked, liveLocks, pairingOf } from '../pairing.js';
+import { queueRules, skipText } from '../pairing-text.js';
 import { courtLabel } from '../courts.js';
 import { endGame, setScore, gameErrorMessage } from '../games.js';
 import { toMillis, formatElapsed, isStaleGame, splitRoster } from '../roster.js';
@@ -248,7 +249,9 @@ export function queueView(outlet, { sid }) {
       const hold = game ? null : tq?.holders.get(c.id) ?? null;
       return { id: c.id, game, hold, players: game ? [...game.teamA, ...game.teamB] : null, holder: hold?.team.players ?? null };
     });
-    const next = teamsMode ? null : suggestNextGame(q.available, games);
+    const { style, locks } = pairingOf(session);
+    const pairing = { style, locks: liveLocks(locks, q.people) };
+    const next = teamsMode ? null : suggestNextGame(q.available, games, pairing);
     const myTeamId = teamOf(teams, myId)?.id;
     const iAmNext = teamsMode ? Boolean(myTeamId) && tq.waiting[0]?.id === myTeamId
       : Boolean(next) && [...next.teamA, ...next.teamB].some((p) => p.id === myId);
@@ -319,13 +322,14 @@ export function queueView(outlet, { sid }) {
       // คู่ที่เสนอไม่ใช่ 4 คนแรกของคิว → บอกเหตุผล (กันคนในคิวสงสัยว่าทำไมถูกข้าม)
       const first4 = new Set(q.available.slice(0, 4).map((p) => p.id));
       const skips = next && [...next.teamA, ...next.teamB].some((p) => !first4.has(p.id));
-      const pair = (list) => h('div', {}, list.map((p) => h('div', {}, h('span', { class: p.id === myId ? 'me-name' : '' }, p.name))));
+      const pair = (list) => h('div', {}, list.map((p) => h('div', {}, h('span', { class: p.id === myId ? 'me-name' : '' }, p.name))),
+        isLocked(pairing.locks, list.map((p) => p.id)) ? h('div', { class: 'pill small ok lock-pill' }, [icon('lock'), 'ล็อกคู่']) : null);
       return h('section', { class: 'card', 'data-flip': 's-next' },
         h('div', { class: 'row between' }, h('h2', {}, 'คู่ถัดไป'), next ? h('span', { class: 'muted small' }, 'คาดการณ์ แอดมินอาจสลับคน') : null),
         next
           ? [h('div', { class: 'next-pair' }, pair(next.teamA), h('span', { class: 'muted small' }, 'พบ'), pair(next.teamB)),
               storyLine(stories, next.teamA.map((p) => p.id), next.teamB.map((p) => p.id), name),
-              skips ? h('p', { class: 'muted small center', style: 'margin:4px 0 0' }, 'จับคู่ตามระดับมือให้สูสี จึงอาจไม่ตรงลำดับคิว') : null]
+              skips ? h('p', { class: 'muted small center', style: 'margin:4px 0 0' }, skipText(pairing)) : null]
           : h('p', { class: 'muted', style: 'margin:0' }, `รอคนเพิ่ม (ว่าง ${q.available.length} คน ต้องมี 4)`));
     }
 
@@ -336,12 +340,7 @@ export function queueView(outlet, { sid }) {
       h('span', { class: 'idx' }, String(i + 1)), h('span', { class: 'grow team-people' }, people), h('span', { class: 'muted small q-meta' }, meta));
     const queueHelp = () => h('details', { class: 'queue-help', open: helpOpen, ontoggle: (e) => { helpOpen = e.target.open; } },
       h('summary', {}, 'ระบบจัดคู่ถัดไปยังไง'),
-      h('ul', {},
-        h('li', {}, 'คนที่เล่นน้อยกว่าได้ลงก่อน'),
-        h('li', {}, 'เล่นเท่ากัน ดูจากคนที่รอนาน แล้วจับให้ระดับมือสูสีและไม่ซ้ำคู่เดิม'),
-        h('li', {}, 'มาสาย เริ่มนับเกมเท่าคนที่เล่นน้อยสุดตอนนั้น'),
-        h('li', {}, 'พักแล้วกลับมา เวลารอเริ่มนับใหม่'),
-        h('li', {}, 'แอดมินสลับคนได้เสมอ')));
+      h('ul', {}, queueRules(pairing, name).map((text) => h('li', {}, text))));
     const waiting = () => h('section', { class: 'card', 'data-flip': 's-queue' },
       h('h2', {}, `รอคิว ${q.available.length} คน`),
       q.available.length

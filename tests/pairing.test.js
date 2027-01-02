@@ -1,7 +1,7 @@
 // Unit tests: js/pairing.js — รันผ่าน: npm run test:unit
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { suggestNextGame, rankGames, pickWindow, bestSplit, scoreSplit, MAX_WINDOW } from '../js/pairing.js';
+import { suggestNextGame, rankGames, pickWindow, bestSplit, scoreSplit, pairingOf, isLocked, liveLocks, mateOf, MAX_WINDOW } from '../js/pairing.js';
 import { buildQueue, checkInOffset, freeCourts, pairHistory } from '../js/queue-state.js';
 
 const T = (min) => 1_700_000_000_000 + min * 60_000;
@@ -101,8 +101,8 @@ describe('suggestNextGame — ตาม spec ข้อ 6', () => {
 describe('pickWindow / rankGames', () => {
   it('window ไม่เกิน 8 คน และต้องมีคนที่เล่นน้อยกว่าเส้นเสมอ', () => {
     const entries = [E('m', { gameOffset: 0 }), ...Array.from({ length: 12 }, (_, i) => E(`t${i}`, { gameOffset: 1, waitSince: T(i) }))];
-    const { mandatory, candidates } = pickWindow(avail(entries));
-    assert.deepEqual(mandatory.map((p) => p.id), ['m']);
+    const { mandatory, candidates } = pickWindow(avail(entries).map((p) => [p]));
+    assert.deepEqual(mandatory.map(([p]) => p.id), ['m']);
     assert.equal(candidates.length, MAX_WINDOW);
     for (const r of rankGames(avail(entries))) assert.ok(ids(r).includes('m'));
   });
@@ -122,8 +122,119 @@ describe('pickWindow / rankGames', () => {
   });
 });
 
+// ---------- ล็อกคู่ + วิธีจัดคู่ ----------
+const lock = (a, b) => ({ a, b });
+const side = (g, id) => [g.teamA, g.teamB].find((t) => t.some((p) => p.id === id))?.map((p) => p.id).sort().join('+');
+const line = (list, over = () => ({})) => list.map((id, i) => E(id, { waitSince: T(i), ...over(id, i) }));
+
+describe('คู่ล็อก', () => {
+  it('ลงพร้อมกันและอยู่ฝั่งเดียวกันทุกข้อเสนอ แม้สลับฝั่งแล้วสูสีกว่า', () => {
+    const entries = line(['a', 'b', 'c', 'd', 'e', 'f'], (id) => ({ level: { a: 3, b: 3, c: 1, d: 1 }[id] ?? 2 }));
+    const ranked = rankGames(avail(entries), [], { locks: [lock('a', 'b')] });
+    for (const r of ranked) {
+      assert.equal(ids(r).includes('a'), ids(r).includes('b'));
+      if (ids(r).includes('a')) assert.equal(side(r, 'a'), 'a+b');
+    }
+    assert.ok(ranked.some((r) => ids(r).includes('a')));
+    assert.ok(ranked.every((r) => !r.released));
+  });
+  it('ลำดับของคู่ = คนที่เล่นมากกว่า: คู่ไม่แซงคนที่เล่นน้อยกว่าอีกคนในคู่', () => {
+    const entries = line(['a', 'b', 'c', 'd', 'e', 'f'], (id) => ({ gameOffset: id === 'b' ? 2 : 1 }));
+    const g = suggestNextGame(avail(entries), [], { locks: [lock('a', 'b')] });
+    assert.deepEqual(ids(g), ['c', 'd', 'e', 'f']);
+  });
+  it('เล่นเท่ากัน ลำดับของคู่ = คนที่มารอทีหลัง', () => {
+    const entries = line(['a', 'c', 'd', 'e', 'f', 'b']);
+    assert.deepEqual(ids(suggestNextGame(avail(entries), [], { locks: [lock('a', 'b')] })), ['c', 'd', 'e', 'f']);
+  });
+  it('คู่ล็อกเล่นด้วยกันมาแล้วไม่นับเป็นคู่ซ้ำ', () => {
+    const games = [G('g1', ['a', 'b'], ['c', 'd']), G('g2', ['a', 'b'], ['e', 'f'])];
+    const q = avail(line(['a', 'b', 'c', 'e'], (id) => ({ gameOffset: id === 'c' || id === 'e' ? 1 : 0 })), games);
+    const g = suggestNextGame(q, games, { locks: [lock('a', 'b')] });
+    assert.equal(side(g, 'a'), 'a+b');
+    assert.equal(g.repeatPart, 0);
+    const h = pairHistory(games);
+    const [a, b, c, e] = ['a', 'b', 'c', 'e'].map((id) => q.find((p) => p.id === id));
+    assert.equal(scoreSplit([a, b], [c, e], h).repeatPart, 2);
+    assert.equal(scoreSplit([a, b], [c, e], h, { locks: [lock('a', 'b')] }).repeatPart, 0);
+  });
+  it('คนหนึ่งพัก กลับบ้าน ยังไม่มา กำลังเล่น หรือไม่อยู่ในรอบแล้ว → อีกคนถูกจัดตามปกติ', () => {
+    for (const status of ['resting', 'left', 'signed', null]) {
+      const entries = line(['a', 'c', 'd', 'e']).concat(status ? [E('b', { status })] : []);
+      const g = suggestNextGame(avail(entries), [], { locks: [lock('a', 'b')] });
+      assert.deepEqual([ids(g), g.released], [['a', 'c', 'd', 'e'], undefined], String(status));
+    }
+    const games = [G('g1', ['b', 'x'], ['y', 'z'], 'playing')];
+    const entries = line(['a', 'c', 'd', 'e', 'b', 'x', 'y', 'z']);
+    assert.deepEqual(ids(suggestNextGame(avail(entries, games), games, { locks: [lock('a', 'b')] })), ['a', 'c', 'd', 'e']);
+  });
+  it('ใช้คู่ล็อกแล้วคนที่เล่นน้อยกว่าจะโดนข้าม → ไม่ใช้คู่ล็อกเกมนี้ และบอกว่าใครเล่นมากกว่า', () => {
+    const entries = line(['a', 'c', 'd', 'e', 'b'], (id) => ({ gameOffset: id === 'b' ? 2 : 1 }));
+    const g = suggestNextGame(avail(entries), [], { locks: [lock('a', 'b')] });
+    assert.deepEqual(ids(g), ['a', 'c', 'd', 'e']);
+    assert.deepEqual(g.released, { a: 'a', b: 'b', more: ['b'] });
+  });
+  it('คู่ที่เล่นเท่ากันแต่มากกว่าคนอื่น → เหตุผลคือทั้งคู่', () => {
+    const entries = line(['a', 'b', 'c', 'd', 'e'], (id) => ({ gameOffset: id === 'a' || id === 'b' ? 1 : 0 }));
+    const g = suggestNextGame(avail(entries), [], { locks: [lock('a', 'b')] });
+    for (const id of ['c', 'd', 'e']) assert.ok(ids(g).includes(id));
+    assert.deepEqual(g.released.more.sort(), ['a', 'b']);
+  });
+  it('มีคนอื่นที่เล่นเท่ากันมาแทนได้ → คู่ล็อกรอต่อ ไม่ต้องแยกกัน', () => {
+    const entries = line(['a', 'b', 'c', 'd', 'e', 'f'], (id) => ({ gameOffset: 'abf'.includes(id) ? 1 : 0 }));
+    const g = suggestNextGame(avail(entries), [], { locks: [lock('a', 'b')] });
+    assert.deepEqual([ids(g), g.released], [['c', 'd', 'e', 'f'], undefined]);
+  });
+  it('ล็อกหลายคู่: คู่พบคู่ได้, ถ้าต้องแยกก็แยกคู่เดียว (คู่ที่อยู่ท้ายคิว)', () => {
+    const locks = [lock('a', 'b'), lock('c', 'd')];
+    const g = suggestNextGame(avail(line(['a', 'b', 'c', 'd'])), [], { locks });
+    assert.deepEqual([side(g, 'a'), side(g, 'c')], ['a+b', 'c+d']);
+    const five = avail(line(['a', 'b', 'c', 'd', 'e'], (id) => ({ gameOffset: id === 'e' ? 0 : 1 })));
+    for (const r of rankGames(five, [], { locks })) {
+      assert.ok(ids(r).includes('e'));
+      assert.equal(side(r, 'a'), 'a+b');
+      assert.deepEqual([r.released.a, r.released.b], ['c', 'd']);
+    }
+  });
+});
+
+describe('วิธีจัดคู่ "มือใกล้กัน"', () => {
+  const entries = line(['a', 'b', 'c', 'd', 'e', 'f'], (id, i) => ({ level: [3, 1, 3, 1, 3, 3][i] }));
+  const gap = (g) => { const l = [...g.teamA, ...g.teamB].map((p) => p.level); return Math.max(...l) - Math.min(...l); };
+  it('เลือก 4 คนที่ระดับใกล้กัน ก่อนคู่ที่ผลรวมเท่ากันแต่มือห่าง', () => {
+    assert.equal(gap(suggestNextGame(avail(entries))), 2);
+    const g = suggestNextGame(avail(entries), [], { style: 'near' });
+    assert.deepEqual([gap(g), g.levelDiff, ids(g)], [0, 0, ['a', 'c', 'e', 'f']]);
+  });
+  it('คนเล่นน้อยยังได้ลงก่อนเสมอ', () => {
+    const q = avail(entries.map((e) => ({ ...e, gameOffset: e.id === 'b' ? 0 : 1 })));
+    for (const r of rankGames(q, [], { style: 'near' })) assert.ok(ids(r).includes('b'));
+  });
+});
+
+describe('pairingOf / isLocked / liveLocks / mateOf', () => {
+  it('อ่านจากรอบ; ไม่มีค่า = สูสี ไม่มีคู่ล็อก; โหมดทีมไม่ใช้ทั้งสองอย่าง', () => {
+    assert.deepEqual(pairingOf({}), { style: 'even', locks: [] });
+    const s = { pairStyle: 'near', pairLocks: [lock('a', 'b')] };
+    assert.deepEqual(pairingOf(s), { style: 'near', locks: [lock('a', 'b')] });
+    assert.deepEqual(pairingOf({ ...s, queueMode: 'rotate' }).style, 'near');
+    assert.deepEqual(pairingOf({ ...s, queueMode: 'teams' }), { style: 'even', locks: [] });
+    assert.equal(pairingOf({ pairStyle: 'อื่น' }).style, 'even');
+  });
+  it('ฝั่งนี้เป็นคู่ล็อกไหม (ไม่สนลำดับ)', () => {
+    const locks = [lock('a', 'b')];
+    assert.deepEqual([['a', 'b'], ['b', 'a'], ['a', 'c']].map((t) => isLocked(locks, t)), [true, true, false]);
+  });
+  it('คนที่ยกเลิกหรือถูกลบออกจากรอบ → คู่นั้นไม่นับแล้ว อีกคนไปล็อกกับคนอื่นได้', () => {
+    const locks = [lock('a', 'b'), lock('c', 'd')];
+    const people = buildQueue(line(['a', 'c', 'd']), []).people;
+    assert.deepEqual(liveLocks(locks, people), [lock('c', 'd')]);
+    assert.deepEqual(['a', 'c', 'd'].map((id) => mateOf(liveLocks(locks, people), id)), [null, 'd', 'c']);
+  });
+});
+
 // ---------- จำลองหน้างาน (เกณฑ์ Done ของ Week 2) ----------
-function simulate({ people, courts = 2, totalGames = 15, duration = (n) => 10 + ((n * 7) % 6), arrivals = [] }) {
+function simulate({ people, courts = 2, totalGames = 15, duration = (n) => 10 + ((n * 7) % 6), arrivals = [], pairing }) {
   const session = { courts: Array.from({ length: courts }, (_, i) => ({ id: i + 1, active: true })) };
   let entries = people.map((p) => ({ ...p }));
   const games = [];
@@ -141,7 +252,7 @@ function simulate({ people, courts = 2, totalGames = 15, duration = (n) => 10 + 
     // เติมทุกคอร์ทว่าง
     for (const court of freeCourts(session, games)) {
       if (created >= totalGames) break;
-      const g = suggestNextGame(buildQueue(entries, games).available, games);
+      const g = suggestNextGame(buildQueue(entries, games).available, games, pairing);
       if (!g) break;
       const id = `g${++created}`;
       games.push({ id, court, teamA: g.teamA.map((p) => p.id), teamB: g.teamB.map((p) => p.id), status: 'playing' });
@@ -192,6 +303,27 @@ describe('จำลอง: 10 คน 2 คอร์ท 15 เกม (เกณ�
       const chosen = diff(a, b, c, d);
       assert.ok(chosen <= Math.min(diff(a, c, b, d), diff(a, d, b, c)), g.id);
     }
+  });
+});
+
+describe('จำลอง: ล็อกคู่ทั้งคืน', () => {
+  const people = (n) => Array.from({ length: n }, (_, i) => E(`p${i + 1}`, { level: [1, 2, 3, 2][i % 4], waitSince: T(0) + i }));
+  const together = (games, { a, b }) => games.filter((g) => [g.teamA, g.teamB].some((t) => t.includes(a) && t.includes(b))).length;
+  for (const style of ['even', 'near']) {
+    it(`12 คน 2 คอร์ท ล็อก 2 คู่ (${style}): เล่นด้วยกันทุกเกม และทุกคนได้เล่นเท่ากัน`, () => {
+      const locks = [lock('p1', 'p6'), lock('p3', 'p11')];
+      const { games, q } = simulate({ people: people(12), totalGames: 18, pairing: { style, locks } });
+      const played = [...q.people.values()].map((p) => p.gamesPlayed);
+      assert.equal(games.length, 18);
+      assert.ok(Math.max(...played) - Math.min(...played) <= 1, `${played}`);
+      for (const l of locks) assert.deepEqual([q.people.get(l.a).gamesPlayed, q.people.get(l.b).gamesPlayed], Array(2).fill(together(games, l)));
+    });
+  }
+  it('5 คน 1 คอร์ท ล็อก 2 คู่ (คนไม่พอ): ยังจัดได้ทุกเกม และทุกคนได้เล่นเท่ากัน', () => {
+    const { games, q } = simulate({ people: people(5), courts: 1, totalGames: 15, pairing: { locks: [lock('p1', 'p2'), lock('p3', 'p4')] } });
+    const played = [...q.people.values()].map((p) => p.gamesPlayed);
+    assert.equal(games.length, 15);
+    assert.ok(Math.max(...played) - Math.min(...played) <= 1, `${played}`);
   });
 });
 
